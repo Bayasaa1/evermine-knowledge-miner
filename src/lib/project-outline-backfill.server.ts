@@ -12,7 +12,7 @@ export async function backfillVideoOutlineStep(sb: any, userId: string, projectI
     const { data: content, error: ce } = await sb.from("project_content").select("id,title,mind_id,sequence_index").eq("id", contentId).eq("project_id", project.id).eq("user_id", userId).single();
     if (ce || !content?.mind_id) throw new Error("Saved video not found in this project.");
     const { data: jobs, error: je } = await sb.from("mining_jobs").select("status").eq("project_id", project.id).eq("user_id", userId);
-    if (je || !jobs?.length || jobs.some((j) => j.status !== "done")) throw new Error("This project is not completely mined.");
+    if (je || !jobs?.length || jobs.some((j: { status: string }) => j.status !== "done")) throw new Error("This project is not completely mined.");
     const { data: vault, error: ve } = await sb.from("mind_vaults").select("id,payload").eq("id", content.mind_id).eq("user_id", userId).single();
     if (ve || !vault) throw new Error("Saved Mind not found.");
     const payload = JSON.stringify(vault.payload);
@@ -70,7 +70,7 @@ export async function backfillVideoOutlineStep(sb: any, userId: string, projectI
     const { data: latest, error: le } = await sb.from("project_outlines").select("outline").eq("project_id", project.id).maybeSingle();
     if (le) throw new Error(le.message);
     const previous = latest?.outline as unknown as { videos?: Record<string, typeof fullVideo>; backfill?: Record<string, unknown> } | undefined;
-    const videos = { ...(previous?.videos ?? {}), [content.id]: fullVideo };
+    const videos: Record<string, typeof fullVideo> = { ...(previous?.videos ?? {}), [content.id]: fullVideo };
     const videoKeywords = Object.fromEntries(Object.entries(videos).map(([id, v]) => [id, v.keywords]));
     const keywords = [...new Set(Object.values(videos).flatMap((v) => v.keywords))];
     const backfill = { ...(previous?.backfill ?? {}) };
