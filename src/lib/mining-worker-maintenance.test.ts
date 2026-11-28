@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { maintenanceTurn, runMiningMaintenance, savePendingMiningMind } from "./mining-worker-maintenance.server";
+import { maintenanceTurn, runMiningMaintenance, runOutlineBackfill, savePendingMiningMind } from "./mining-worker-maintenance.server";
 
 test("maintenance scans one lightweight row and wraps its durable cursor", async () => {
   const calls: [string, unknown][]=[];
@@ -18,14 +18,14 @@ test("maintenance scans one lightweight row and wraps its durable cursor", async
   assert.deepEqual(next, {phase:3,cursors:{"3":"other-video"}});
 });
 
-test("all five automatic maintenance phases rotate without bulk JSON reads",async()=>{
+test("all six automatic maintenance phases rotate without bulk JSON reads",async()=>{
   const query:any={maybeSingle:async()=>({data:null,error:null})};
   for(const m of ["select","eq","is","not","neq","contains","gt","order","limit"])query[m]=()=>query;
   const admin={from:()=>query};
   let state={phase:0,cursors:{}};
-  for(let i=0;i<5;i++) {
+  for(let i=0;i<6;i++) {
     state=await runMiningMaintenance(admin,state);
-    assert.equal(state.phase, (i+1)%5);
+    assert.equal(state.phase, (i+1)%6);
   }
 });
 
@@ -104,4 +104,28 @@ test("an unsaveable finished job does not block maintenance forever", async () =
   const third = await savePendingMiningMind(c.admin, second.cursors, async () => null);
   assert.equal(c.calls.some(([m]) => m === "in"), true);
   assert.equal((third.cursors as Record<string,string>)["skipDone"], undefined);
+});
+
+function outlineAdmin(rows: unknown[], outlines: Record<string, unknown>) {
+  let current: any = null; let table = "";
+  const query: any = { maybeSingle: async () => table === "project_content" ? { data: rows.shift() ?? null, error: null } : { data: outlines[current] ?? null, error: null } };
+  for (const m of ["select", "not", "gt", "order", "limit"]) query[m] = () => query;
+  query.eq = (_c: string, v: string) => { current = v; return query; };
+  return { from: (t: string) => { table = t; return query; } };
+}
+
+test("outline backfill skips covered videos and stays on an unfinished one", async () => {
+  const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
+  const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }, { id: "b", project_id: "p", user_id: "u" }],
+    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION } } } } } });
+  const seen: string[] = [];
+  const next = await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: false } as never; });
+  assert.deepEqual(seen, ["b"]);
+  assert.equal(next["5"], "a");
+});
+
+test("outline backfill keeps its place when free keys are exhausted", async () => {
+  const admin = outlineAdmin([{ id: "c", project_id: "p", user_id: "u" }], {});
+  const next = await runOutlineBackfill(admin, { "5": "b" }, async () => { throw new Error("All Gemini keys hit quota"); });
+  assert.equal(next["5"], "b");
 });

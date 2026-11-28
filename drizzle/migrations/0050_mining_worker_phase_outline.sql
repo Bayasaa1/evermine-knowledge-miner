@@ -1,0 +1,2 @@
+ALTER TABLE public.mining_worker_state DROP CONSTRAINT mining_worker_state_phase_check;
+ALTER TABLE public.mining_worker_state ADD CONSTRAINT mining_worker_state_phase_check CHECK (phase >= 0 AND phase <= 5);

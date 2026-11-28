@@ -261,3 +261,6 @@
 - [x] Miner writes a detailed timed journal (speech, actions, screen text, chat, donations)
 - [x] Persona name auto-passed as Mind Owner; reaction-video voices kept out of Mind, face and voice clone data
 - [x] "Who is the persona?" picker per video to assign heard voices to the persona
+
+## Older video outlines — November 29
+- [x] Background worker upgrades older finished videos to full outlines on free Gemini keys, one checkpointed segment per turn.

@@ -58,7 +58,8 @@ export async function savePendingMiningMind(
 /** One persisted maintenance unit per invocation; never scans bulk payloads. */
 export async function runMiningMaintenance(admin: any, state: { phase: number; cursors: unknown }) {
   const cursors = { ...(state.cursors as Record<string, string> ?? {}) };
-  const phase = state.phase;
+  const phase = state.phase % 6;
+  if (phase === 5) return { phase: 0, cursors: await runOutlineBackfill(admin, cursors) };
   const table = phase === 0 || phase === 2 ? "mining_jobs" : phase === 4 ? "projects" : "project_content";
   let query = admin.from(table).select(phase === 4 ? "id,user_id" : "id");
   if (phase === 0) query = query.eq("status", "done").is("vault_id", null);
@@ -101,5 +102,44 @@ export async function runMiningMaintenance(admin: any, state: { phase: number; c
     }
     cursors[String(phase)] = row.id;
   }
-  return { phase: (phase + 1) % 5, cursors };
+  return { phase: phase + 1, cursors };
+}
+/**
+ * Phase 5: upgrade older finished videos to evidence-grounded outlines, one
+ * checkpointed segment per turn, on the owner's free Gemini keys only.
+ */
+export async function runOutlineBackfill(
+  admin: any,
+  cursors: Record<string, string>,
+  step = async (userId: string, projectId: string, contentId: string) => {
+    const { backfillVideoOutlineStep } = await import("@/lib/project-outline-backfill.server");
+    return backfillVideoOutlineStep(admin, userId, projectId, contentId, 1);
+  },
+) {
+  const { OUTLINE_EXTRACTION_VERSION } = await import("@/lib/project-outline-backfill");
+  let cursor = cursors["5"];
+  // Scan a few lightweight rows past already-covered videos; never read payloads here.
+  for (let scanned = 0; scanned < 25; scanned++) {
+    let query = admin.from("project_content").select("id,project_id,user_id").not("mind_id", "is", null);
+    if (cursor) query = query.gt("id", cursor);
+    const { data: row, error } = await query.order("id").limit(1).maybeSingle();
+    if (error) throw error;
+    if (!row) { const { "5": _w, ...rest } = cursors; return rest; }
+    const { data: outline } = await admin.from("project_outlines").select("outline").eq("project_id", row.project_id).maybeSingle();
+    const covered = outline?.outline?.videos?.[row.id]?.coverage?.extractionVersion === OUTLINE_EXTRACTION_VERSION;
+    if (covered) { cursor = row.id; continue; }
+    try {
+      const result = await step(row.user_id, row.project_id, row.id);
+      // Stay on an unfinished video so its next segment resumes from the checkpoint.
+      return result.done ? { ...cursors, "5": row.id } : cursor ? { ...cursors, "5": cursor } : (({ "5": _c, ...rest }) => rest)(cursors);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      // Exhausted or missing free keys: retry the same video later instead of skipping it.
+      if (/quota|429|exhaust|free gemini key|no .*key|rate/i.test(message)) {
+        return cursor ? { ...cursors, "5": cursor, outlineError: message.slice(0, 200) } : { ...cursors, outlineError: message.slice(0, 200) };
+      }
+      return { ...cursors, "5": row.id, outlineError: `${row.id}: ${message.slice(0, 200)}` };
+    }
+  }
+  return cursor ? { ...cursors, "5": cursor } : cursors;
 }

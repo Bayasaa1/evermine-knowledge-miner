@@ -351,6 +351,13 @@
       "when": 1795847202538,
       "tag": "0049_restrict_mutual_relationship_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795887307019,
+      "tag": "0050_mining_worker_phase_outline",
+      "breakpoints": true
     }
   ]
 }
