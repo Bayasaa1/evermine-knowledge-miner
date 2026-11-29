@@ -1,0 +1,114 @@
+/**
+ * Deterministic, zero-AI extraction of reusable artifacts from saved mined
+ * evidence: verbatim on-screen code/commands, step lists and a timeline of
+ * chapters. Pure helpers only — every value is copied from saved evidence.
+ */
+
+export type CodeSnippet = { title: string; language: string; code: string; timestamp: string; seconds: number };
+export type ActionableStep = { title: string; steps: string[]; timestamp: string; seconds: number };
+export type ChapterMarker = { title: string; timestamp: string; seconds: number; summary: string };
+export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[] };
+
+/** "76:48", "1:16:48", "4600s", "4600" → seconds; -1 when unreadable. */
+export function parseTimestampSeconds(ts: unknown): number {
+  const s = String(ts ?? "").trim();
+  if (!s) return -1;
+  if (/^\d+(\.\d+)?s?$/.test(s)) return Math.floor(parseFloat(s));
+  const parts = s.split(":").map((p) => Number(p));
+  if (parts.length < 2 || parts.length > 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) return -1;
+  const [a = 0, b = 0, c = 0] = parts;
+  return Math.floor(parts.length === 3 ? a * 3600 + b * 60 + c : a * 60 + b);
+}
+
+/** Seconds → "MM:SS", or "H:MM:SS" past one hour. */
+export function formatTimestamp(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "";
+  const t = Math.floor(seconds);
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
+/** "20:05:00" inside a sub-hour video is MM:SS:frames; prefer the MM:SS reading when it fits. */
+function stampSeconds(ts: unknown, maxSeconds: number): number {
+  const s = String(ts ?? "").trim();
+  const full = parseTimestampSeconds(s);
+  const parts = s.split(":");
+  if (parts.length === 3 && maxSeconds > 0 && full > maxSeconds) {
+    const short = parseTimestampSeconds(`${parts[0]}:${parts[1]}`);
+    if (short >= 0 && short <= maxSeconds) return short;
+  }
+  return full;
+}
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === "object" ? (v as Rec) : {});
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const CODE_LANG = /^(nginx|shell|bash|sh|zsh|javascript|typescript|js|ts|jsx|tsx|python|py|sql|go|rust|java|c|cpp|c\+\+|csharp|c#|ruby|php|yaml|yml|json|toml|ini|dockerfile|docker|html|css|scss|kotlin|swift|lua|elixir|haskell|nim|zig|powershell|graphql|xml|makefile|hcl|terraform|conf|config|apache|vim|r|scala|dart)$/i;
+
+/** Reads screenItems/knowledgeNodes from a mined result or a saved vault payload ({ result }). */
+export function minedEvidence(payload: unknown): { screenItems: Rec[]; knowledgeNodes: Rec[] } {
+  const root = rec(payload);
+  const result = rec(root["result"] ?? root);
+  const arr = (v: unknown) => (Array.isArray(v) ? v.map(rec) : []);
+  return { screenItems: arr(result["screenItems"]), knowledgeNodes: arr(result["knowledgeNodes"]) };
+}
+
+export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[] }): OutlineArtifacts {
+  const items = (input.screenItems ?? []).map(rec);
+  const nodes = (input.knowledgeNodes ?? []).map(rec);
+  const nodeEnds = nodes.map((n) => parseTimestampSeconds(n["timestamp_end"] ?? n["timestamp_start"]));
+  const maxSeconds = Math.max(0, ...nodeEnds, ...items.map((i) => parseTimestampSeconds(i["timestamp"])).filter((n) => n >= 0 && n < 6 * 3600));
+
+  // Code: verbatim content of code-typed screen items with a real language or multi-line body.
+  const seenCode = new Set<string>();
+  const codeSnippets: CodeSnippet[] = [];
+  for (const it of items) {
+    const code = typeof it["content"] === "string" ? (it["content"] as string).replace(/\s+$/u, "").slice(0, 4000) : "";
+    const language = text(it["language"], 30).toLowerCase();
+    if (!code || code.length < 4) continue;
+    if (it["kind"] !== "code" && !(language && CODE_LANG.test(language))) continue;
+    const key = code.replace(/\s+/g, " ").toLowerCase();
+    if (seenCode.has(key)) continue;
+    seenCode.add(key);
+    const seconds = stampSeconds(it["timestamp"], maxSeconds);
+    codeSnippets.push({ title: text(it["title"], 160), language, code, timestamp: formatTimestamp(seconds), seconds });
+  }
+
+  // Steps: lesson/text items that carry an explicit ordered step list (agendas, recipes, protocols).
+  const seenSteps = new Set<string>();
+  const actionableSteps: ActionableStep[] = [];
+  for (const it of items) {
+    const steps = Array.isArray(it["steps"]) ? (it["steps"] as unknown[]).map((s) => text(s, 300)).filter(Boolean).slice(0, 30) : [];
+    if (steps.length < 2) continue;
+    const key = steps.join("|").toLowerCase();
+    if (seenSteps.has(key)) continue;
+    seenSteps.add(key);
+    const seconds = stampSeconds(it["timestamp"], maxSeconds);
+    actionableSteps.push({ title: text(it["title"], 160) || steps[0]!.slice(0, 160), steps, timestamp: formatTimestamp(seconds), seconds });
+  }
+
+  // Chapters: confident knowledge nodes in time order, grouped into ~even windows across the whole video.
+  const timed = nodes
+    .filter((n) => !String(n["concept_title"] ?? "").startsWith("Guest context:"))
+    .filter((n) => typeof n["confidence_score"] !== "number" || (n["confidence_score"] as number) >= 0.8)
+    .map((n) => ({ title: text(n["concept_title"], 160), summary: text(n["detailed_explanation"], 300), seconds: stampSeconds(n["timestamp_start"], maxSeconds) }))
+    .filter((n) => n.title && n.seconds >= 0)
+    .sort((a, b) => a.seconds - b.seconds);
+  const chapters: ChapterMarker[] = [];
+  if (timed.length) {
+    const span = Math.max(1, (timed[timed.length - 1]!.seconds) - timed[0]!.seconds);
+    const target = Math.min(24, Math.max(3, Math.round(span / 300)));
+    const gap = span / target;
+    let lastStart = -Infinity;
+    for (const n of timed) {
+      if (n.seconds - lastStart < gap && chapters.length) continue;
+      chapters.push({ title: n.title, timestamp: formatTimestamp(n.seconds), seconds: n.seconds, summary: n.summary });
+      lastStart = n.seconds;
+    }
+  }
+
+  codeSnippets.sort((a, b) => a.seconds - b.seconds);
+  actionableSteps.sort((a, b) => a.seconds - b.seconds);
+  return { codeSnippets: codeSnippets.slice(0, 80), actionableSteps: actionableSteps.slice(0, 30), chapters };
+}

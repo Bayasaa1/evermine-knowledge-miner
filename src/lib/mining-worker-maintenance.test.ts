@@ -117,7 +117,7 @@ function outlineAdmin(rows: unknown[], outlines: Record<string, unknown>) {
 test("outline backfill skips covered videos and stays on an unfinished one", async () => {
   const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
   const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }, { id: "b", project_id: "p", user_id: "u" }],
-    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION } } } } } });
+    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION }, codeSnippets: [] } } } } });
   const seen: string[] = [];
   const next = await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: false } as never; });
   assert.deepEqual(seen, ["b"]);
@@ -128,4 +128,13 @@ test("outline backfill keeps its place when free keys are exhausted", async () =
   const admin = outlineAdmin([{ id: "c", project_id: "p", user_id: "u" }], {});
   const next = await runOutlineBackfill(admin, { "5": "b" }, async () => { throw new Error("All Gemini keys hit quota"); });
   assert.equal(next["5"], "b");
+});
+
+test("audited outlines without code artifacts are revisited for the zero-AI upgrade", async () => {
+  const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
+  const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }],
+    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION } } } } } });
+  const seen: string[] = [];
+  await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: true } as never; });
+  assert.deepEqual(seen, ["a"]);
 });

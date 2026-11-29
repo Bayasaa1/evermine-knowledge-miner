@@ -3,6 +3,7 @@
  * read a small keyword/lesson catalog instead of scanning large mined payloads.
  * Pure helpers only; nothing here calls AI or touches the database.
  */
+import { extractOutlineArtifacts, type ActionableStep, type ChapterMarker, type CodeSnippet } from "./outline-artifacts";
 
 export type LessonMistake = { timestamp: string; mistake: string; cause: string; fix: string };
 export type LessonPack = {
@@ -23,6 +24,15 @@ export type VideoOutline = {
   recommendations: string[];
   capabilities: string[];
   limits: string[];
+  /** Verbatim on-screen code, configs and commands (deterministic, from screenItems). */
+  codeSnippets?: CodeSnippet[];
+  /** Ordered step lists shown on screen: agendas, recipes, protocols. */
+  actionableSteps?: ActionableStep[];
+  /** Timeline across the whole video, from knowledge nodes or the evidence audit. */
+  chapters?: ChapterMarker[];
+  readMeFirst?: string;
+  prerequisites?: string[];
+  mentalModels?: string[];
 };
 
 export type ProjectOutline = { videos: Record<string, VideoOutline> };
@@ -85,8 +95,11 @@ export function buildVideoOutline(input: {
   tags?: string[];
   concepts?: string[];
   lessons?: LessonPack;
+  screenItems?: unknown[];
+  knowledgeNodes?: unknown[];
 }): VideoOutline {
   const l = input.lessons ?? emptyLessons();
+  const a = extractOutlineArtifacts({ screenItems: input.screenItems ?? [], knowledgeNodes: input.knowledgeNodes ?? [] });
   return {
     title: input.title.slice(0, 200),
     summary: (input.summary ?? "").slice(0, 400),
@@ -96,7 +109,15 @@ export function buildVideoOutline(input: {
     recommendations: l.recommendations.slice(0, 15),
     capabilities: l.capabilities.slice(0, 15),
     limits: l.limits.slice(0, 15),
+    codeSnippets: a.codeSnippets,
+    actionableSteps: a.actionableSteps,
+    chapters: a.chapters,
   };
+}
+
+/** Search keys for one video: its keywords plus chapter titles. */
+export function videoSearchKeys(v: VideoOutline): string[] {
+  return normalizeKeywords([...v.keywords, ...(v.chapters ?? []).map((c) => c.title)], 80);
 }
 
 /** Replaces one video's entry and recomputes the project keyword index. */
@@ -107,13 +128,13 @@ export function mergeProjectOutline(
 ): { outline: ProjectOutline; keywords: string[]; videoKeywords: Record<string, string[]> } {
   const videos = { ...(existing?.videos ?? {}), [contentId]: video };
   const videoKeywords: Record<string, string[]> = {};
-  for (const [id, v] of Object.entries(videos)) videoKeywords[id] = v.keywords;
+  for (const [id, v] of Object.entries(videos)) videoKeywords[id] = videoSearchKeys(v);
   const keywords = normalizeKeywords(Object.values(videos).flatMap((v) => v.keywords), 400);
   return { outline: { videos }, keywords, videoKeywords };
 }
 
 /** Chat block: project scope plus the author's known mistakes with their fixes. */
-export function outlinePromptBlock(outline: ProjectOutline | null | undefined, query = "", maxChars = 3500): string {
+export function outlinePromptBlock(outline: ProjectOutline | null | undefined, query = "", maxChars = 5000): string {
   const videos = Object.values(outline?.videos ?? {});
   if (!videos.length) return "";
   const q = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
@@ -121,10 +142,29 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
   const ranked = <T,>(xs: T[], text: (x: T) => string, n: number) =>
     xs.map((x, i) => ({ x, s: score(text(x)), i })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n).map((r) => r.x);
   const all = mergeLessons(videos.map((v) => ({ ...v, keywords: v.keywords })));
+  // Query-matched chapters, steps and verbatim code get a reserved share; whole code blocks only, never cut mid-block.
+  const relevant: string[] = [];
+  const reserve = Math.floor(maxChars * 0.45);
+  let used = 0;
+  const addRelevant = (line: string) => { if (used + line.length + 1 > reserve) return false; relevant.push(line); used += line.length + 1; return true; };
+  if (q.length) {
+    const chapters = videos.flatMap((v) => (v.chapters ?? []).map((c) => ({ ...c, video: v.title })));
+    const chHits = ranked(chapters, (c) => `${c.title} ${c.summary} ${c.video}`, 5).filter((c) => score(`${c.title} ${c.summary} ${c.video}`) > 0);
+    if (chHits.length) addRelevant(`RELEVANT CHAPTERS:\n${chHits.map((c) => `- [${c.video} @ ${c.timestamp}] ${c.title}${c.summary ? `: ${c.summary.slice(0, 140)}` : ""}`).join("\n")}`);
+    const steps = videos.flatMap((v) => (v.actionableSteps ?? []).map((st) => ({ ...st, video: v.title })));
+    for (const st of ranked(steps, (x) => `${x.title} ${x.steps.join(" ")}`, 2).filter((x) => score(`${x.title} ${x.steps.join(" ")}`) > 0)) {
+      addRelevant(`STEPS SHOWN [${st.video} @ ${st.timestamp}] ${st.title}: ${st.steps.map((x, i) => `${i + 1}. ${x}`).join(" ")}`.slice(0, 600));
+    }
+    const code = videos.flatMap((v) => (v.codeSnippets ?? []).map((c) => ({ ...c, video: v.title })));
+    const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 4).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
+    if (codeHits.length && addRelevant("VERBATIM CODE SHOWN ON SCREEN (quote exactly; never alter):")) {
+      for (const c of codeHits) if (c.code.length <= 1500) addRelevant(`[${c.video} @ ${c.timestamp}] ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
+      if (relevant.at(-1)?.startsWith("VERBATIM")) relevant.pop();
+    }
+  }
+  // Core order puts the fixes first so a tight budget trims generic lists, never the corrections.
   const lines: string[] = [];
-  lines.push(`PROJECT OUTLINE (${videos.length} videos): ${videos.map((v) => v.title).slice(0, 25).join(" | ")}`);
-  if (all.capabilities.length) lines.push(`WHAT THIS PROJECT COVERS: ${ranked(all.capabilities, (x) => x, 8).join("; ")}`);
-  if (all.limits.length) lines.push(`OUT OF SCOPE (say so honestly instead of inventing): ${ranked(all.limits, (x) => x, 6).join("; ")}`);
+  lines.push(`PROJECT OUTLINE (${videos.length} videos): ${ranked(videos.map((v) => v.title), (t) => t, 12).join(" | ")}`);
   if (all.mistakes.length) {
     lines.push(`KNOWN MISTAKES IN THE VIDEOS AND THEIR VERIFIED FIXES — never present the mistaken version as correct; always give the fix:`);
     for (const m of ranked(all.mistakes, (m) => `${m.mistake} ${m.cause} ${m.fix}`, 8)) {
@@ -132,6 +172,14 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
     }
   }
   if (all.gotchas.length) lines.push(`PITFALLS TO WARN ABOUT: ${ranked(all.gotchas, (x) => x, 6).join("; ")}`);
+  if (all.capabilities.length) lines.push(`WHAT THIS PROJECT COVERS: ${ranked(all.capabilities, (x) => x, 8).join("; ")}`);
+  if (all.limits.length) lines.push(`OUT OF SCOPE (say so honestly instead of inventing): ${ranked(all.limits, (x) => x, 6).join("; ")}`);
   if (all.recommendations.length) lines.push(`MY RECOMMENDATIONS: ${ranked(all.recommendations, (x) => x, 6).join("; ")}`);
-  return lines.join("\n").slice(0, maxChars);
+  const prereq = [...new Set(videos.flatMap((v) => v.prerequisites ?? []))];
+  if (prereq.length) lines.push(`PREREQUISITES: ${ranked(prereq, (x) => x, 5).join("; ")}`);
+  const models = [...new Set(videos.flatMap((v) => v.mentalModels ?? []))];
+  if (models.length) lines.push(`MENTAL MODELS: ${ranked(models, (x) => x, 4).join("; ")}`);
+  const tail = relevant.join("\n");
+  const core = lines.join("\n").slice(0, Math.max(0, maxChars - tail.length - 1));
+  return tail ? `${core}\n${tail}` : core;
 }

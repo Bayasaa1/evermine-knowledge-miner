@@ -1,0 +1,60 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { extractOutlineArtifacts, formatTimestamp, minedEvidence, parseTimestampSeconds } from "./outline-artifacts";
+import { buildVideoOutline, mergeProjectOutline, outlinePromptBlock } from "./project-outline";
+
+test("timestamps in any saved format normalize to one standard", () => {
+  assert.equal(parseTimestampSeconds("76:48"), 4608);
+  assert.equal(formatTimestamp(parseTimestampSeconds("76:48")), "1:16:48");
+  assert.equal(formatTimestamp(parseTimestampSeconds("01:16:48")), "1:16:48");
+  assert.equal(parseTimestampSeconds("4600s"), 4600);
+  assert.equal(parseTimestampSeconds("garbage"), -1);
+});
+
+test("on-screen code is kept verbatim and duplicates are dropped", () => {
+  const conf = "http {\n  server {\n    listen 8080;\n  }\n}";
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "code", language: "nginx", title: "Server", content: conf, timestamp: "20:05" },
+    { kind: "code", language: "nginx", title: "Dup", content: conf, timestamp: "21:00" },
+    { kind: "text", language: "", title: "Slide", content: "Agenda", timestamp: "00:08" },
+  ] });
+  assert.equal(a.codeSnippets.length, 1);
+  assert.equal(a.codeSnippets[0]?.code, conf);
+  assert.equal(a.codeSnippets[0]?.timestamp, "20:05");
+});
+
+test("frame-suffixed stamps inside a short video read as minutes:seconds", () => {
+  const a = extractOutlineArtifacts({
+    screenItems: [{ kind: "code", language: "shell", title: "x", content: "nginx -s stop", timestamp: "20:05:00" }],
+    knowledgeNodes: [{ concept_title: "End", timestamp_start: "40:00", timestamp_end: "41:00", confidence_score: 0.9 }],
+  });
+  assert.equal(a.codeSnippets[0]?.timestamp, "20:05");
+});
+
+test("step lists from non-code videos become ordered steps", () => {
+  const a = extractOutlineArtifacts({ screenItems: [{ kind: "lesson", title: "Recipe", content: "", steps: ["Sear", "Rest", "Slice"], timestamp: "03:00" }] });
+  assert.deepEqual(a.actionableSteps[0]?.steps, ["Sear", "Rest", "Slice"]);
+});
+
+test("chapters span the whole video and skip guess-level or guest nodes", () => {
+  const nodes = Array.from({ length: 40 }, (_, i) => ({ concept_title: `Topic ${i}`, timestamp_start: formatTimestamp(i * 90), confidence_score: 0.95 }));
+  nodes.push({ concept_title: "Guest context: aside", timestamp_start: "00:30", confidence_score: 0.95 });
+  nodes.push({ concept_title: "Guess", timestamp_start: "00:45", confidence_score: 0.5 });
+  const a = extractOutlineArtifacts({ knowledgeNodes: nodes });
+  assert.ok(a.chapters.length >= 3);
+  assert.equal(a.chapters[0]?.title, "Topic 0");
+  assert.ok((a.chapters.at(-1)?.seconds ?? 0) >= 2700);
+  assert.ok(!a.chapters.some((c) => c.title.startsWith("Guest") || c.title === "Guess"));
+});
+
+test("saved vault payloads are read through their result wrapper", () => {
+  assert.equal(minedEvidence({ result: { screenItems: [{ a: 1 }] } }).screenItems.length, 1);
+});
+
+test("chat receives verbatim code for a matching question, after the fixes", () => {
+  const video = buildVideoOutline({ title: "NginX", screenItems: [{ kind: "code", language: "nginx", title: "Proxy", content: "location / { proxy_pass http://backend; }", timestamp: "30:00" }] });
+  const { outline, videoKeywords } = mergeProjectOutline(null, "v", video);
+  const block = outlinePromptBlock(outline, "how do I set proxy_pass?");
+  assert.ok(block.includes("proxy_pass http://backend;"));
+  assert.ok(Array.isArray(videoKeywords["v"]));
+});

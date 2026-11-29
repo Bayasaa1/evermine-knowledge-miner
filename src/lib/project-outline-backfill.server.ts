@@ -24,7 +24,21 @@ export async function backfillVideoOutlineStep(sb: any, userId: string, projectI
     const { OUTLINE_EXTRACTION_VERSION } = await import("@/lib/project-outline-backfill");
     const old = existing?.outline as unknown as { videos?: Record<string, { coverage?: { sha256?: string; extractionVersion?: number } }> } | undefined;
     const oldCoverage = old?.videos?.[content.id]?.coverage;
-    if (oldCoverage?.sha256 === hash && oldCoverage.extractionVersion === OUTLINE_EXTRACTION_VERSION) return { contentId: content.id, title: content.title, done: true as const, reused: true, inputBytes: bytes.length };
+    if (oldCoverage?.sha256 === hash && oldCoverage.extractionVersion === OUTLINE_EXTRACTION_VERSION) {
+      // Zero-AI upgrade: older entries gain verbatim code, step lists and a timeline from the saved vault.
+      const { enrichVideoArtifacts } = await import("@/lib/project-outline-backfill");
+      const entry = (old?.videos?.[content.id] ?? {}) as Record<string, unknown>;
+      if (!Array.isArray(entry["codeSnippets"])) {
+        const enriched = enrichVideoArtifacts(entry, vault.payload);
+        const { videoSearchKeys } = await import("@/lib/project-outline");
+        const prevOutline = (existing?.outline ?? {}) as { videos?: Record<string, Record<string, unknown>> };
+        const videos = { ...(prevOutline.videos ?? {}), [content.id]: enriched };
+        const videoKeywords = Object.fromEntries(Object.entries(videos).map(([id, v]) => [id, videoSearchKeys(v as never)]));
+        const { error: ue } = await sb.from("project_outlines").update({ outline: { ...prevOutline, videos } as never, video_keywords: videoKeywords as never, updated_at: new Date().toISOString() }).eq("project_id", project.id);
+        if (ue) throw new Error(ue.message);
+      }
+      return { contentId: content.id, title: content.title, done: true as const, reused: true, inputBytes: bytes.length };
+    }
     const { geminiGenerate, runGeminiRoleWithFallback } = await import("@/lib/user-ai.server");
     const { groundedOutline, partitionPayload, mergeBackfillParts, backfillSchema } = await import("@/lib/project-outline-backfill");
     const segments = partitionPayload(payload);
@@ -64,18 +78,19 @@ export async function backfillVideoOutlineStep(sb: any, userId: string, projectI
     if (checkpointError) throw new Error(checkpointError.message);
     }
     const video = groundedOutline(mergeBackfillParts(parts), vault.payload, content.title);
-    if (!video.chapters.length || !video.keywords.length) throw new Error("No evidence-grounded chapter index returned; nothing saved.");
+    if (!video.chapters?.length || !video.keywords.length) throw new Error("No evidence-grounded chapter index returned; nothing saved.");
     const fullVideo = { ...video, sequenceIndex: content.sequence_index, coverage: { vaultId: vault.id, sha256: hash, extractionVersion: OUTLINE_EXTRACTION_VERSION, inputBytes: bytes.length, segments: segments.length, completePayload: true, processedAt: new Date().toISOString(), provider: "gemini", modelOutputValidated: true, semanticCompletenessVerified: false } };
     // Re-read immediately before replacing one entry; callers process this project sequentially.
     const { data: latest, error: le } = await sb.from("project_outlines").select("outline").eq("project_id", project.id).maybeSingle();
     if (le) throw new Error(le.message);
     const previous = latest?.outline as unknown as { videos?: Record<string, typeof fullVideo>; backfill?: Record<string, unknown> } | undefined;
     const videos: Record<string, typeof fullVideo> = { ...(previous?.videos ?? {}), [content.id]: fullVideo };
-    const videoKeywords = Object.fromEntries(Object.entries(videos).map(([id, v]) => [id, v.keywords]));
+    const { videoSearchKeys } = await import("@/lib/project-outline");
+    const videoKeywords = Object.fromEntries(Object.entries(videos).map(([id, v]) => [id, videoSearchKeys(v)]));
     const keywords = [...new Set(Object.values(videos).flatMap((v) => v.keywords))];
     const backfill = { ...(previous?.backfill ?? {}) };
     delete backfill[content.id];
     const { error } = await sb.from("project_outlines").upsert({ project_id: project.id, user_id: userId, outline: { videos, backfill } as never, keywords, video_keywords: videoKeywords as never, updated_at: new Date().toISOString() });
     if (error) throw new Error(error.message);
-    return { done: true as const, contentId: content.id, title: content.title, inputBytes: bytes.length, chapters: video.chapters.length, mistakes: video.mistakes.length, keywords: video.keywords.length, provider: "gemini" };
+    return { done: true as const, contentId: content.id, title: content.title, inputBytes: bytes.length, chapters: video.chapters?.length ?? 0, codeSnippets: video.codeSnippets?.length ?? 0, mistakes: video.mistakes.length, keywords: video.keywords.length, provider: "gemini" };
 }

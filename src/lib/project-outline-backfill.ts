@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { VideoOutline } from "./project-outline";
+import { extractOutlineArtifacts, formatTimestamp, minedEvidence, parseTimestampSeconds } from "./outline-artifacts";
 
 const evidence = z.object({ text: z.string().min(1), quote: z.string().min(12) });
 export const OUTLINE_EXTRACTION_VERSION = 3;
@@ -80,16 +81,46 @@ export function groundedOutline(raw: unknown, payload: unknown, title: string) {
     capabilities: items(parsed.capabilities), limits: items(parsed.limits),
   };
   const keywords = [...new Set([...parsed.keywords, ...chapters.flatMap((c) => c.keywords)].map((s) => s.trim().toLowerCase()).filter(Boolean))];
+  // Code, step lists and the knowledge-node timeline come verbatim from saved evidence, never from the model.
+  const artifacts = extractOutlineArtifacts(minedEvidence(payload));
+  const auditChapters = chapters
+    .map((c) => ({ title: c.title, seconds: parseTimestampSeconds(c.timestamp), summary: "" }))
+    .map((c) => ({ ...c, timestamp: formatTimestamp(c.seconds) }));
   const video: VideoOutline = {
     title, summary: parsed.summary, keywords, mistakes,
     gotchas: grounded.gotchas.map((x) => x.text), recommendations: grounded.recommendations.map((x) => x.text),
     capabilities: grounded.capabilities.map((x) => x.text), limits: grounded.limits.map((x) => x.text),
+    codeSnippets: artifacts.codeSnippets, actionableSteps: artifacts.actionableSteps,
+    chapters: artifacts.chapters.length >= auditChapters.length ? artifacts.chapters : auditChapters,
+    prerequisites: grounded.prerequisites.map((x) => x.text), mentalModels: grounded.mentalModels.map((x) => x.text),
   };
   const fields = ["prerequisites", "guidelines", "architecturalDecisions", "mentalModels", "troubleshooting", "milestones", "gotchas", "recommendations", "capabilities", "limits", "mistakes", "chapters"] as const;
   const evidenceAudit = Object.fromEntries(fields.map((field) => [field, {
     proposed: parsed[field].length, retained: grounded[field].length,
     rejected: parsed[field].length - grounded[field].length,
   }]));
-  return { ...video, readMeFirst: grounded.readMeFirst, chapters, evidence: grounded,
+  return { ...video, readMeFirst: grounded.readMeFirst, auditChapters: chapters, evidence: grounded,
     validation: { extractionVersion: OUTLINE_EXTRACTION_VERSION, sourceStringCount: values.length, evidenceAudit, semanticCompletenessVerified: false } };
+}
+/** Adds deterministic artifacts to an already-audited entry; Gemini-audited chapters convert to the timeline shape. */
+export function enrichVideoArtifacts(entry: Record<string, unknown>, payload: unknown): Record<string, unknown> {
+  const artifacts = extractOutlineArtifacts(minedEvidence(payload));
+  const oldChapters = Array.isArray(entry["chapters"]) ? (entry["chapters"] as Array<Record<string, unknown>>) : [];
+  const audit = oldChapters
+    .filter((c) => typeof c["title"] === "string")
+    .map((c) => {
+      const seconds = typeof c["seconds"] === "number" ? (c["seconds"] as number) : parseTimestampSeconds(c["timestamp"]);
+      return { title: String(c["title"]), seconds, timestamp: formatTimestamp(seconds), summary: typeof c["summary"] === "string" ? (c["summary"] as string) : "" };
+    });
+  const ev = (entry["evidence"] ?? {}) as Record<string, Array<{ text?: string }> | undefined>;
+  const texts = (k: string) => (ev[k] ?? []).map((x) => x.text ?? "").filter(Boolean);
+  return {
+    ...entry,
+    codeSnippets: artifacts.codeSnippets,
+    actionableSteps: artifacts.actionableSteps,
+    chapters: artifacts.chapters.length >= audit.length ? artifacts.chapters : audit,
+    ...(oldChapters.length && !("auditChapters" in entry) ? { auditChapters: oldChapters } : {}),
+    prerequisites: Array.isArray(entry["prerequisites"]) ? entry["prerequisites"] : texts("prerequisites"),
+    mentalModels: Array.isArray(entry["mentalModels"]) ? entry["mentalModels"] : texts("mentalModels"),
+  };
 }

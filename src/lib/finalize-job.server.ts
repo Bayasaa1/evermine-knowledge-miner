@@ -294,6 +294,8 @@ export async function finalizeMiningJob(
             tags,
             concepts: (mined.knowledgeNodes ?? []).map((n) => String(n?.concept_title ?? "")),
             ...(mined.lessons ? { lessons: mined.lessons } : {}),
+            screenItems: mined.screenItems ?? [],
+            knowledgeNodes: mined.knowledgeNodes ?? [],
           });
           const { data: prev } = await admin
             .from("project_outlines").select("outline").eq("project_id", projectId).maybeSingle();
