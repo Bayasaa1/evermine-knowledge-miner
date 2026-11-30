@@ -64,7 +64,7 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   const seenCode = new Set<string>();
   const codeSnippets: CodeSnippet[] = [];
   for (const it of items) {
-    const code = typeof it["content"] === "string" ? (it["content"] as string).replace(/\s+$/u, "").slice(0, 4000) : "";
+    const code = typeof it["content"] === "string" ? (it["content"] as string).replace(/\s+$/u, "") : "";
     const language = text(it["language"], 30).toLowerCase();
     if (!code || code.length < 4) continue;
     if (it["kind"] !== "code" && !(language && CODE_LANG.test(language))) continue;
@@ -79,7 +79,7 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   const seenSteps = new Set<string>();
   const actionableSteps: ActionableStep[] = [];
   for (const it of items) {
-    const steps = Array.isArray(it["steps"]) ? (it["steps"] as unknown[]).map((s) => text(s, 300)).filter(Boolean).slice(0, 30) : [];
+    const steps = Array.isArray(it["steps"]) ? (it["steps"] as unknown[]).map((s) => text(s, 1000)).filter(Boolean) : [];
     if (steps.length < 2) continue;
     const key = steps.join("|").toLowerCase();
     if (seenSteps.has(key)) continue;
@@ -98,7 +98,8 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   const chapters: ChapterMarker[] = [];
   if (timed.length) {
     const span = Math.max(1, (timed[timed.length - 1]!.seconds) - timed[0]!.seconds);
-    const target = Math.min(24, Math.max(3, Math.round(span / 300)));
+    // One chapter per ~5 minutes of real content, with no ceiling: long videos keep every section.
+    const target = Math.max(3, Math.round(span / 300));
     const gap = span / target;
     let lastStart = -Infinity;
     for (const n of timed) {
@@ -110,5 +111,5 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
 
   codeSnippets.sort((a, b) => a.seconds - b.seconds);
   actionableSteps.sort((a, b) => a.seconds - b.seconds);
-  return { codeSnippets: codeSnippets.slice(0, 80), actionableSteps: actionableSteps.slice(0, 30), chapters };
+  return { codeSnippets, actionableSteps, chapters };
 }

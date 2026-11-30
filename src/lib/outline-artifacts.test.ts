@@ -58,3 +58,13 @@ test("chat receives verbatim code for a matching question, after the fixes", () 
   assert.ok(block.includes("proxy_pass http://backend;"));
   assert.ok(Array.isArray(videoKeywords["v"]));
 });
+
+test("long videos keep every code block, step list and 5-minute chapter with no ceiling", () => {
+  const screenItems = Array.from({ length: 150 }, (_, i) => ({ kind: "code", language: "nginx", title: `B${i}`, content: `server { listen ${1000 + i}; }`, timestamp: formatTimestamp(i * 60) }));
+  screenItems.push({ kind: "code", language: "nginx", title: "Huge", content: "x\n".repeat(5000), timestamp: "02:30:00" });
+  const knowledgeNodes = Array.from({ length: 200 }, (_, i) => ({ concept_title: `T${i}`, timestamp_start: formatTimestamp(i * 60), confidence_score: 0.9 }));
+  const a = extractOutlineArtifacts({ screenItems, knowledgeNodes });
+  assert.equal(a.codeSnippets.length, 151);
+  assert.equal(a.codeSnippets.at(-1)?.code.length, "x\n".repeat(5000).trimEnd().length);
+  assert.ok(a.chapters.length > 24, `chapters ${a.chapters.length}`);
+});

@@ -134,7 +134,7 @@ export function mergeProjectOutline(
 }
 
 /** Chat block: project scope plus the author's known mistakes with their fixes. */
-export function outlinePromptBlock(outline: ProjectOutline | null | undefined, query = "", maxChars = 5000): string {
+export function outlinePromptBlock(outline: ProjectOutline | null | undefined, query = "", maxChars = 16000): string {
   const videos = Object.values(outline?.videos ?? {});
   if (!videos.length) return "";
   const q = query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
@@ -144,21 +144,21 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
   const all = mergeLessons(videos.map((v) => ({ ...v, keywords: v.keywords })));
   // Query-matched chapters, steps and verbatim code get a reserved share; whole code blocks only, never cut mid-block.
   const relevant: string[] = [];
-  const reserve = Math.floor(maxChars * 0.45);
+  const reserve = Math.floor(maxChars * 0.6);
   let used = 0;
   const addRelevant = (line: string) => { if (used + line.length + 1 > reserve) return false; relevant.push(line); used += line.length + 1; return true; };
   if (q.length) {
     const chapters = videos.flatMap((v) => (v.chapters ?? []).map((c) => ({ ...c, video: v.title })));
-    const chHits = ranked(chapters, (c) => `${c.title} ${c.summary} ${c.video}`, 5).filter((c) => score(`${c.title} ${c.summary} ${c.video}`) > 0);
+    const chHits = ranked(chapters, (c) => `${c.title} ${c.summary} ${c.video}`, 10).filter((c) => score(`${c.title} ${c.summary} ${c.video}`) > 0);
     if (chHits.length) addRelevant(`RELEVANT CHAPTERS:\n${chHits.map((c) => `- [${c.video} @ ${c.timestamp}] ${c.title}${c.summary ? `: ${c.summary.slice(0, 140)}` : ""}`).join("\n")}`);
     const steps = videos.flatMap((v) => (v.actionableSteps ?? []).map((st) => ({ ...st, video: v.title })));
-    for (const st of ranked(steps, (x) => `${x.title} ${x.steps.join(" ")}`, 2).filter((x) => score(`${x.title} ${x.steps.join(" ")}`) > 0)) {
-      addRelevant(`STEPS SHOWN [${st.video} @ ${st.timestamp}] ${st.title}: ${st.steps.map((x, i) => `${i + 1}. ${x}`).join(" ")}`.slice(0, 600));
+    for (const st of ranked(steps, (x) => `${x.title} ${x.steps.join(" ")}`, 4).filter((x) => score(`${x.title} ${x.steps.join(" ")}`) > 0)) {
+      addRelevant(`STEPS SHOWN [${st.video} @ ${st.timestamp}] ${st.title}: ${st.steps.map((x, i) => `${i + 1}. ${x}`).join(" ")}`);
     }
     const code = videos.flatMap((v) => (v.codeSnippets ?? []).map((c) => ({ ...c, video: v.title })));
-    const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 4).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
+    const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 8).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
     if (codeHits.length && addRelevant("VERBATIM CODE SHOWN ON SCREEN (quote exactly; never alter):")) {
-      for (const c of codeHits) if (c.code.length <= 1500) addRelevant(`[${c.video} @ ${c.timestamp}] ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
+      for (const c of codeHits) addRelevant(`[${c.video} @ ${c.timestamp}] ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
       if (relevant.at(-1)?.startsWith("VERBATIM")) relevant.pop();
     }
   }
