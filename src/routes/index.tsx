@@ -23,6 +23,8 @@ import { ShareTrigger } from "@/components/share-trigger";
 import { RobotSyncModal } from "@/components/robot-sync-modal";
 import { MindFeedback } from "@/components/mind-feedback";
 import { YouTubeStage } from "@/components/youtube-stage";
+import { EpisodeIndicatorDots } from "@/components/episode-indicator-dots";
+import { selectProjectEpisode } from "@/lib/episode-navigation";
 import { loadFeed, loadFeedTracks, loadProjectEpisodes, rankFeedForViewer, type FeedItem } from "@/lib/feed";
 import { readLocalInterests, readLocalSignals, writeLocalInterests, recordWatch, type FeedInterests } from "@/lib/feed-interests";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
@@ -653,7 +655,7 @@ function HomeFeed() {
         {isError && <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-sm text-muted-foreground">Creator feed could not load.</p><button type="button" onClick={() => void refetch()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Retry</button></div>}
         {items.map((base, i) => { const item = swapped[base.id] ?? base; return (
           <FeedCard
-            key={item.id}
+            key={`${base.id}:${item.id}`}
             item={item}
             muted={muted}
             onMute={() => setMuted((m) => !m)}
@@ -678,6 +680,13 @@ function HomeFeed() {
             onFeedback={() => setFeedback(item)}
             onCreator={() => setCreator(item)}
             onProjectSwipe={(direction) => void swipeProject(item, direction)}
+            onSelectEpisode={(targetIndex) => {
+              const list = item.projectId ? episodes[item.projectId] : undefined;
+              const target = selectProjectEpisode(list ?? [], item.projectId, targetIndex);
+              if (!target || target.id === item.id) return;
+              // Use the stable vertical slot, including after repeated episode jumps.
+              setSwapped((state) => ({ ...state, [base.id]: target }));
+            }}
             episode={(() => {
               const list = item.projectId ? episodes[item.projectId] : undefined;
               const at = list ? list.findIndex((v) => v.id === item.id) : -1;
@@ -833,6 +842,7 @@ function FeedCard({
   onFeedback,
   onCreator,
   onProjectSwipe,
+  onSelectEpisode,
   episode,
 }: {
   item: FeedItem;
@@ -856,6 +866,7 @@ function FeedCard({
   onFeedback: () => void;
   onCreator: () => void;
   onProjectSwipe: (direction: "older" | "newer") => void;
+  onSelectEpisode: (index: number) => void;
   /** Position inside the project series, e.g. 2 of 12. */
   episode?: { index: number; total: number } | undefined;
 }) {
@@ -1358,7 +1369,7 @@ function FeedCard({
         style={
           isLandscape
             ? { top: "calc(env(safe-area-inset-top) + 3.25rem)" }
-            : { bottom: "calc(env(safe-area-inset-bottom) + 7.5rem)" }
+            : { bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }
         }
       >
         <div className="[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]">
@@ -1436,6 +1447,10 @@ function FeedCard({
         </button>
         </div>
       </div>
+
+      {isActive && episode && (
+        <EpisodeIndicatorDots current={episode.index} total={episode.total} lang={lang} onSelect={onSelectEpisode} />
+      )}
 
       {/* Seek bar: always at the very bottom, under the picture, never on it. */}
       {duration > 1 && (

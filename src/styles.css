@@ -47,6 +47,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
+  --color-episode-active: oklch(0.99 0 0);
+  --color-episode-inactive: oklch(0.6 0 0);
 
   --color-terracotta: #e5e5e5;
   --color-terracotta-light: #f5f5f5;

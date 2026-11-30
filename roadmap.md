@@ -1,5 +1,9 @@
 # Roadmap
 
+## Project episode dots — November 30
+- [x] Add one selectable dot per episode using the existing project order and cached list, without changing saved content.
+- [x] Verified first/last/repeated selection on a real 83-episode project, unchanged vertical position, desktop/mobile screenshots, no browser errors, and 245 passing tests.
+
 ## One-video outline quality — November 28
 - [x] Improve typography/whitespace matching without accepting paraphrases or cross-value quotes; expose rejected evidence and version checkpoints
 - [x] Rebuild the selected ChatGPT-3 video with the owner's free Gemini key, add a source-audit pass and verify saved readback without changing mined Minds
