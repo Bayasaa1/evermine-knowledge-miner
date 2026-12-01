@@ -498,17 +498,23 @@ export const miningLaneCount = createServerFn({ method: "GET" })
 export const listMiningJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MiningJob[]> => {
-    const { error: recoveryError } = await context.supabase.from("mining_jobs")
-      .update({ status: "queued", retry_after: null, attempts: 0 })
-      .eq("user_id", context.userId).eq("status", "running")
-      .lt("updated_at", new Date(Date.now() - MINING_LEASE_STALE_MS).toISOString());
-    if (recoveryError) throw new Error(recoveryError.message);
-    // Self-heal: videos parked as "error" by a temporary provider/network
-    // problem go back in line automatically.
-    await context.supabase.from("mining_jobs")
-      .update({ status: "queued", retry_after: null, attempts: 0 })
-      .eq("user_id", context.userId).eq("status", "error")
-      .or("last_error.ilike.%location is not supported%,last_error.ilike.%error code: 52%,last_error.ilike.%high demand%,last_error.ilike.%timed out%,last_error.ilike.%timeout%,last_error.ilike.%unavailable%");
+    // Recovery writes run only when this account actually has a stale running
+    // or errored job; idle polls stay read-only.
+    const { data: needs } = await context.supabase.from("mining_jobs").select("id")
+      .eq("user_id", context.userId).in("status", ["running", "error"]).limit(1);
+    if (needs?.length) {
+      const { error: recoveryError } = await context.supabase.from("mining_jobs")
+        .update({ status: "queued", retry_after: null, attempts: 0 })
+        .eq("user_id", context.userId).eq("status", "running")
+        .lt("updated_at", new Date(Date.now() - MINING_LEASE_STALE_MS).toISOString());
+      if (recoveryError) throw new Error(recoveryError.message);
+      // Self-heal: videos parked as "error" by a temporary provider/network
+      // problem go back in line automatically.
+      await context.supabase.from("mining_jobs")
+        .update({ status: "queued", retry_after: null, attempts: 0 })
+        .eq("user_id", context.userId).eq("status", "error")
+        .or("last_error.ilike.%location is not supported%,last_error.ilike.%error code: 52%,last_error.ilike.%high demand%,last_error.ilike.%timed out%,last_error.ilike.%timeout%,last_error.ilike.%unavailable%");
+    }
     const { data, error } = await context.supabase
       .from("mining_jobs")
       .select(SELECT_LIST)

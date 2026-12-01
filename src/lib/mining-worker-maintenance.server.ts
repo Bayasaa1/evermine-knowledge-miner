@@ -66,7 +66,8 @@ export async function runMiningMaintenance(admin: any, state: { phase: number; c
   if (phase === 2) query = query.eq("status", "done").not("vault_id", "is", null).neq("source_kind", "upload");
   // Pass a JSON string: a raw array reaches Postgres unserialized and dies
   // with 22P02 (invalid input syntax for type json), stalling the worker.
-  if (phase === 1) query = query.contains("transcript", JSON.stringify([{ timestamp: "" }]));
+  // Phase 1 walks ids only; the unindexed transcript containment test runs on
+  // one row per turn below, never as a whole-table scan.
   const cursor = cursors[String(phase)];
   if (cursor) query = query.gt("id", cursor);
   const { data: row, error } = await query.order("id").limit(1).maybeSingle();
@@ -83,7 +84,7 @@ export async function runMiningMaintenance(admin: any, state: { phase: number; c
         await finalizeMiningJob(admin, job, { deferTopics: true });
       }
     } else if (phase === 1) {
-      const { data: content, error: contentError } = await admin.from("project_content").select("transcript,updated_at").eq("id", row.id).maybeSingle();
+      const { data: content, error: contentError } = await admin.from("project_content").select("transcript,updated_at").eq("id", row.id).contains("transcript", JSON.stringify([{ timestamp: "" }])).maybeSingle();
       if (contentError) throw contentError;
       if (content && Array.isArray(content.transcript)) {
         const { repairTimingsLocal } = await import("@/lib/repair-timings");
@@ -125,10 +126,11 @@ export async function runOutlineBackfill(
     const { data: row, error } = await query.order("id").limit(1).maybeSingle();
     if (error) throw error;
     if (!row) { const { "5": _w, ...rest } = cursors; return rest; }
-    const { data: outline } = await admin.from("project_outlines").select("outline").eq("project_id", row.project_id).maybeSingle();
-    const entry = outline?.outline?.videos?.[row.id];
+    // Read only this video's version and artifact list, never the whole outline blob.
+    const path = `outline->videos->${row.id}`;
+    const { data: entry } = await admin.from("project_outlines").select(`ver:${path}->coverage->>extractionVersion,code:${path}->codeSnippets`).eq("project_id", row.project_id).maybeSingle();
     // Covered = audited at the current version and already carrying the deterministic artifacts.
-    const covered = entry?.coverage?.extractionVersion === OUTLINE_EXTRACTION_VERSION && Array.isArray(entry?.codeSnippets);
+    const covered = String(entry?.ver ?? "") === String(OUTLINE_EXTRACTION_VERSION) && Array.isArray(entry?.code);
     if (covered) { cursor = row.id; continue; }
     try {
       const result = await step(row.user_id, row.project_id, row.id);

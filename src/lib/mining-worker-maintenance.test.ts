@@ -107,9 +107,18 @@ test("an unsaveable finished job does not block maintenance forever", async () =
 });
 
 function outlineAdmin(rows: unknown[], outlines: Record<string, unknown>) {
-  let current: any = null; let table = "";
-  const query: any = { maybeSingle: async () => table === "project_content" ? { data: rows.shift() ?? null, error: null } : { data: outlines[current] ?? null, error: null } };
-  for (const m of ["select", "not", "gt", "order", "limit"]) query[m] = () => query;
+  let current: any = null; let table = ""; let cols = "";
+  // Emulates PostgREST's per-video JSON path select, so tests prove no whole-outline read.
+  const narrow = () => {
+    const vid = /outline->videos->([^-]+)->/.exec(cols)?.[1] ?? "";
+    const entry = (outlines[current] as any)?.outline?.videos?.[vid];
+    if (!outlines[current]) return null;
+    const ver = entry?.coverage?.extractionVersion;
+    return { ver: ver == null ? null : String(ver), code: entry?.codeSnippets ?? null };
+  };
+  const query: any = { maybeSingle: async () => table === "project_content" ? { data: rows.shift() ?? null, error: null } : { data: narrow(), error: null } };
+  query.select = (c: string) => { cols = c; return query; };
+  for (const m of ["not", "gt", "order", "limit"]) query[m] = () => query;
   query.eq = (_c: string, v: string) => { current = v; return query; };
   return { from: (t: string) => { table = t; return query; } };
 }

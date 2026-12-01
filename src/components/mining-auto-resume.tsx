@@ -43,6 +43,8 @@ export function MiningAutoResume() {
     if (!isAuthenticated || !userId) return;
     let cancelled = false;
     let timer: number | null = null;
+    // Idle accounts re-check every few minutes instead of every poll tick.
+    let idle = false;
 
     const drive = async () => {
       if (running.current || cancelled) return;
@@ -51,7 +53,8 @@ export function MiningAutoResume() {
         const [jobs, laneCount] = await Promise.all([list(), lanes().catch(() => 1)]);
         const queue = playlistOrder(jobs);
         // Nothing queued or running: back off so the feed isn't disturbed.
-        if (!queue.length) return;
+        if (!queue.length) { idle = true; return; }
+        idle = false;
         // Lane 0 is the Studio screen's own key; auto lanes start at 1 so a
         // video the creator is watching mine is never on the same key.
         const lane = async (n: number) => {
@@ -89,7 +92,7 @@ export function MiningAutoResume() {
       timer = window.setTimeout(async () => {
         await drive();
         schedule();
-      }, MINING_POLL_MS);
+      }, idle ? 5 * 60_000 : MINING_POLL_MS);
     };
 
     void drive().then(schedule);

@@ -28,7 +28,8 @@ export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
     queryFn: () => fetchJobs(),
     // The job list is owner-scoped and 401s without a session.
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: 8_000,
+    // Poll only while something is mining; idle accounts refresh on focus.
+    refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE.includes(j.status)) ? 8_000 : false),
     refetchOnWindowFocus: true,
     // Keep the last known jobs on screen while a refetch is in flight, so the
     // pill never blinks away between polls of the SAME account's list.
