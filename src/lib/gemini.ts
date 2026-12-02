@@ -483,7 +483,7 @@ export type ChunkResult = {
 /** One thing shown on screen, kept as its own typed record — never blended into a sentence. */
 export type ScreenItem = {
   timestamp: string;
-  /** link | code | formula | lesson | text | chat | image | ui */
+  /** link | code | command | config | error_log | formula | lesson | text | chat | image | ui */
   kind: string;
   title: string;
   content: string;
@@ -491,6 +491,8 @@ export type ScreenItem = {
   language: string;
   steps: string[];
   interaction: string;
+  /** Editor tab / breadcrumb / terminal path visible with the item; absent when none is shown. */
+  filePath?: string;
   /** Physical step the owner performed, for robot behavior trees. Absent when none. */
   embodied?: EmbodiedTriplet;
 };
@@ -518,7 +520,7 @@ export function normalizeEmbodied(raw: unknown): EmbodiedTriplet | undefined {
   return t.action_primitive ? t : undefined;
 }
 
-const SCREEN_KINDS = new Set(["link", "code", "formula", "lesson", "text", "chat", "image", "ui"]);
+const SCREEN_KINDS = new Set(["link", "code", "command", "config", "error_log", "formula", "lesson", "text", "chat", "image", "ui"]);
 
 export function normalizeScreenItems(raw: unknown): ScreenItem[] {
   if (!Array.isArray(raw)) return [];
@@ -535,6 +537,7 @@ export function normalizeScreenItems(raw: unknown): ScreenItem[] {
         language: String(o['language'] ?? "").trim(),
         steps: Array.isArray(o['steps']) ? (o['steps'] as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean) : [],
         interaction: String(o['interaction'] ?? "").trim(),
+        ...((f) => (f ? { filePath: f } : {}))(String(o['filePath'] ?? o['file_path'] ?? "").trim().slice(0, 300)),
         ...((e) => (e ? { embodied: e } : {}))(normalizeEmbodied(o["embodied"])),
       };
     })
@@ -1170,7 +1173,7 @@ Extract the pillars below and return JSON only.
 
 9. "qaPairs": every real QUESTION and its ANSWER in this segment (interviews, podcasts, Q&A, lessons). "asker"/"answerer" use the exact speaker labels from "speakers". "question" is the question as asked; "answer" is a faithful, self-contained summary of the answer in the answerer's reasoning (pronouns resolved). Keep the original spoken language. Skip rhetorical questions. Empty list if none.
 10. "entities": every named PERSON, ORGANIZATION, PLACE, PRODUCT, WORK (book, film, game, song), EVENT or key CONCEPT that is mentioned or shown. "type" is one of person, organization, place, product, concept, event, work, other. "description" says who/what it is in this video. "timestamps" lists when it appears. "relations" links it to other entities in this list with a short verb ("founded", "works at", "competes with", "uses", "part of"). Only what the video supports — never add outside knowledge.
-11. "screenText": OCR of everything readable on screen: slides, code, charts, whiteboards, burned-in text, app UI. One entry per distinct screen. "text" is VERBATIM (keep line breaks and indentation for code). "kind" is slide, code, chart, caption, whiteboard, ui or other. "language" is the programming language for code, else "". "description" explains in words what a chart, diagram or picture shows. Skip platform watermarks and subtitles you already transcribed. Empty list for talking-head footage.
+11. "screenText": OCR of everything readable on screen: slides, code, charts, whiteboards, burned-in text, app UI. One entry per distinct screen. "text" is VERBATIM (keep line breaks and indentation for code). "kind" is slide, code, chart, caption, whiteboard, ui or other. NOTHING ON SCREEN IS NOISE: terminal output, stack traces, cryptic flags, config lines and error popups are deliberate — copy them verbatim even when you do not understand them; never summarise, shorten with "..." or drop them. Only text actually rendered in the frame belongs here, never words that were only spoken. "language" is the programming language for code, else "". "description" explains in words what a chart, diagram or picture shows. Skip platform watermarks and subtitles you already transcribed. Empty list for talking-head footage.
 
 Only cover the requested time range. Output JSON only.`;
 

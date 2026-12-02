@@ -4,10 +4,12 @@
  * chapters. Pure helpers only — every value is copied from saved evidence.
  */
 
-export type CodeSnippet = { title: string; language: string; code: string; timestamp: string; seconds: number };
+export type CodeSnippet = { title: string; language: string; code: string; timestamp: string; seconds: number; kind?: "code" | "command" | "config"; filePath?: string };
+/** An error/warning shown on screen, verbatim, with the next on-screen code/command as the visible follow-up. */
+export type ObservedError = { title: string; errorText: string; timestamp: string; seconds: number; filePath?: string; followUp?: string };
 export type ActionableStep = { title: string; steps: string[]; timestamp: string; seconds: number };
 export type ChapterMarker = { title: string; timestamp: string; seconds: number; summary: string };
-export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[] };
+export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[]; observedErrors: ObservedError[] };
 
 /** "76:48", "1:16:48", "4600s", "4600" → seconds; -1 when unreadable. */
 export function parseTimestampSeconds(ts: unknown): number {
@@ -54,11 +56,14 @@ export function minedEvidence(payload: unknown): { screenItems: Rec[]; knowledge
   return { screenItems: arr(result["screenItems"]), knowledgeNodes: arr(result["knowledgeNodes"]) };
 }
 
-export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[] }): OutlineArtifacts {
+export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[]; durationSeconds?: number }): OutlineArtifacts {
   const items = (input.screenItems ?? []).map(rec);
   const nodes = (input.knowledgeNodes ?? []).map(rec);
   const nodeEnds = nodes.map((n) => parseTimestampSeconds(n["timestamp_end"] ?? n["timestamp_start"]));
-  const maxSeconds = Math.max(0, ...nodeEnds, ...items.map((i) => parseTimestampSeconds(i["timestamp"])).filter((n) => n >= 0 && n < 6 * 3600));
+  // A known video length is the truth; otherwise infer it from the latest plausible stamp.
+  const maxSeconds = input.durationSeconds && input.durationSeconds > 0
+    ? Math.ceil(input.durationSeconds)
+    : Math.max(0, ...nodeEnds, ...items.map((i) => parseTimestampSeconds(i["timestamp"])).filter((n) => n >= 0 && n < 6 * 3600));
 
   // Code: verbatim content of code-typed screen items with a real language or multi-line body.
   const seenCode = new Set<string>();
@@ -66,13 +71,21 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   for (const it of items) {
     const code = typeof it["content"] === "string" ? (it["content"] as string).replace(/\s+$/u, "") : "";
     const language = text(it["language"], 30).toLowerCase();
-    if (!code || code.length < 4) continue;
-    if (it["kind"] !== "code" && !(language && CODE_LANG.test(language))) continue;
+    const kind = String(it["kind"] ?? "");
+    const technical = kind === "code" || kind === "command" || kind === "config";
+    // Short commands ("ls", "bun dev") are deliberate steps, never noise.
+    if (!code.trim() || (kind !== "command" && code.trim().length < 4)) continue;
+    if (!technical && !(language && CODE_LANG.test(language))) continue;
     const key = code.replace(/\s+/g, " ").toLowerCase();
     if (seenCode.has(key)) continue;
     seenCode.add(key);
     const seconds = stampSeconds(it["timestamp"], maxSeconds);
-    codeSnippets.push({ title: text(it["title"], 160), language, code, timestamp: formatTimestamp(seconds), seconds });
+    const filePath = text(it["filePath"], 300);
+    codeSnippets.push({
+      title: text(it["title"], 160), language, code, timestamp: formatTimestamp(seconds), seconds,
+      kind: kind === "command" || kind === "config" ? kind : "code",
+      ...(filePath ? { filePath } : {}),
+    });
   }
 
   // Steps: lesson/text items that carry an explicit ordered step list (agendas, recipes, protocols).
@@ -110,6 +123,27 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   }
 
   codeSnippets.sort((a, b) => a.seconds - b.seconds);
+
+  // Errors: verbatim on-screen error output, paired with the next code/command shown after it.
+  const seenErr = new Set<string>();
+  const observedErrors: ObservedError[] = [];
+  for (const it of items) {
+    if (it["kind"] !== "error_log") continue;
+    const errorText = typeof it["content"] === "string" ? (it["content"] as string).trim() : "";
+    if (!errorText) continue;
+    const key = errorText.replace(/\s+/g, " ").toLowerCase();
+    if (seenErr.has(key)) continue;
+    seenErr.add(key);
+    const seconds = stampSeconds(it["timestamp"], maxSeconds);
+    const next = codeSnippets.find((c) => c.seconds >= seconds && c.seconds - seconds <= 300);
+    const filePath = text(it["filePath"], 300);
+    observedErrors.push({
+      title: text(it["title"], 160), errorText, timestamp: formatTimestamp(seconds), seconds,
+      ...(filePath ? { filePath } : {}),
+      ...(next ? { followUp: `${next.timestamp} ${next.code}` } : {}),
+    });
+  }
+  observedErrors.sort((a, b) => a.seconds - b.seconds);
   actionableSteps.sort((a, b) => a.seconds - b.seconds);
-  return { codeSnippets, actionableSteps, chapters };
+  return { codeSnippets, actionableSteps, chapters, observedErrors };
 }

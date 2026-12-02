@@ -3,7 +3,7 @@
  * read a small keyword/lesson catalog instead of scanning large mined payloads.
  * Pure helpers only; nothing here calls AI or touches the database.
  */
-import { extractOutlineArtifacts, type ActionableStep, type ChapterMarker, type CodeSnippet } from "./outline-artifacts";
+import { extractOutlineArtifacts, type ActionableStep, type ChapterMarker, type CodeSnippet, type ObservedError } from "./outline-artifacts";
 
 export type LessonMistake = { timestamp: string; mistake: string; cause: string; fix: string };
 export type LessonPack = {
@@ -26,6 +26,8 @@ export type VideoOutline = {
   limits: string[];
   /** Verbatim on-screen code, configs and commands (deterministic, from screenItems). */
   codeSnippets?: CodeSnippet[];
+  /** Verbatim errors shown on screen, with the next visible code/command. */
+  observedErrors?: ObservedError[];
   /** Ordered step lists shown on screen: agendas, recipes, protocols. */
   actionableSteps?: ActionableStep[];
   /** Timeline across the whole video, from knowledge nodes or the evidence audit. */
@@ -97,9 +99,10 @@ export function buildVideoOutline(input: {
   lessons?: LessonPack;
   screenItems?: unknown[];
   knowledgeNodes?: unknown[];
+  durationSeconds?: number;
 }): VideoOutline {
   const l = input.lessons ?? emptyLessons();
-  const a = extractOutlineArtifacts({ screenItems: input.screenItems ?? [], knowledgeNodes: input.knowledgeNodes ?? [] });
+  const a = extractOutlineArtifacts({ screenItems: input.screenItems ?? [], knowledgeNodes: input.knowledgeNodes ?? [], ...(input.durationSeconds ? { durationSeconds: input.durationSeconds } : {}) });
   return {
     title: input.title.slice(0, 200),
     summary: (input.summary ?? "").slice(0, 400),
@@ -112,6 +115,7 @@ export function buildVideoOutline(input: {
     codeSnippets: a.codeSnippets,
     actionableSteps: a.actionableSteps,
     chapters: a.chapters,
+    ...(a.observedErrors.length ? { observedErrors: a.observedErrors } : {}),
   };
 }
 
@@ -158,9 +162,12 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
     const code = videos.flatMap((v) => (v.codeSnippets ?? []).map((c) => ({ ...c, video: v.title })));
     const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 8).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
     if (codeHits.length && addRelevant("VERBATIM CODE SHOWN ON SCREEN (quote exactly; never alter):")) {
-      for (const c of codeHits) addRelevant(`[${c.video} @ ${c.timestamp}] ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
+      for (const c of codeHits) addRelevant(`[${c.video} @ ${c.timestamp}]${c.filePath ? ` ${c.filePath}` : ""} ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
       if (relevant.at(-1)?.startsWith("VERBATIM")) relevant.pop();
     }
+    const errs = videos.flatMap((v) => (v.observedErrors ?? []).map((e) => ({ ...e, video: v.title })));
+    const errHits = ranked(errs, (e) => `${e.title} ${e.errorText}`, 4).filter((e) => score(`${e.title} ${e.errorText}`) > 0);
+    for (const e of errHits) addRelevant(`ERROR SHOWN ON SCREEN [${e.video} @ ${e.timestamp}]${e.filePath ? ` ${e.filePath}` : ""}: ${e.errorText.slice(0, 600)}${e.followUp ? `\nNext shown on screen: ${e.followUp.slice(0, 400)}` : ""}`);
   }
   // Core order puts the fixes first so a tight budget trims generic lists, never the corrections.
   const lines: string[] = [];

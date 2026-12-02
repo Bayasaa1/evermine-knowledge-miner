@@ -68,3 +68,33 @@ test("long videos keep every code block, step list and 5-minute chapter with no 
   assert.equal(a.codeSnippets.at(-1)?.code.length, "x\n".repeat(5000).trimEnd().length);
   assert.ok(a.chapters.length > 24, `chapters ${a.chapters.length}`);
 });
+
+test("short terminal commands are kept as commands, never dropped as noise", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "command", language: "bash", title: "Run", content: "ls", timestamp: "01:00" },
+    { kind: "command", language: "bash", title: "Dev", content: "bun dev", timestamp: "01:10" },
+  ] });
+  assert.deepEqual(a.codeSnippets.map((c) => [c.code, c.kind]), [["ls", "command"], ["bun dev", "command"]]);
+});
+
+test("visible file path stays attached to its code", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "config", language: "nginx", title: "Proxy", content: "proxy_pass http://localhost:3000;", filePath: "/etc/nginx/nginx.conf", timestamp: "05:00" },
+  ] });
+  assert.equal(a.codeSnippets[0]?.filePath, "/etc/nginx/nginx.conf");
+  assert.equal(a.codeSnippets[0]?.kind, "config");
+});
+
+test("on-screen errors are kept verbatim and paired with the next visible fix", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "error_log", title: "Crash", content: "Error: EADDRINUSE :::3000", timestamp: "02:00" },
+    { kind: "command", title: "Free port", content: "kill -9 $(lsof -t -i:3000)", timestamp: "02:30" },
+  ] });
+  assert.equal(a.observedErrors[0]?.errorText, "Error: EADDRINUSE :::3000");
+  assert.equal(a.observedErrors[0]?.followUp, "02:30 kill -9 $(lsof -t -i:3000)");
+});
+
+test("known video length decides frame-suffixed stamps even without other evidence", () => {
+  const a = extractOutlineArtifacts({ screenItems: [{ kind: "code", title: "x", content: "npm run build", timestamp: "12:30:15" }], durationSeconds: 1800 });
+  assert.equal(a.codeSnippets[0]?.timestamp, "12:30");
+});

@@ -17,17 +17,21 @@ const SCREEN_PROMPT = (owner: string) => `Look ONLY at what is visible on screen
 Return JSON: {"items":[...]} — one item per distinct thing shown. Never merge different things into one sentence.
 Each item:
 - "timestamp": HH:MM:SS (whole-video time) when it first appears.
-- "kind": exactly one of link | code | formula | lesson | text | chat | image | ui.
-  link = URL/website/domain shown; code = source code or terminal command; formula = math/science formula; lesson = a teaching slide or step list; text = other readable text (titles, notes, signs); chat = live chat / comments shown on screen; image = a picture/diagram/chart; ui = an app or website being used.
+- "kind": exactly one of link | code | command | config | error_log | formula | lesson | text | chat | image | ui.
+  link = URL/website/domain shown; code = source code in an editor; command = a terminal/CLI command line (keep every flag); config = config file or env lines (.env, nginx.conf, Dockerfile, package.json, yaml); error_log = an error, warning, stack trace or failing output shown on screen; formula = math/science formula; lesson = a teaching slide or step list; text = other readable text (titles, notes, signs); chat = live chat / comments shown on screen; image = a picture/diagram/chart; ui = an app or website being used.
 - "title": short name of the item (e.g. "GitHub repo page", "Quadratic formula").
 - "content": VERBATIM — the exact URL, exact code with line breaks, formula as written (LaTeX if possible), exact text. For image: describe what it shows. For chat: "username: message" lines.
 - "url": the full URL when one is visible, else "".
-- "language": programming language for code, else "".
+- "language": programming language for code/config/command (e.g. bash), else "".
+- "filePath": the file name or path visible in the editor tab, title bar, breadcrumb or terminal prompt for this item (e.g. "src/app/page.tsx", "/etc/nginx/nginx.conf"), else "".
 - "steps": ordered list for a lesson/step list, else [].
 - "interaction": what ${owner || "the creator"} DID with it — opened, clicked, read aloud, typed, pointed at, explained, scrolled, copied, reacted to. "" if nothing.
 - "embodied": ONLY when ${owner || "the creator"} visibly performs a physical/procedural step (picks up, places, pours, cuts, presses, opens, tightens, clicks...), add {"precondition":"state before","action_primitive":"one verb e.g. grasp|place|pour|push|pull|rotate|cut|press|open|close|click|type","target_object":"the object acted on","postcondition":"visible state after","hazard_or_recovery":"what can go wrong and how to recover, or \\"\\""}. Omit the field otherwise. Use only what is visible.
 - "movement_drills": for the creator's physical skills (cooking, sports/fitness, crafts, art), record each observed phase separately at its actual timestamp: [{"skill_name":"specific technique","phase":"prep|execution|follow_through","body_or_hand_mechanics":"visible posture, grip, alignment and angles","tempo_and_rhythm":"observed pacing and rhythm or empty","sensory_cue":"visible cue to look for; felt cue only if explicitly shown in readable instructions, else empty","common_mistake_to_avoid":"visible error or explicitly shown technique warning, else empty"}]. Use [] for non-physical activity. Do not assign played-media people's skills to the creator. Never invent joint angles, forces, internal sensations, optimal technique, or medical claims. Separate setup, execution and follow-through only when actually visible; do not fill missing phases. Include a titled image/lesson item even when there is no readable screen text so physical demonstrations are not lost.
 Games and streams count too: record every item/skin/weapon name, case name, price, balance, donation (name + amount + message), alert, error window and website exactly as shown, at least 2 items per minute when anything is visible.
+NOTHING ON SCREEN IS NOISE. In tutorials and demos every command, flag, config line, log line and error window is shown on purpose. If you do not understand it, still copy it VERBATIM — never summarise it, never shorten it with "...", never drop it as noise.
+VISUAL ONLY: never write code or commands that were only spoken. If it is said but not visible, it is not a screen item.
+COMPLETED STATE: for code and commands being typed, record the line/block once it is finished (run, saved or the cursor moved on), at the time it becomes complete — never before it is visibly typed. Keep one whole block per file and scene instead of one item per line.
 Skip platform watermarks, burned-in subtitles and anything you cannot actually read. Never invent text. Empty list for footage with nothing on screen.`;
 
 export async function mineScreenItems(input: {

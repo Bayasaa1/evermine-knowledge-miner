@@ -91,6 +91,7 @@ export function groundedOutline(raw: unknown, payload: unknown, title: string) {
     gotchas: grounded.gotchas.map((x) => x.text), recommendations: grounded.recommendations.map((x) => x.text),
     capabilities: grounded.capabilities.map((x) => x.text), limits: grounded.limits.map((x) => x.text),
     codeSnippets: artifacts.codeSnippets, actionableSteps: artifacts.actionableSteps,
+    ...(artifacts.observedErrors.length ? { observedErrors: artifacts.observedErrors } : {}),
     chapters: artifacts.chapters.length >= auditChapters.length ? artifacts.chapters : auditChapters,
     prerequisites: grounded.prerequisites.map((x) => x.text), mentalModels: grounded.mentalModels.map((x) => x.text),
   };
@@ -118,6 +119,7 @@ export function enrichVideoArtifacts(entry: Record<string, unknown>, payload: un
     ...entry,
     codeSnippets: artifacts.codeSnippets,
     actionableSteps: artifacts.actionableSteps,
+    ...(artifacts.observedErrors.length ? { observedErrors: artifacts.observedErrors } : {}),
     chapters: artifacts.chapters.length >= audit.length ? artifacts.chapters : audit,
     ...(oldChapters.length && !("auditChapters" in entry) ? { auditChapters: oldChapters } : {}),
     prerequisites: Array.isArray(entry["prerequisites"]) ? entry["prerequisites"] : texts("prerequisites"),
