@@ -114,7 +114,7 @@ function outlineAdmin(rows: unknown[], outlines: Record<string, unknown>) {
     const entry = (outlines[current] as any)?.outline?.videos?.[vid];
     if (!outlines[current]) return null;
     const ver = entry?.coverage?.extractionVersion;
-    return { ver: ver == null ? null : String(ver), code: entry?.codeSnippets ?? null };
+    return { ver: ver == null ? null : String(ver), code: entry?.codeSnippets ?? null, av: entry?.artifactsVersion == null ? null : String(entry.artifactsVersion) };
   };
   const query: any = { maybeSingle: async () => table === "project_content" ? { data: rows.shift() ?? null, error: null } : { data: narrow(), error: null } };
   query.select = (c: string) => { cols = c; return query; };
@@ -125,8 +125,9 @@ function outlineAdmin(rows: unknown[], outlines: Record<string, unknown>) {
 
 test("outline backfill skips covered videos and stays on an unfinished one", async () => {
   const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
+  const { ARTIFACTS_VERSION } = await import("./outline-artifacts");
   const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }, { id: "b", project_id: "p", user_id: "u" }],
-    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION }, codeSnippets: [] } } } } });
+    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION }, codeSnippets: [], artifactsVersion: ARTIFACTS_VERSION } } } } });
   const seen: string[] = [];
   const next = await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: false } as never; });
   assert.deepEqual(seen, ["b"]);
@@ -143,6 +144,15 @@ test("audited outlines without code artifacts are revisited for the zero-AI upgr
   const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
   const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }],
     { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION } } } } } });
+  const seen: string[] = [];
+  await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: true } as never; });
+  assert.deepEqual(seen, ["a"]);
+});
+
+test("outlines from older extraction rules are revisited for a zero-AI re-derive", async () => {
+  const { OUTLINE_EXTRACTION_VERSION } = await import("./project-outline-backfill");
+  const admin = outlineAdmin([{ id: "a", project_id: "p", user_id: "u" }],
+    { p: { outline: { videos: { a: { coverage: { extractionVersion: OUTLINE_EXTRACTION_VERSION }, codeSnippets: [] } } } } });
   const seen: string[] = [];
   await runOutlineBackfill(admin, {}, async (_u, _p, c) => { seen.push(c); return { done: true } as never; });
   assert.deepEqual(seen, ["a"]);

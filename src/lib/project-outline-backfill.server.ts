@@ -28,7 +28,8 @@ export async function backfillVideoOutlineStep(sb: any, userId: string, projectI
       // Zero-AI upgrade: older entries gain verbatim code, step lists and a timeline from the saved vault.
       const { enrichVideoArtifacts } = await import("@/lib/project-outline-backfill");
       const entry = (old?.videos?.[content.id] ?? {}) as Record<string, unknown>;
-      if (!Array.isArray(entry["codeSnippets"])) {
+      const { ARTIFACTS_VERSION } = await import("@/lib/outline-artifacts");
+      if (!Array.isArray(entry["codeSnippets"]) || entry["artifactsVersion"] !== ARTIFACTS_VERSION) {
         const enriched = enrichVideoArtifacts(entry, vault.payload);
         const { videoSearchKeys } = await import("@/lib/project-outline");
         const prevOutline = (existing?.outline ?? {}) as { videos?: Record<string, Record<string, unknown>> };

@@ -118,6 +118,7 @@ export async function runOutlineBackfill(
   },
 ) {
   const { OUTLINE_EXTRACTION_VERSION } = await import("@/lib/project-outline-backfill");
+  const { ARTIFACTS_VERSION } = await import("@/lib/outline-artifacts");
   let cursor = cursors["5"];
   // Scan a few lightweight rows past already-covered videos; never read payloads here.
   for (let scanned = 0; scanned < 25; scanned++) {
@@ -128,9 +129,9 @@ export async function runOutlineBackfill(
     if (!row) { const { "5": _w, ...rest } = cursors; return rest; }
     // Read only this video's version and artifact list, never the whole outline blob.
     const path = `outline->videos->${row.id}`;
-    const { data: entry } = await admin.from("project_outlines").select(`ver:${path}->coverage->>extractionVersion,code:${path}->codeSnippets`).eq("project_id", row.project_id).maybeSingle();
+    const { data: entry } = await admin.from("project_outlines").select(`ver:${path}->coverage->>extractionVersion,code:${path}->codeSnippets,av:${path}->>artifactsVersion`).eq("project_id", row.project_id).maybeSingle();
     // Covered = audited at the current version and already carrying the deterministic artifacts.
-    const covered = String(entry?.ver ?? "") === String(OUTLINE_EXTRACTION_VERSION) && Array.isArray(entry?.code);
+    const covered = String(entry?.ver ?? "") === String(OUTLINE_EXTRACTION_VERSION) && Array.isArray(entry?.code) && String(entry?.av ?? "") === String(ARTIFACTS_VERSION);
     if (covered) { cursor = row.id; continue; }
     try {
       const result = await step(row.user_id, row.project_id, row.id);

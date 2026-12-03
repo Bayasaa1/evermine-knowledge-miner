@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { VideoOutline } from "./project-outline";
-import { extractOutlineArtifacts, formatTimestamp, minedEvidence, parseTimestampSeconds } from "./outline-artifacts";
+import { ARTIFACTS_VERSION, extractOutlineArtifacts, formatTimestamp, minedEvidence, parseTimestampSeconds } from "./outline-artifacts";
 
 const evidence = z.object({ text: z.string().min(1), quote: z.string().min(12) });
 export const OUTLINE_EXTRACTION_VERSION = 3;
@@ -90,7 +90,7 @@ export function groundedOutline(raw: unknown, payload: unknown, title: string) {
     title, summary: parsed.summary, keywords, mistakes,
     gotchas: grounded.gotchas.map((x) => x.text), recommendations: grounded.recommendations.map((x) => x.text),
     capabilities: grounded.capabilities.map((x) => x.text), limits: grounded.limits.map((x) => x.text),
-    codeSnippets: artifacts.codeSnippets, actionableSteps: artifacts.actionableSteps,
+    artifactsVersion: ARTIFACTS_VERSION, codeSnippets: artifacts.codeSnippets, actionableSteps: artifacts.actionableSteps,
     ...(artifacts.observedErrors.length ? { observedErrors: artifacts.observedErrors } : {}),
     chapters: artifacts.chapters.length >= auditChapters.length ? artifacts.chapters : auditChapters,
     prerequisites: grounded.prerequisites.map((x) => x.text), mentalModels: grounded.mentalModels.map((x) => x.text),
@@ -118,6 +118,7 @@ export function enrichVideoArtifacts(entry: Record<string, unknown>, payload: un
   return {
     ...entry,
     codeSnippets: artifacts.codeSnippets,
+    artifactsVersion: ARTIFACTS_VERSION,
     actionableSteps: artifacts.actionableSteps,
     ...(artifacts.observedErrors.length ? { observedErrors: artifacts.observedErrors } : {}),
     chapters: artifacts.chapters.length >= audit.length ? artifacts.chapters : audit,

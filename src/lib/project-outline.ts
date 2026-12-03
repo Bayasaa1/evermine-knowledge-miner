@@ -3,7 +3,7 @@
  * read a small keyword/lesson catalog instead of scanning large mined payloads.
  * Pure helpers only; nothing here calls AI or touches the database.
  */
-import { extractOutlineArtifacts, type ActionableStep, type ChapterMarker, type CodeSnippet, type ObservedError } from "./outline-artifacts";
+import { ARTIFACTS_VERSION, extractOutlineArtifacts, type ActionableStep, type ChapterMarker, type CodeSnippet, type ObservedError } from "./outline-artifacts";
 
 export type LessonMistake = { timestamp: string; mistake: string; cause: string; fix: string };
 export type LessonPack = {
@@ -25,6 +25,7 @@ export type VideoOutline = {
   capabilities: string[];
   limits: string[];
   /** Verbatim on-screen code, configs and commands (deterministic, from screenItems). */
+  artifactsVersion?: number;
   codeSnippets?: CodeSnippet[];
   /** Verbatim errors shown on screen, with the next visible code/command. */
   observedErrors?: ObservedError[];
@@ -112,6 +113,7 @@ export function buildVideoOutline(input: {
     recommendations: l.recommendations.slice(0, 15),
     capabilities: l.capabilities.slice(0, 15),
     limits: l.limits.slice(0, 15),
+    artifactsVersion: ARTIFACTS_VERSION,
     codeSnippets: a.codeSnippets,
     actionableSteps: a.actionableSteps,
     chapters: a.chapters,

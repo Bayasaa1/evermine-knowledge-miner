@@ -98,3 +98,35 @@ test("known video length decides frame-suffixed stamps even without other eviden
   const a = extractOutlineArtifacts({ screenItems: [{ kind: "code", title: "x", content: "npm run build", timestamp: "12:30:15" }], durationSeconds: 1800 });
   assert.equal(a.codeSnippets[0]?.timestamp, "12:30");
 });
+
+test("shell prompts are stripped from commands and file paths", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "command", title: "Init", content: "josh:cd Desktop", timestamp: "00:10" },
+    { kind: "command", title: "Add", content: "user@mac:~/app$ bun install nanoid", timestamp: "00:20" },
+  ] });
+  assert.deepEqual(a.codeSnippets.map((c) => c.code), ["cd Desktop", "bun install nanoid"]);
+});
+
+test("channel subscribe overlays never become code", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "code", language: "javascript", title: "Subscribe button", content: "button.onclick = subscribe()", timestamp: "02:13" },
+  ] });
+  assert.equal(a.codeSnippets.length, 0);
+});
+
+test("an error never pairs with a repeat of itself as its fix", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "error_log", title: "Zod", content: "ZodError: username required", timestamp: "10:00" },
+    { kind: "code", title: "Echo", content: "ZodError: username required", timestamp: "10:01" },
+    { kind: "code", title: "Fix", content: "username: z.string().min(1)", filePath: "schema.ts", timestamp: "10:30" },
+  ] });
+  assert.equal(a.observedErrors[0]?.followUp, "10:30 username: z.string().min(1)");
+});
+
+test("an intermediate state of a file is folded into its later full state", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "code", title: "a", content: "const a = 1;", filePath: "page.tsx", timestamp: "01:00" },
+    { kind: "code", title: "b", content: "const a = 1;\nconst b = 2;", filePath: "page.tsx", timestamp: "02:00" },
+  ] });
+  assert.deepEqual(a.codeSnippets.map((c) => c.code), ["const a = 1;\nconst b = 2;"]);
+});
