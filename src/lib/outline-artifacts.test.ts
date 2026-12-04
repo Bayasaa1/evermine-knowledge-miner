@@ -107,11 +107,24 @@ test("shell prompts are stripped from commands and file paths", () => {
   assert.deepEqual(a.codeSnippets.map((c) => c.code), ["cd Desktop", "bun install nanoid"]);
 });
 
-test("channel subscribe overlays never become code", () => {
+test("unambiguous channel subscription pitches never become code", () => {
   const a = extractOutlineArtifacts({ screenItems: [
-    { kind: "code", language: "javascript", title: "Subscribe button", content: "button.onclick = subscribe()", timestamp: "02:13" },
+    { kind: "code", language: "javascript", title: "Like and subscribe", content: "button.onclick = subscribe()", timestamp: "02:13" },
   ] });
   assert.equal(a.codeSnippets.length, 0);
+});
+
+test("real subscription APIs and Redis commands survive channel UI filtering", () => {
+  const a = extractOutlineArtifacts({ screenItems: [
+    { kind: "code", language: "javascript", title: "Subscribe button", content: "channel.subscribe()", timestamp: "02:13" },
+    { kind: "code", language: "javascript", title: "Subscribe to realtime changes", content: "observable.subscribe(x => console.log(x))", timestamp: "02:20" },
+    { kind: "command", language: "bash", title: "Redis Pub/Sub", content: "SUBSCRIBE news", timestamp: "02:30" },
+  ] });
+  assert.deepEqual(a.codeSnippets.map((c) => c.code), [
+    "channel.subscribe()",
+    "observable.subscribe(x => console.log(x))",
+    "SUBSCRIBE news",
+  ]);
 });
 
 test("an error never pairs with a repeat of itself as its fix", () => {

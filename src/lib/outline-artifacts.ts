@@ -10,7 +10,7 @@ export type ObservedError = { title: string; errorText: string; timestamp: strin
 export type ActionableStep = { title: string; steps: string[]; timestamp: string; seconds: number };
 export type ChapterMarker = { title: string; timestamp: string; seconds: number; summary: string };
 /** Bump when deterministic extraction changes so maintenance re-derives saved outlines at zero AI cost. */
-export const ARTIFACTS_VERSION = 2;
+export const ARTIFACTS_VERSION = 3;
 export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[]; observedErrors: ObservedError[] };
 
 /** "76:48", "1:16:48", "4600s", "4600" → seconds; -1 when unreadable. */
@@ -68,8 +68,8 @@ export function stripShellPrompt(cmd: string): string {
     .replace(/^[$%]\s+/u, "");
   return [cleaned, ...rest].join("\n");
 }
-/** Channel chrome (subscribe/like/bell) is never tutorial content. */
-const CHANNEL_UI = /\b(subscribe|notification bell|like (?:and|&) subscribe|smash (?:that|the) like)\b/i;
+/** Only unambiguous channel pitches are chrome; bare "subscribe" is often real code. */
+const CHANNEL_UI = /\b(notification bell|like (?:and|&) subscribe|smash (?:that|the) like|subscribe to (?:my|this|the) channel)\b/i;
 
 export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[]; durationSeconds?: number }): OutlineArtifacts {
   const items = (input.screenItems ?? []).map(rec);
@@ -93,7 +93,7 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
     if (!code.trim() || (kind !== "command" && code.trim().length < 4)) continue;
     if (!technical && !(language && CODE_LANG.test(language))) continue;
     const filePathRaw = text(it["filePath"], 300);
-    if (!filePathRaw && CHANNEL_UI.test(`${code} ${String(it["title"] ?? "")}`)) continue;
+    if (!filePathRaw && CHANNEL_UI.test(String(it["title"] ?? ""))) continue;
     const key = code.replace(/\s+/g, " ").toLowerCase();
     if (seenCode.has(key)) continue;
     seenCode.add(key);
