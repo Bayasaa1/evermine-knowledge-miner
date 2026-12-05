@@ -16,10 +16,19 @@ export async function getLiveClone(mindId: string, kind: "voice" | "face"): Prom
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: project } = await supabaseAdmin
       .from("projects")
-      .select("persona_id,published")
+      .select("persona_id,published,user_id")
       .eq("id", projectId)
       .maybeSingle();
     if (!project?.persona_id || !project.published) return null;
+
+    // A project may only borrow a persona its own creator owns; otherwise a
+    // creator could point their project at someone else's cloned likeness.
+    const { data: persona } = await supabaseAdmin
+      .from("creator_personas")
+      .select("user_id")
+      .eq("id", project.persona_id)
+      .maybeSingle();
+    if (!persona || persona.user_id !== project.user_id) return null;
 
     const { data: clone } = await supabaseAdmin
       .from("persona_clones")
@@ -28,6 +37,7 @@ export async function getLiveClone(mindId: string, kind: "voice" | "face"): Prom
       .eq("kind", kind)
       .maybeSingle();
     if (!clone || clone.status !== "ready" || !clone.consent || !clone.remote_id) return null;
+    if (clone.user_id !== project.user_id) return null;
     // The clone's owner pays with their own voice key, never the platform.
     return { engine: clone.engine, remoteId: clone.remote_id, ownerId: clone.user_id };
   } catch {
