@@ -24,6 +24,8 @@ export const Route = createFileRoute("/api/diagnose-chat")({
         } catch {
           return new Response(JSON.stringify({ error: "Invalid JSON body" }), { status: 400 });
         }
+        // Only known UI languages may reach prompts; anything else becomes English.
+        body.lang = body.lang === "mn" || body.lang === "ko" ? body.lang : "en";
 
         // Architect Co-Pilot tools. Writes only run from user-pressed buttons.
         if (body.action) {

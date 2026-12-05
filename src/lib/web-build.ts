@@ -79,7 +79,7 @@ try {
   const { useState, useEffect, useMemo, useRef, useCallback, Fragment } = React;
   const code = Babel.transform(${JSON.stringify(src)} + "\\nReactDOM.createRoot(document.getElementById('root')).render(React.createElement(${root}));", { presets: [["typescript", { isTSX: true, allExtensions: true }], "react"] }).code;
   new Function("React","ReactDOM","useState","useEffect","useMemo","useRef","useCallback","Fragment", code)(React, ReactDOM, useState, useEffect, useMemo, useRef, useCallback, Fragment);
-} catch (e) { document.body.innerHTML = '<pre style="color:#b91c1c;padding:12px;white-space:pre-wrap">' + String(e) + '</pre>'; }
+} catch (e) { const pre = document.createElement("pre"); pre.style.cssText = "color:#b91c1c;padding:12px;white-space:pre-wrap"; pre.textContent = String(e); document.body.replaceChildren(pre); }
 </script></body></html>`;
 }
 

@@ -110,7 +110,7 @@ export const translateTexts = createServerFn({ method: "POST" })
         // One split only: a reply that is cut in half usually succeeds on a
         // smaller batch, but deeper splitting just multiplies the cost.
         if (texts.length === 1 || depth >= 1) {
-          console.error("translate unparsable reply", result.text.slice(0, 300));
+          console.error("translate unparsable reply", { length: result.text.length });
           return blank(texts);
         }
         const mid = Math.ceil(texts.length / 2);
