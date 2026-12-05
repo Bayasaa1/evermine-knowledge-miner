@@ -4,13 +4,15 @@
  * chapters. Pure helpers only — every value is copied from saved evidence.
  */
 
-export type CodeSnippet = { title: string; language: string; code: string; timestamp: string; seconds: number; kind?: "code" | "command" | "config"; filePath?: string };
+import { canonicalStamp, cleanCodeSnippet, dedupeScreenItems, isChannelChrome, screenMetadata, type ScreenMetadata } from "./screen-evidence";
+
+export type CodeSnippet = ScreenMetadata & { title: string; language: string; code: string; timestamp: string; seconds: number; kind?: "code" | "command" | "config"; filePath?: string };
 /** An error/warning shown on screen, verbatim, with the next on-screen code/command as the visible follow-up. */
 export type ObservedError = { title: string; errorText: string; timestamp: string; seconds: number; filePath?: string; followUp?: string };
 export type ActionableStep = { title: string; steps: string[]; timestamp: string; seconds: number };
 export type ChapterMarker = { title: string; timestamp: string; seconds: number; summary: string };
 /** Bump when deterministic extraction changes so maintenance re-derives saved outlines at zero AI cost. */
-export const ARTIFACTS_VERSION = 3;
+export const ARTIFACTS_VERSION = 4;
 export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[]; observedErrors: ObservedError[] };
 
 /** "76:48", "1:16:48", "4600s", "4600" → seconds; -1 when unreadable. */
@@ -24,13 +26,10 @@ export function parseTimestampSeconds(ts: unknown): number {
   return Math.floor(parts.length === 3 ? a * 3600 + b * 60 + c : a * 60 + b);
 }
 
-/** Seconds → "MM:SS", or "H:MM:SS" past one hour. */
+/** Seconds → canonical "MM:SS", or "HH:MM:SS" past one hour. */
 export function formatTimestamp(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "";
-  const t = Math.floor(seconds);
-  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+  return canonicalStamp(seconds);
 }
 
 /** "20:05:00" inside a sub-hour video is MM:SS:frames; prefer the MM:SS reading when it fits. */
@@ -68,9 +67,6 @@ export function stripShellPrompt(cmd: string): string {
     .replace(/^[$%]\s+/u, "");
   return [cleaned, ...rest].join("\n");
 }
-/** Only unambiguous channel pitches are chrome; bare "subscribe" is often real code. */
-const CHANNEL_UI = /\b(notification bell|like (?:and|&) subscribe|smash (?:that|the) like|subscribe to (?:my|this|the) channel)\b/i;
-
 export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[]; durationSeconds?: number }): OutlineArtifacts {
   const items = (input.screenItems ?? []).map(rec);
   const nodes = (input.knowledgeNodes ?? []).map(rec);
@@ -81,28 +77,28 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
     : Math.max(0, ...nodeEnds, ...items.map((i) => parseTimestampSeconds(i["timestamp"])).filter((n) => n >= 0 && n < 6 * 3600));
 
   // Code: verbatim content of code-typed screen items with a real language or multi-line body.
-  const seenCode = new Set<string>();
   const codeSnippets: CodeSnippet[] = [];
   for (const it of items) {
     const kind = String(it["kind"] ?? "");
     const raw = typeof it["content"] === "string" ? (it["content"] as string).replace(/\s+$/u, "") : "";
-    const code = kind === "command" ? stripShellPrompt(raw) : raw;
+    const metadata = screenMetadata(it);
+    const code = cleanCodeSnippet(raw, kind === "command" && metadata.screenContext !== "browser_console" && !/^(javascript|typescript|js|ts)$/i.test(String(it['language'] ?? '')));
     const language = text(it["language"], 30).toLowerCase();
     const technical = kind === "code" || kind === "command" || kind === "config";
     // Short commands ("ls", "bun dev") are deliberate steps, never noise.
-    if (!code.trim() || (kind !== "command" && code.trim().length < 4)) continue;
+    if (!code.trim()) continue;
+    if (isChannelChrome(it) || kind === 'ui' || kind === 'image') continue;
     if (!technical && !(language && CODE_LANG.test(language))) continue;
     const filePathRaw = text(it["filePath"], 300);
-    if (!filePathRaw && CHANNEL_UI.test(String(it["title"] ?? ""))) continue;
-    const key = code.replace(/\s+/g, " ").toLowerCase();
-    if (seenCode.has(key)) continue;
-    seenCode.add(key);
     const seconds = stampSeconds(it["timestamp"], maxSeconds);
     const filePath = stripShellPrompt(filePathRaw).replace(/\s*[$#%>]$/u, "").trim();
     codeSnippets.push({
       title: text(it["title"], 160), language, code, timestamp: formatTimestamp(seconds), seconds,
-      kind: kind === "command" || kind === "config" ? kind : "code",
+      kind: kind === "command" && (metadata.screenContext === "browser_console" || /^(javascript|typescript|js|ts)$/i.test(language)) ? "code" : kind === "command" || kind === "config" ? kind : "code",
       ...(filePath ? { filePath } : {}),
+      ...metadata,
+      ...(seconds < 0 ? { timingStatus: 'unverified' as const } : {}),
+      ...(code !== raw && !metadata.rawContent ? { rawContent: raw } : {}),
     });
   }
 
@@ -141,14 +137,10 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   }
 
   codeSnippets.sort((a, b) => a.seconds - b.seconds);
-  // File state: an earlier snippet of the same file fully contained in a later one is an intermediate state.
+  // Keep real file evolution and preview evidence; only duplicate captures collapse.
+  const uniqueCode = dedupeScreenItems(codeSnippets.map((c) => ({ ...c, content: c.code, kind: c.kind ?? 'code' })));
+  codeSnippets.splice(0, codeSnippets.length, ...uniqueCode.map(({ content: _content, ...c }) => c));
   const norm = (c: string) => c.replace(/\s+/g, " ").trim();
-  for (let i = codeSnippets.length - 1; i >= 0; i--) {
-    const a = codeSnippets[i]!;
-    if (!a.filePath) continue;
-    const na = norm(a.code);
-    if (codeSnippets.some((b, j) => j > i && b.filePath === a.filePath && b.code.length > a.code.length && norm(b.code).includes(na))) codeSnippets.splice(i, 1);
-  }
 
   // Errors: verbatim on-screen error output, paired with the next code/command shown after it.
   const seenErr = new Set<string>();
@@ -162,8 +154,10 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
     seenErr.add(key);
     const seconds = stampSeconds(it["timestamp"], maxSeconds);
     // The fix is the next shown code/command that is not the error text itself.
-    const next = codeSnippets.find((c) => c.seconds >= seconds && c.seconds - seconds <= 300
-      && !norm(c.code).toLowerCase().includes(key) && !key.includes(norm(c.code).toLowerCase()));
+    const next = seconds >= 0 ? codeSnippets.find((c) => c.seconds > seconds && c.seconds - seconds <= 300 && c.phase !== 'demo'
+      && (!it['filePath'] || c.filePath === it['filePath'])
+      && !norm(c.code).toLowerCase().includes(key) && !key.includes(norm(c.code).toLowerCase()))
+      : undefined;
     const filePath = text(it["filePath"], 300);
     observedErrors.push({
       title: text(it["title"], 160), errorText, timestamp: formatTimestamp(seconds), seconds,

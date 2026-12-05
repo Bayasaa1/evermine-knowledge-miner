@@ -164,7 +164,7 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
     const code = videos.flatMap((v) => (v.codeSnippets ?? []).map((c) => ({ ...c, video: v.title })));
     const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 8).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
     if (codeHits.length && addRelevant("VERBATIM CODE SHOWN ON SCREEN (quote exactly; never alter):")) {
-      for (const c of codeHits) addRelevant(`[${c.video} @ ${c.timestamp}]${c.filePath ? ` ${c.filePath}` : ""} ${c.title}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
+      for (const c of codeHits) addRelevant(`[${c.video} @ ${c.timestamp || 'unverified time'}]${c.filePath ? ` ${c.filePath}` : ""} ${c.title} [phase=${c.phase ?? 'unknown'}; scope=${c.scope ?? 'unknown'}; context=${c.screenContext ?? 'unknown'}]${c.phase === 'demo' ? ' PREVIEW ONLY — not an implementation step.' : ''}${c.timingStatus === 'unverified' ? ' NO VERIFIED VIDEO TIMESTAMP.' : ''}\n\`\`\`${c.language}\n${c.code}\n\`\`\``);
       if (relevant.at(-1)?.startsWith("VERBATIM")) relevant.pop();
     }
     const errs = videos.flatMap((v) => (v.observedErrors ?? []).map((e) => ({ ...e, video: v.title })));

@@ -5,17 +5,17 @@ import { buildVideoOutline, mergeProjectOutline, outlinePromptBlock } from "./pr
 
 test("timestamps in any saved format normalize to one standard", () => {
   assert.equal(parseTimestampSeconds("76:48"), 4608);
-  assert.equal(formatTimestamp(parseTimestampSeconds("76:48")), "1:16:48");
-  assert.equal(formatTimestamp(parseTimestampSeconds("01:16:48")), "1:16:48");
+  assert.equal(formatTimestamp(parseTimestampSeconds("76:48")), "01:16:48");
+  assert.equal(formatTimestamp(parseTimestampSeconds("01:16:48")), "01:16:48");
   assert.equal(parseTimestampSeconds("4600s"), 4600);
   assert.equal(parseTimestampSeconds("garbage"), -1);
 });
 
-test("on-screen code is kept verbatim and duplicates are dropped", () => {
+test("on-screen code is kept verbatim and nearby duplicates are dropped", () => {
   const conf = "http {\n  server {\n    listen 8080;\n  }\n}";
   const a = extractOutlineArtifacts({ screenItems: [
     { kind: "code", language: "nginx", title: "Server", content: conf, timestamp: "20:05" },
-    { kind: "code", language: "nginx", title: "Dup", content: conf, timestamp: "21:00" },
+    { kind: "code", language: "nginx", title: "Dup", content: conf, timestamp: "20:07" },
     { kind: "text", language: "", title: "Slide", content: "Agenda", timestamp: "00:08" },
   ] });
   assert.equal(a.codeSnippets.length, 1);
@@ -136,10 +136,10 @@ test("an error never pairs with a repeat of itself as its fix", () => {
   assert.equal(a.observedErrors[0]?.followUp, "10:30 username: z.string().min(1)");
 });
 
-test("an intermediate state of a file is folded into its later full state", () => {
+test("an intermediate state of a file survives its later full state", () => {
   const a = extractOutlineArtifacts({ screenItems: [
     { kind: "code", title: "a", content: "const a = 1;", filePath: "page.tsx", timestamp: "01:00" },
     { kind: "code", title: "b", content: "const a = 1;\nconst b = 2;", filePath: "page.tsx", timestamp: "02:00" },
   ] });
-  assert.deepEqual(a.codeSnippets.map((c) => c.code), ["const a = 1;\nconst b = 2;"]);
+  assert.deepEqual(a.codeSnippets.map((c) => c.code), ["const a = 1;", "const a = 1;\nconst b = 2;"]);
 });

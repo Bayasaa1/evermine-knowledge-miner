@@ -1,5 +1,12 @@
 # Roadmap
 
+## Comprehensive miner evidence fixes — December 5
+- [x] Share conservative timestamp/code normalization and structured demo/scope/context metadata across extraction paths; retain raw cleaned content and mark out-of-window times unverified rather than guessing.
+- [x] Preserve file evolution and genuine subscription code; deduplicate only matching nearby captures and label demo/partial evidence in chat. Ambiguous bare numeric prefixes remain intact rather than corrupting real code.
+- [x] Harden both mining prompts without item quotas or invented full files; version deterministic outline extraction to V4 and prevent the writing-up pass replacing watched screenItems.
+- [x] 268 tests pass, including ingestion → chunk merge → outline → query-ranked chat fixtures; preview build OK. No AI calls or stored-Mind rewrites were performed for this verification.
+- [ ] Certify four-video footage-to-JSON accuracy before old-video re-mining — requires fresh post-update mining and complete footage comparison; no bulk re-mine in this request.
+
 ## Project episode dots — November 30
 - [x] Add one selectable dot per episode using the existing project order and cached list, without changing saved content.
 - [x] Verified first/last/repeated selection on a real 83-episode project, unchanged vertical position, desktop/mobile screenshots, no browser errors, and 245 passing tests.

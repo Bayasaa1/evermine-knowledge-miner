@@ -1,4 +1,5 @@
 import { normalizeLessons } from "@/lib/project-outline";
+import { canonicalStamp, cleanCodeSnippet, isChannelChrome, screenMetadata, type ScreenMetadata } from "./screen-evidence";
 import { getGeminiAccessToken } from "./google-gemini-auth";
 import type { Lang } from "./i18n";
 
@@ -481,7 +482,7 @@ export type ChunkResult = {
 };
 
 /** One thing shown on screen, kept as its own typed record — never blended into a sentence. */
-export type ScreenItem = {
+export type ScreenItem = ScreenMetadata & {
   timestamp: string;
   /** link | code | command | config | error_log | formula | lesson | text | chat | image | ui */
   kind: string;
@@ -522,12 +523,9 @@ export function normalizeEmbodied(raw: unknown): EmbodiedTriplet | undefined {
 
 const SCREEN_KINDS = new Set(["link", "code", "command", "config", "error_log", "formula", "lesson", "text", "chat", "image", "ui"]);
 
-/** "HH:10:09" / "MM:SS:" placeholder segments → "10:09"; real stamps pass unchanged. */
+/** Canonical whole-video time; preserves unreadable values for diagnosis. */
 export function cleanStamp(raw: unknown): string {
-  const s = String(raw ?? "").trim();
-  if (!/[A-Za-z]/.test(s) || !s.includes(":")) return s;
-  const digits = s.split(":").map((p) => p.trim()).filter((p) => /^\d+(\.\d+)?$/.test(p));
-  return digits.length >= 2 ? digits.slice(-3).join(":") : s;
+  return canonicalStamp(raw);
 }
 
 export function normalizeScreenItems(raw: unknown): ScreenItem[] {
@@ -535,12 +533,19 @@ export function normalizeScreenItems(raw: unknown): ScreenItem[] {
   return raw
     .map((r) => {
       const o = (r ?? {}) as Record<string, unknown>;
-      const kind = String(o['kind'] ?? "text").toLowerCase().trim();
+      let kind = String(o['kind'] ?? "text").toLowerCase().trim();
+      const metadata = screenMetadata(o);
+      if (isChannelChrome(o)) kind = 'ui';
+      else if (kind === 'command' && (metadata.screenContext === 'browser_console' || /^(javascript|typescript|js|ts)$/i.test(String(o['language'] ?? '')))) kind = 'code';
+      const original = String(o['content'] ?? '');
+      const content = ['code', 'config', 'command'].includes(kind) ? cleanCodeSnippet(original, kind === 'command') : original;
       return {
         timestamp: cleanStamp(o['timestamp']),
         kind: SCREEN_KINDS.has(kind) ? kind : "text",
         title: String(o['title'] ?? "").trim(),
-        content: String(o['content'] ?? ""),
+        content,
+        ...metadata,
+        ...(content !== original && !metadata.rawContent ? { rawContent: original } : {}),
         url: String(o['url'] ?? "").trim(),
         language: String(o['language'] ?? "").trim(),
         steps: Array.isArray(o['steps']) ? (o['steps'] as unknown[]).map((x) => String(x ?? "").trim()).filter(Boolean) : [],

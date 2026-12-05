@@ -1,4 +1,5 @@
 import { LANGUAGES } from "@/lib/languages";
+import { SCREEN_EVIDENCE_RULES, dedupeScreenItems, preserveScreenEvidence } from "./screen-evidence";
 import { normalizeYoutubeUrl, youtubeId } from "@/lib/import-sources";
 import {
   normalizeChunkResult,
@@ -39,7 +40,7 @@ Return JSON only with these keys:
 - subconsciousness: skills, beliefs, decisionLogic, culturalVocabulary, expressiveStyle, and aestheticProfile — only from what the owner personally said or did.
 - knowledgeNodes: facts and ideas with timestamp_start, timestamp_end, concept_title, detailed_explanation, spatial_action (null unless an object is physically handled), and confidence_score between 0.0 and 1.0. Use below 0.8 whenever you are guessing, since those nodes are discarded.
 - screenItems: every distinct piece of information shown on screen, typed — never blended into a sentence. Each item: timestamp, kind (link, code, command, config, error_log, formula, lesson, text, chat, image, ui — command = terminal line, config = config/env file lines, error_log = error/warning/stack trace shown), title, content (verbatim as shown: the exact URL, code, command with every flag, config, error text, formula, handle or text), url (or null), language (for code/config/command, or null), filePath (file name/path visible in the editor tab, breadcrumb or terminal prompt, or null), steps (array, for lessons), interaction (what the owner did with it, e.g. "read it aloud", "clicked it", "typed it", or null).
-- qaPairs: every real question asked in this range and its answer: timestamp, asker, question (verbatim, original language), answerer, answer (faithful self-contained summary in the original language). Skip rhetorical questions. Empty list if none.
+- qaPairs: every real question asked in this range and its answer: timestamp, asker, question (verbatim, original language), answerer, answer (faithful self-contained summary in the original language). Include technical teaching questions explicitly asked AND answered by the same instructor. Skip unanswered rhetorical questions; never manufacture a question from an explanation. Empty list if none.
 - lessons: what a learner must know beyond the raw record. mistakes: every error, bug, typo or wrong statement the owner made or hit, and how it was resolved — timestamp, mistake, cause, fix (only when the video shows or states the fix; otherwise omit the item). gotchas: pitfalls and traps a viewer would fall into. recommendations: the owner's explicit advice and preferred practices. capabilities: what was actually built, shown or achieved in this range. limits: what the owner says is not covered, not supported or out of scope. keywords: 5–10 specific technical terms or topics for search, in the spoken language plus English. Empty lists if none; never invent.
 
 WATCH AND LISTEN TOGETHER
@@ -52,7 +53,7 @@ SCRIPT FIDELITY
 
 People inside videos, clips, games or streams that the owner plays on screen are never the owner. Decode idioms, teasing and sarcasm by their real cultural intent. Every culturalVocabulary item needs phrase, timestamp, kind, literal, meaning, intent, sentiment, and usage. Do not invent anything that is not in the video.`;
 
-const FINAL_RULES = `\n\nFINAL HARD RULES (override everything above)\n1. Mongolian speech MUST be written in Mongolian Cyrillic letters (А-Я, Ө, Ү). Writing Mongolian in Latin letters (e.g. "bolovch", "yaagaad") is WRONG and will be rejected. Correct: "боловч", "яагаад".\n2. Speech entries are whole sentences, never single words.\n3. SCREEN IS MANDATORY. Watch the picture for the whole range, not only the audio. For EVERY minute of the range record at least 2 screenItems AND matching journal entries of kind "screen" or "action": item/skin/weapon names, case names, prices and amounts, donations (name + amount + message), alerts, error windows, website names, game state, chat lines read aloud, links, handles. Copy names and numbers exactly as shown. NOTHING ON SCREEN IS NOISE: commands, flags, config lines, logs and error windows are shown on purpose — copy them verbatim even when unclear; never summarise, shorten with "..." or drop them. Never record channel overlays (subscribe/like/bell buttons) as screenItems, and strip shell prompts (user@host:~$, name:) from commands. Never put code or commands that were only spoken into screenItems; record typed code once it is visibly complete. Speech being long is never a reason to skip the screen. Fill knowledgeNodes too.\n4. Every timestamp is whole-video time written as MM:SS or HH:MM:SS (e.g. "13:25", "01:02:03"). Never write seconds like "805s".\n5. Stay inside the requested time range; never write moments after its end.\n6. ONE PERSON AT THE MICROPHONE STAYS ONE PERSON. Shouting, laughing, changing voice, imitating someone, holding a phone near the mic or reading chat aloud is still the Mind Owner. Never invent "Caller", "Guest", "Host" or "Speaker 2" for it. Use another name only when a clearly different second human voice is audibly talking (call, Discord, person in the room) or for people inside played media ("Video: <name>").`;
+const FINAL_RULES = `\n\nFINAL HARD RULES (override everything above)\n1. Mongolian speech MUST be written in Mongolian Cyrillic letters (А-Я, Ө, Ү). Writing Mongolian in Latin letters (e.g. "bolovch", "yaagaad") is WRONG and will be rejected. Correct: "боловч", "яагаад".\n2. Speech entries are whole sentences, never single words.\n3. SCREEN IS MANDATORY. Watch the picture for the whole range, not only the audio. Record every distinct readable screen item AND matching journal entry of kind "screen" or "action": item/skin/weapon names, case names, prices and amounts, donations (name + amount + message), alerts, error windows, website names, game state, chat lines read aloud, links, handles. Copy names and numbers exactly as shown. NOTHING ON SCREEN IS NOISE: commands, flags, config lines, logs and error windows are shown on purpose — copy them verbatim even when unclear; never summarise, shorten with "..." or drop them. Never put code or commands that were only spoken into screenItems; record typed code once it is visibly complete. Speech being long is never a reason to skip the screen. Fill knowledgeNodes too.\n4. Every timestamp is whole-video time written as MM:SS or HH:MM:SS (e.g. "13:25", "01:02:03"). Never write seconds like "805s".\n5. Stay inside the requested time range; never write moments after its end.\n6. ONE PERSON AT THE MICROPHONE STAYS ONE PERSON. Shouting, laughing, changing voice, imitating someone, holding a phone near the mic or reading chat aloud is still the Mind Owner. Never invent "Caller", "Guest", "Host" or "Speaker 2" for it. Use another name only when a clearly different second human voice is audibly talking (call, Discord, person in the room) or for people inside played media ("Video: <name>").\n${SCREEN_EVIDENCE_RULES}`;
 
 const SAFETY_MESSAGE =
   "SAFETY_BLOCKED: Google's AI safety filters stopped the analysis of this video. Try a different clip or trim out sensitive, adult or violent moments.";
@@ -421,7 +422,7 @@ export async function analyzeYoutubeVideo(input: {
         subjectId: input.usage.videoId ?? url,
         subjectLabel: input.usage.videoLabel ?? url,
       });
-      result = { ...normalizeChunkResult(parseLooseJson(written.text)), journal, transcript, window: result.window } as ChunkResult;
+      result = preserveScreenEvidence(result, { ...normalizeChunkResult(parseLooseJson(written.text)), ...(journal ? { journal } : {}), transcript, ...(result.window ? { window: result.window } : {}) });
     } catch {
       // The watched result is complete and remains usable when the optional
       // writing engine is unavailable.
@@ -590,9 +591,9 @@ async function ensureScreenCoverage(
   result: ChunkResult,
   opts: { url: string; startSec: number; endSec: number; credential: AiCredential; owner: string; usage?: { userId: string; videoLabel?: string; videoId?: string; jobId?: string } },
 ): Promise<void> {
-  const minutes = Math.max(1, (opts.endSec - opts.startSec) / 60);
   const have = (result.screenItems ?? []).length;
-  if (have >= Math.ceil(minutes)) return;
+  // Item counts do not measure visual coverage: a static slide can be one item.
+  if (have > 0 || !(result.journal ?? []).some((e) => e.kind === 'screen')) return;
   try {
     const { mineScreenItems, screenJournal } = await import("@/lib/screen-mine.server");
     const items = await withGeminiRetry(() =>
@@ -601,9 +602,9 @@ async function ensureScreenCoverage(
     if (!items.length) return;
     const { stampToSeconds } = await import("@/lib/timeline.server");
     const at = (t: string) => stampToSeconds(t) ?? Number.MAX_SAFE_INTEGER;
-    const known = new Set((result.screenItems ?? []).map((i) => `${i.kind}|${i.url ?? ""}|${i.content}`));
-    const fresh = items.filter((i) => !known.has(`${i.kind}|${i.url ?? ""}|${i.content}`));
-    result.screenItems = [...(result.screenItems ?? []), ...fresh];
+    const existing = result.screenItems ?? [];
+    result.screenItems = dedupeScreenItems([...existing, ...items].sort((a, b) => at(a.timestamp) - at(b.timestamp)));
+    const fresh = result.screenItems.filter((i) => !existing.includes(i));
     result.journal = [...(result.journal ?? []), ...screenJournal(fresh, opts.owner || "Mind Owner")].sort((a, b) => at(a.timestamp) - at(b.timestamp));
   } catch {
     /* screen extra pass is optional */

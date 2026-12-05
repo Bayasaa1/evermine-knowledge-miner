@@ -1,10 +1,12 @@
 import { mergeLessons } from "@/lib/project-outline";
-import type { ChunkResult } from "@/lib/gemini";
+import { normalizeScreenItems, type ChunkResult } from "@/lib/gemini";
+import { canonicalStamp, confineScreenTime, dedupeScreenItems } from "./screen-evidence";
 
 import { CHUNK_SECONDS } from "@/lib/chunking";
 
 function stampSeconds(raw: string): number | null {
   const first = (String(raw ?? "").split(/\s*(?:-|–|—|>)\s*/)[0]?.trim() ?? "").replace(/(\d)\s*s(?:ec)?$/i, "$1");
+  if (!first) return null;
   const parts = first.split(":").map(Number);
   if (!parts.length || parts.some((part) => !Number.isFinite(part))) return null;
   if (parts.length === 3) return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
@@ -36,7 +38,7 @@ function wholeVideoStamp(raw: string, chunkIndex: number, win?: Window): string 
   if (!values.length || values[0] == null) return raw;
   const chunkStart = win ? win.start : chunkIndex * CHUNK_SECONDS;
   // A timestamp before this checkpoint is necessarily chunk-local.
-  if (chunkIndex === 0 || values[0]! >= chunkStart - 10) return raw;
+  if (chunkStart === 0 || (values[0] ?? 0) >= chunkStart - 10) return canonicalStamp(raw);
   return values.map((value) => value == null ? "" : stampAt(value + chunkStart)).filter(Boolean).join(" - ");
 }
 
@@ -90,7 +92,6 @@ function normalizeChunkTimeline(result: ChunkResult, chunkIndex: number): ChunkR
   };
   const withGaming: ChunkResult = { ...result, gaming: result.gaming ?? EMPTY };
   const win = windowOf(withGaming, chunkIndex);
-  if (win.start === 0) return confineTranscript(fillMissingTranscriptStamps(withGaming, chunkIndex), win);
   result = withGaming;
 
   const stamp = (value: string) => wholeVideoStamp(value, chunkIndex, win);
@@ -124,7 +125,7 @@ function normalizeChunkTimeline(result: ChunkResult, chunkIndex: number): ChunkR
     entities: (result.entities ?? []).map((item) => ({ ...item, timestamps: arr(item.timestamps).map(stamp) })),
     screenText: (result.screenText ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),
     journal: (result.journal ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),
-    screenItems: (result.screenItems ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),
+    screenItems: normalizeScreenItems(result.screenItems ?? []).map((item) => confineScreenTime(item, win)),
   };
   // Fill after shifting so generated windows land in whole-video time.
   return confineTranscript(fillMissingTranscriptStamps(shifted, chunkIndex), win);
@@ -219,8 +220,9 @@ export function sortScreenItems<T extends { timestamp: string }>(items: T[]): T[
 export function mergeChunkResults(list: ChunkResult[]): ChunkResult | null {
   if (list.length === 0) return null;
   const normalized = list.map(normalizeChunkTimeline);
-  const base = normalized[0]!;
-  if (list.length === 1) return { ...base, screenItems: sortScreenItems(base.screenItems ?? []) };
+  const base = normalized[0];
+  if (!base) return null;
+  if (list.length === 1) return { ...base, screenItems: dedupeScreenItems(sortScreenItems(base.screenItems ?? [])) };
 
   const firstNonEmpty = (pick: (r: ChunkResult) => string): string =>
     normalized.map(pick).find((v) => !!v && v.trim().length > 0) ?? "";
@@ -269,7 +271,7 @@ export function mergeChunkResults(list: ChunkResult[]): ChunkResult | null {
     entities: mergeEntities(normalized.flatMap((r) => r.entities ?? [])),
     screenText: uniqueBy(normalized.flatMap((r) => r.screenText ?? []), (t) => `${t.kind}|${String(t?.text ?? "").trim()}`),
     journal: normalized.flatMap((r, i) => confineToWindow(r.journal ?? [], windowOf(r, i))),
-    screenItems: sortScreenItems(uniqueBy(normalized.flatMap((r) => r.screenItems ?? []), (i) => `${i.kind}|${i.url}|${String(i?.content ?? "").trim()}`)),
+    screenItems: dedupeScreenItems(sortScreenItems(normalized.flatMap((r) => r.screenItems ?? []))),
     emotionTimeline: normalized.flatMap((r) => (r.emotionTimeline ?? []).filter(Boolean)),
     copyright: {
       flagged,

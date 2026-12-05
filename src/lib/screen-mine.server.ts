@@ -10,6 +10,7 @@
  */
 import type { JournalEntry, ScreenItem } from "@/lib/gemini";
 import { normalizeScreenItems } from "@/lib/gemini";
+import { SCREEN_EVIDENCE_RULES } from "./screen-evidence";
 import { geminiGenerate, youtubeVideoPart, type AiCredential } from "@/lib/user-ai.server";
 import { MOVEMENT_DRILL_PREFIX, MovementSkillDrillSchema } from "@/lib/embodied";
 
@@ -28,12 +29,13 @@ Each item:
 - "interaction": what ${owner || "the creator"} DID with it — opened, clicked, read aloud, typed, pointed at, explained, scrolled, copied, reacted to. "" if nothing.
 - "embodied": ONLY when ${owner || "the creator"} visibly performs a physical/procedural step (picks up, places, pours, cuts, presses, opens, tightens, clicks...), add {"precondition":"state before","action_primitive":"one verb e.g. grasp|place|pour|push|pull|rotate|cut|press|open|close|click|type","target_object":"the object acted on","postcondition":"visible state after","hazard_or_recovery":"what can go wrong and how to recover, or \\"\\""}. Omit the field otherwise. Use only what is visible.
 - "movement_drills": for the creator's physical skills (cooking, sports/fitness, crafts, art), record each observed phase separately at its actual timestamp: [{"skill_name":"specific technique","phase":"prep|execution|follow_through","body_or_hand_mechanics":"visible posture, grip, alignment and angles","tempo_and_rhythm":"observed pacing and rhythm or empty","sensory_cue":"visible cue to look for; felt cue only if explicitly shown in readable instructions, else empty","common_mistake_to_avoid":"visible error or explicitly shown technique warning, else empty"}]. Use [] for non-physical activity. Do not assign played-media people's skills to the creator. Never invent joint angles, forces, internal sensations, optimal technique, or medical claims. Separate setup, execution and follow-through only when actually visible; do not fill missing phases. Include a titled image/lesson item even when there is no readable screen text so physical demonstrations are not lost.
-Games and streams count too: record every item/skin/weapon name, case name, price, balance, donation (name + amount + message), alert, error window and website exactly as shown, at least 2 items per minute when anything is visible.
+Games and streams count too: record every distinct item/skin/weapon name, case name, price, balance, donation (name + amount + message), alert, error window and website exactly as shown. No item-count quota.
 CHANNEL CHROME IS NOT CONTENT: never record YouTube/channel overlays (subscribe, like, bell buttons, channel banners) as code or items. For commands, record only the command, without the shell prompt (user@host:~$, name:, PS C:\>).
 NOTHING ON SCREEN IS NOISE. In tutorials and demos every command, flag, config line, log line and error window is shown on purpose. If you do not understand it, still copy it VERBATIM — never summarise it, never shorten it with "...", never drop it as noise.
 VISUAL ONLY: never write code or commands that were only spoken. If it is said but not visible, it is not a screen item.
 COMPLETED STATE: for code and commands being typed, record the line/block once it is finished (run, saved or the cursor moved on), at the time it becomes complete — never before it is visibly typed. Keep one whole block per file and scene instead of one item per line.
-Skip platform watermarks, burned-in subtitles and anything you cannot actually read. Never invent text. Empty list for footage with nothing on screen.`;
+Skip platform watermarks, burned-in subtitles and anything you cannot actually read. Never invent text. Empty list for footage with nothing on screen.
+${SCREEN_EVIDENCE_RULES}`;
 
 export async function mineScreenItems(input: {
   url: string;
