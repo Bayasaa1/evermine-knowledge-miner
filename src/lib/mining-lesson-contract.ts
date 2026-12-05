@@ -1,0 +1,8 @@
+/** Shared evidence-only contract for native and YouTube mining. */
+export const MINING_LESSON_CONTRACT = `LESSON CONTRACT:
+Return "lessons" as one OBJECT containing "mistakes", "gotchas", "recommendations", "capabilities", "limits", and "keywords" arrays. Never put these arrays beside lessons at the root.
+- mistakes: [{timestamp,mistake,cause,fix}]. Include explicitly identified bugs in reviewed code, demonstrated anti-patterns and observed errors, not only the owner's personal mistakes. Keep the original attribution in mistake. Copy only the stated/shown cause and correction; use an empty cause/fix when not established. An empty fix means unresolved, NOT a successful repair. Never write "Not addressed in clip" as a fix.
+- gotchas: explicitly taught pitfalls. recommendations: the instructor's stated advice. capabilities: demonstrated outcomes. limits: explicitly stated restrictions, not inferred absence. keywords: evidenced technical terms.
+Finish these evidence-backed arrays alongside the journal; empty arrays are valid only when no corresponding evidence exists. Never manufacture an entry to fill a quota.
+qaPairs records questions actually asked and answered, including self-answered teaching questions. Do not turn explanations into invented questions. Unanswered questions remain in the journal.
+steps records only explicit ordered instructions, verbatim and linked to their observed moment; unrelated commands near each other are NOT a workflow.`;

@@ -8,6 +8,8 @@ import { ARTIFACTS_VERSION, extractOutlineArtifacts, type ActionableStep, type C
 export type LessonMistake = { timestamp: string; mistake: string; cause: string; fix: string };
 export type LessonPack = {
   mistakes: LessonMistake[];
+  /** Evidenced problems without a verified correction; never presented as fixes. */
+  unresolvedProblems?: LessonMistake[];
   gotchas: string[];
   recommendations: string[];
   capabilities: string[];
@@ -20,6 +22,7 @@ export type VideoOutline = {
   summary: string;
   keywords: string[];
   mistakes: LessonMistake[];
+  unresolvedProblems?: LessonMistake[];
   gotchas: string[];
   recommendations: string[];
   capabilities: string[];
@@ -50,40 +53,43 @@ export function emptyLessons(): LessonPack {
 
 export function normalizeLessons(raw: unknown): LessonPack {
   const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const mistakes = (Array.isArray(v["mistakes"]) ? v["mistakes"] : [])
+  const problems = [...(Array.isArray(v["mistakes"]) ? v["mistakes"] : []), ...(Array.isArray(v["unresolvedProblems"]) ? v["unresolvedProblems"] : [])]
     .map((m) => {
       const r = m && typeof m === "object" ? (m as Record<string, unknown>) : {};
-      return { timestamp: str(r["timestamp"], 20), mistake: str(r["mistake"]), cause: str(r["cause"]), fix: str(r["fix"]) };
+      return { timestamp: str(r["timestamp"], 20), mistake: str(r["mistake"], Infinity), cause: str(r["cause"], Infinity), fix: str(r["fix"], Infinity) };
     })
-    .filter((m) => m.mistake && m.fix)
-    .slice(0, 30);
+    .filter((m) => m.mistake);
+  const mistakes = problems.filter((m) => m.fix && !/^(?:not addressed in (?:the )?clip|unresolved|unknown|not shown)$/i.test(m.fix));
+  const unresolvedProblems = problems.filter((m) => !mistakes.includes(m)).map((m) => ({ ...m, fix: '' }));
   return {
     mistakes,
-    gotchas: strs(v["gotchas"]),
-    recommendations: strs(v["recommendations"]),
-    capabilities: strs(v["capabilities"]),
-    limits: strs(v["limits"]),
-    keywords: strs(v["keywords"], 60, 30),
+    ...(unresolvedProblems.length ? { unresolvedProblems } : {}),
+    gotchas: strs(v["gotchas"], Infinity, Infinity),
+    recommendations: strs(v["recommendations"], Infinity, Infinity),
+    capabilities: strs(v["capabilities"], Infinity, Infinity),
+    limits: strs(v["limits"], Infinity, Infinity),
+    keywords: strs(v["keywords"], 60, Infinity),
   };
 }
 
 export function mergeLessons(packs: Array<LessonPack | undefined>): LessonPack {
   const all = packs.filter(Boolean) as LessonPack[];
-  const uniq = (xs: string[], cap: number) => [...new Set(xs)].slice(0, cap);
+  const uniq = (xs: string[]) => [...new Set(xs)];
   const seen = new Set<string>();
   const mistakes = all.flatMap((p) => p.mistakes).filter((m) => {
-    const k = m.mistake.toLowerCase();
+    const k = JSON.stringify([m.timestamp, m.mistake, m.cause, m.fix]);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
   });
   return {
-    mistakes: mistakes.slice(0, 60),
-    gotchas: uniq(all.flatMap((p) => p.gotchas), 40),
-    recommendations: uniq(all.flatMap((p) => p.recommendations), 40),
-    capabilities: uniq(all.flatMap((p) => p.capabilities), 40),
-    limits: uniq(all.flatMap((p) => p.limits), 40),
-    keywords: uniq(all.flatMap((p) => p.keywords), 60),
+    mistakes,
+    unresolvedProblems: all.flatMap((p) => p.unresolvedProblems ?? []),
+    gotchas: uniq(all.flatMap((p) => p.gotchas)),
+    recommendations: uniq(all.flatMap((p) => p.recommendations)),
+    capabilities: uniq(all.flatMap((p) => p.capabilities)),
+    limits: uniq(all.flatMap((p) => p.limits)),
+    keywords: uniq(all.flatMap((p) => p.keywords)),
   };
 }
 
@@ -108,11 +114,12 @@ export function buildVideoOutline(input: {
     title: input.title.slice(0, 200),
     summary: (input.summary ?? "").slice(0, 400),
     keywords: normalizeKeywords([...l.keywords, ...(input.tags ?? []), ...(input.concepts ?? []).slice(0, 15)], 30),
-    mistakes: l.mistakes.slice(0, 20),
-    gotchas: l.gotchas.slice(0, 15),
-    recommendations: l.recommendations.slice(0, 15),
-    capabilities: l.capabilities.slice(0, 15),
-    limits: l.limits.slice(0, 15),
+    mistakes: l.mistakes,
+    ...(l.unresolvedProblems?.length ? { unresolvedProblems: l.unresolvedProblems } : {}),
+    gotchas: l.gotchas,
+    recommendations: l.recommendations,
+    capabilities: l.capabilities,
+    limits: l.limits,
     artifactsVersion: ARTIFACTS_VERSION,
     codeSnippets: a.codeSnippets,
     actionableSteps: a.actionableSteps,
@@ -159,7 +166,7 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
     if (chHits.length) addRelevant(`RELEVANT CHAPTERS:\n${chHits.map((c) => `- [${c.video} @ ${c.timestamp}] ${c.title}${c.summary ? `: ${c.summary.slice(0, 140)}` : ""}`).join("\n")}`);
     const steps = videos.flatMap((v) => (v.actionableSteps ?? []).map((st) => ({ ...st, video: v.title })));
     for (const st of ranked(steps, (x) => `${x.title} ${x.steps.join(" ")}`, 4).filter((x) => score(`${x.title} ${x.steps.join(" ")}`) > 0)) {
-      addRelevant(`STEPS SHOWN [${st.video} @ ${st.timestamp}] ${st.title}: ${st.steps.map((x, i) => `${i + 1}. ${x}`).join(" ")}`);
+      addRelevant(`STEPS SHOWN [${st.video} @ ${st.timestamp}] ${st.title}${st.phase === 'demo' ? ' PREVIEW ONLY — not an implementation step.' : ''}: ${st.steps.map((x, i) => `${i + 1}. ${x}`).join(" ")}`);
     }
     const code = videos.flatMap((v) => (v.codeSnippets ?? []).map((c) => ({ ...c, video: v.title })));
     const codeHits = ranked(code, (c) => `${c.title} ${c.language} ${c.code}`, 8).filter((c) => score(`${c.title} ${c.language} ${c.code}`) > 0);
@@ -181,6 +188,7 @@ export function outlinePromptBlock(outline: ProjectOutline | null | undefined, q
     }
   }
   if (all.gotchas.length) lines.push(`PITFALLS TO WARN ABOUT: ${ranked(all.gotchas, (x) => x, 6).join("; ")}`);
+  if (all.unresolvedProblems?.length) lines.push(`UNRESOLVED PROBLEMS — no correction verified in the video; do not invent a fix: ${ranked(all.unresolvedProblems, (m) => m.mistake, 8).map((m) => m.mistake).join('; ')}`);
   if (all.capabilities.length) lines.push(`WHAT THIS PROJECT COVERS: ${ranked(all.capabilities, (x) => x, 8).join("; ")}`);
   if (all.limits.length) lines.push(`OUT OF SCOPE (say so honestly instead of inventing): ${ranked(all.limits, (x) => x, 6).join("; ")}`);
   if (all.recommendations.length) lines.push(`MY RECOMMENDATIONS: ${ranked(all.recommendations, (x) => x, 6).join("; ")}`);

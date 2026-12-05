@@ -8,3 +8,6 @@
 - Deterministic outline artifacts carry artifactsVersion (ARTIFACTS_VERSION in outline-artifacts.ts); bump it when extraction rules change so maintenance phase 5 re-derives saved outlines from vaults with zero AI, because old outlines otherwise keep stale fragments forever.
 - Merged screenItems are stably sorted by timestamp (sortScreenItems) and placeholder stamps like "HH:10:09" are cleaned at ingestion (cleanStamp), because error→fix pairing and file-state folding assume video order.
 - finalizeMiningJob writes project_content.duration_seconds from the job's chunk plan and passes it to buildVideoOutline, because a missing length forced timestamp guessing.
+- Mining lesson prompts share mining-lesson-contract.ts; unresolved reviewed problems stay separate from verified fixes, and writing-up preserves source lessons, Q&A and knowledge nodes, because organization must never erase evidence or invent corrections.
+- Speech input named subtitle normalizes to canonical transcript; empty aliases cannot erase saved speech, because a second subtitle store would split timing repairs and exports.
+- Descriptive screen placeholders remain saved as unverified evidence but never enter executable artifacts; REPL prompts use shared stripping, because audit preservation and runnable commands are different roles.

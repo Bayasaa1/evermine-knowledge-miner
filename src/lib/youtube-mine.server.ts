@@ -1,5 +1,6 @@
 import { LANGUAGES } from "@/lib/languages";
 import { SCREEN_EVIDENCE_RULES, dedupeScreenItems, preserveScreenEvidence } from "./screen-evidence";
+import { MINING_LESSON_CONTRACT } from "./mining-lesson-contract";
 import { normalizeYoutubeUrl, youtubeId } from "@/lib/import-sources";
 import {
   normalizeChunkResult,
@@ -41,7 +42,8 @@ Return JSON only with these keys:
 - knowledgeNodes: facts and ideas with timestamp_start, timestamp_end, concept_title, detailed_explanation, spatial_action (null unless an object is physically handled), and confidence_score between 0.0 and 1.0. Use below 0.8 whenever you are guessing, since those nodes are discarded.
 - screenItems: every distinct piece of information shown on screen, typed — never blended into a sentence. Each item: timestamp, kind (link, code, command, config, error_log, formula, lesson, text, chat, image, ui — command = terminal line, config = config/env file lines, error_log = error/warning/stack trace shown), title, content (verbatim as shown: the exact URL, code, command with every flag, config, error text, formula, handle or text), url (or null), language (for code/config/command, or null), filePath (file name/path visible in the editor tab, breadcrumb or terminal prompt, or null), steps (array, for lessons), interaction (what the owner did with it, e.g. "read it aloud", "clicked it", "typed it", or null).
 - qaPairs: every real question asked in this range and its answer: timestamp, asker, question (verbatim, original language), answerer, answer (faithful self-contained summary in the original language). Include technical teaching questions explicitly asked AND answered by the same instructor. Skip unanswered rhetorical questions; never manufacture a question from an explanation. Empty list if none.
-- lessons: what a learner must know beyond the raw record. mistakes: every error, bug, typo or wrong statement the owner made or hit, and how it was resolved — timestamp, mistake, cause, fix (only when the video shows or states the fix; otherwise omit the item). gotchas: pitfalls and traps a viewer would fall into. recommendations: the owner's explicit advice and preferred practices. capabilities: what was actually built, shown or achieved in this range. limits: what the owner says is not covered, not supported or out of scope. keywords: 5–10 specific technical terms or topics for search, in the spoken language plus English. Empty lists if none; never invent.
+- Every screenItems item also requires phase (demo|build|explanation|unknown), scope (file|block|line|patch|unknown), and screenContext (editor|terminal|browser_console|channel_chrome|slide|unknown).
+${MINING_LESSON_CONTRACT}
 
 WATCH AND LISTEN TOGETHER
 - You receive the video with its audio. Transcribe speech from the audio yourself, every sentence, in order, with the exact second it starts. Do not skip quiet or music-covered speech you can still understand.

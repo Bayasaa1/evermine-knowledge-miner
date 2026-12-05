@@ -6,6 +6,7 @@ export type ScreenMetadata = {
   rawContent?: string;
   rawTimestamp?: string;
   timingStatus?: "unverified";
+  evidenceStatus?: "unverified";
 };
 
 export function canonicalStamp(raw: unknown): string {
@@ -31,6 +32,10 @@ export function canonicalStamp(raw: unknown): string {
 
 export function stripCommandPrompt(raw: string): string {
   return raw.split("\n").map((line) => line
+    .replace(/^[\w.-]+=[#>]\s*/u, "")
+    .replace(/^(?:mysql|sqlite|ghci|node|irb|iex|redis)>\s*/iu, "")
+    .replace(/^(?:python)?>>>\s*/iu, "")
+    .replace(/^\d{1,3}(?:\.\d{1,3}){3}:\d+(?:\[\d+\])?>\s*/u, "")
     .replace(/^PS [^>\n]{1,200}>\s*/u, "")
     .replace(/^[\w.-]{1,40}@[\w.-]{1,60}(?::[^\s$#%]*)?\s?[$#%]\s*/u, "")
     .replace(/^[a-z][\w.-]{1,30}:(?:~[\w./-]*)?(?:\s?[$%#]\s*)?(?=[a-z.~/])/iu, "")
@@ -55,12 +60,16 @@ export function cleanCodeSnippet(raw: string, command = false): string {
 }
 
 const CHANNEL_PITCH = /\b(notification bell|like (?:and|&) subscribe|smash (?:that|the) like|subscribe to (?:my|this|the) channel)\b/i;
+/** Descriptions are retained for auditing, never promoted to verbatim code. */
+export function isDescriptiveEvidence(content: string): boolean {
+  return /^(?:refactoring instructions visible in slide|video clip featuring [^\n]+|(?:code|text|instructions) (?:visible|shown) (?:on screen|in (?:the )?slide))\.?$/i.test(content.trim());
+}
 export function isChannelChrome(item: { title?: unknown; filePath?: unknown; screenContext?: unknown }): boolean {
   return item.screenContext === "channel_chrome" || (!item.filePath && CHANNEL_PITCH.test(String(item.title ?? "")));
 }
 
 export function screenMetadata(raw: Record<string, unknown>): ScreenMetadata {
-  const out: ScreenMetadata = {};
+  const out: ScreenMetadata = { phase: 'unknown', scope: 'unknown', screenContext: 'unknown' };
   const phase = raw['phase'], scope = raw['scope'], context = raw['screenContext'];
   if (phase === 'demo' || phase === 'build' || phase === 'explanation' || phase === 'unknown') out.phase = phase;
   if (scope === 'file' || scope === 'block' || scope === 'line' || scope === 'patch' || scope === 'unknown') out.scope = scope;
@@ -68,6 +77,7 @@ export function screenMetadata(raw: Record<string, unknown>): ScreenMetadata {
   if (typeof raw['rawContent'] === 'string') out.rawContent = raw['rawContent'];
   if (typeof raw['rawTimestamp'] === 'string') out.rawTimestamp = raw['rawTimestamp'];
   if (raw['timingStatus'] === 'unverified') out.timingStatus = 'unverified';
+  if (raw['evidenceStatus'] === 'unverified') out.evidenceStatus = 'unverified';
   return out;
 }
 
@@ -81,8 +91,12 @@ export function confineScreenTime<T extends ScreenMetadata & { timestamp: string
 }
 
 /** Optional prose organization is never allowed to replace watched screen evidence. */
-export function preserveScreenEvidence<T extends { screenItems?: unknown[] }>(source: T, organized: T): T {
-  return { ...organized, screenItems: source.screenItems ?? [] };
+export function preserveScreenEvidence<T extends { screenItems?: unknown[]; lessons?: unknown; qaPairs?: unknown[]; knowledgeNodes?: unknown[] }>(source: T, organized: T): T {
+  return { ...organized, screenItems: source.screenItems ?? [],
+    ...(source.lessons !== undefined ? { lessons: source.lessons } : {}),
+    ...(source.qaPairs !== undefined ? { qaPairs: source.qaPairs } : {}),
+    ...(source.knowledgeNodes !== undefined ? { knowledgeNodes: source.knowledgeNodes } : {}),
+  };
 }
 
 type EvidenceItem = ScreenMetadata & { timestamp: string; kind: string; content: string; filePath?: string; language?: string; url?: string; interaction?: string; steps?: string[]; embodied?: unknown };
@@ -109,6 +123,9 @@ export function dedupeScreenItems<T extends EvidenceItem>(items: T[]): T[] {
 export const SCREEN_EVIDENCE_RULES = `EVIDENCE CONTRACT:
 - Capture all readable technical content; there is no numeric screen-item quota. Never invent items to fill a minute. A static slide needs one faithful record, not repeated logos.
 - Copy the whole VISIBLE code block with visible imports/enclosing structure. Never invent off-screen imports, braces or missing lines to make it compile. Preserve partial edits as partial evidence.
+- Every item must include phase, scope, and screenContext with one of the listed values; use unknown rather than omit these keys.
+- content is readable text, not a placeholder such as "Refactoring instructions visible in slide". Put visual descriptions in image/ui records; never substitute a description for technical text. Preserve sponsor and channel observations as UI evidence, not technical instructions. A real /marker command or test identifier remains real evidence; never invent one from your instructions.
+- steps contains verbatim ordered instructions only when the video explicitly shows or states their connection. Temporal proximity alone does not make commands a recipe. Use [] when no ordered sequence is evidenced.
 - scope: file only when the entire file is visible; otherwise block, line, patch, or unknown. phase: demo for an explicitly shown finished preview, build for actual implementation, explanation for discussion, unknown when unclear. Demo code is evidence, not an earlier build step.
 - screenContext: editor, terminal, browser_console, channel_chrome, slide, or unknown. command means an entered terminal/CLI/REPL command; browser JavaScript is code in browser_console, never a shell instruction. Genuine subscription APIs and Redis SUBSCRIBE are technical content, not channel chrome.
 - Exclude editor gutter numbers from content without removing numbers that belong to code. Preserve indentation, case, comments, strings and every flag. Do not copy control-byte artifacts.

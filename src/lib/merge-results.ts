@@ -121,7 +121,7 @@ function normalizeChunkTimeline(result: ChunkResult, chunkIndex: number): ChunkR
     emotionTimeline: (result.emotionTimeline ?? []).map((item) => ({ ...item, timestamp_start: stamp(item.timestamp_start), timestamp_end: stamp(item.timestamp_end) })),
     copyright: { ...result.copyright, signals: arr(result.copyright?.signals).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })) },
     qaPairs: (result.qaPairs ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),
-    ...(result.lessons ? { lessons: { ...result.lessons, mistakes: result.lessons.mistakes.map((item) => ({ ...item, timestamp: stamp(item.timestamp) })) } } : {}),
+    ...(result.lessons ? { lessons: { ...result.lessons, mistakes: result.lessons.mistakes.map((item) => ({ ...item, timestamp: stamp(item.timestamp) })), ...(result.lessons.unresolvedProblems ? { unresolvedProblems: result.lessons.unresolvedProblems.map((item) => ({ ...item, timestamp: stamp(item.timestamp) })) } : {}) } } : {}),
     entities: (result.entities ?? []).map((item) => ({ ...item, timestamps: arr(item.timestamps).map(stamp) })),
     screenText: (result.screenText ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),
     journal: (result.journal ?? []).map((item) => ({ ...item, timestamp: stamp(item.timestamp) })),

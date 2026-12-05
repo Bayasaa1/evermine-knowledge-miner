@@ -4,15 +4,15 @@
  * chapters. Pure helpers only — every value is copied from saved evidence.
  */
 
-import { canonicalStamp, cleanCodeSnippet, dedupeScreenItems, isChannelChrome, screenMetadata, type ScreenMetadata } from "./screen-evidence";
+import { canonicalStamp, cleanCodeSnippet, dedupeScreenItems, isChannelChrome, isDescriptiveEvidence, screenMetadata, stripCommandPrompt, type ScreenMetadata } from "./screen-evidence";
 
 export type CodeSnippet = ScreenMetadata & { title: string; language: string; code: string; timestamp: string; seconds: number; kind?: "code" | "command" | "config"; filePath?: string };
 /** An error/warning shown on screen, verbatim, with the next on-screen code/command as the visible follow-up. */
 export type ObservedError = { title: string; errorText: string; timestamp: string; seconds: number; filePath?: string; followUp?: string };
-export type ActionableStep = { title: string; steps: string[]; timestamp: string; seconds: number };
+export type ActionableStep = ScreenMetadata & { title: string; steps: string[]; timestamp: string; seconds: number };
 export type ChapterMarker = { title: string; timestamp: string; seconds: number; summary: string };
 /** Bump when deterministic extraction changes so maintenance re-derives saved outlines at zero AI cost. */
-export const ARTIFACTS_VERSION = 4;
+export const ARTIFACTS_VERSION = 5;
 export type OutlineArtifacts = { codeSnippets: CodeSnippet[]; actionableSteps: ActionableStep[]; chapters: ChapterMarker[]; observedErrors: ObservedError[] };
 
 /** "76:48", "1:16:48", "4600s", "4600" → seconds; -1 when unreadable. */
@@ -59,13 +59,7 @@ export function minedEvidence(payload: unknown): { screenItems: Rec[]; knowledge
 
 /** Strips a captured shell prompt ("josh:", "user@host:~/app$", "PS C:\\x>", "$ ") from the first line of a command. */
 export function stripShellPrompt(cmd: string): string {
-  const [first = "", ...rest] = cmd.split("\n");
-  const cleaned = first
-    .replace(/^PS [^>\n]{1,200}>\s*/u, "")
-    .replace(/^[\w.-]{1,40}@[\w.-]{1,60}(?::[^\s$#%]*)?\s?[$#%]\s*/u, "")
-    .replace(/^[a-z][\w.-]{1,30}:(?:~[\w./-]*)?(?:\s?[$%#]\s*)?(?=[a-z.~/])/iu, "")
-    .replace(/^[$%]\s+/u, "");
-  return [cleaned, ...rest].join("\n");
+  return stripCommandPrompt(cmd);
 }
 export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowledgeNodes?: unknown[]; durationSeconds?: number }): OutlineArtifacts {
   const items = (input.screenItems ?? []).map(rec);
@@ -86,7 +80,7 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
     const language = text(it["language"], 30).toLowerCase();
     const technical = kind === "code" || kind === "command" || kind === "config";
     // Short commands ("ls", "bun dev") are deliberate steps, never noise.
-    if (!code.trim()) continue;
+    if (!code.trim() || metadata.evidenceStatus === 'unverified' || isDescriptiveEvidence(raw)) continue;
     if (isChannelChrome(it) || kind === 'ui' || kind === 'image') continue;
     if (!technical && !(language && CODE_LANG.test(language))) continue;
     const filePathRaw = text(it["filePath"], 300);
@@ -106,13 +100,15 @@ export function extractOutlineArtifacts(input: { screenItems?: unknown[]; knowle
   const seenSteps = new Set<string>();
   const actionableSteps: ActionableStep[] = [];
   for (const it of items) {
-    const steps = Array.isArray(it["steps"]) ? (it["steps"] as unknown[]).map((s) => text(s, 1000)).filter(Boolean) : [];
+    if (isChannelChrome(it) || it['evidenceStatus'] === 'unverified') continue;
+    const steps = Array.isArray(it["steps"]) ? (it["steps"] as unknown[]).map((s) => text(s, Infinity)).filter(Boolean) : [];
     if (steps.length < 2) continue;
-    const key = steps.join("|").toLowerCase();
+    const metadata = screenMetadata(it);
+    const key = JSON.stringify([steps, metadata.phase, metadata.scope, metadata.screenContext]);
     if (seenSteps.has(key)) continue;
     seenSteps.add(key);
     const seconds = stampSeconds(it["timestamp"], maxSeconds);
-    actionableSteps.push({ title: text(it["title"], 160) || steps[0]!.slice(0, 160), steps, timestamp: formatTimestamp(seconds), seconds });
+    actionableSteps.push({ title: text(it["title"], 160) || steps[0]?.slice(0, 160) || '', steps, timestamp: formatTimestamp(seconds), seconds, ...metadata });
   }
 
   // Chapters: confident knowledge nodes in time order, grouped into ~even windows across the whole video.

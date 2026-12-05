@@ -1,5 +1,6 @@
 import { normalizeLessons } from "@/lib/project-outline";
-import { canonicalStamp, cleanCodeSnippet, isChannelChrome, screenMetadata, type ScreenMetadata } from "./screen-evidence";
+import { canonicalStamp, cleanCodeSnippet, isChannelChrome, isDescriptiveEvidence, screenMetadata, SCREEN_EVIDENCE_RULES, type ScreenMetadata } from "./screen-evidence";
+import { MINING_LESSON_CONTRACT } from "./mining-lesson-contract";
 import { getGeminiAccessToken } from "./google-gemini-auth";
 import type { Lang } from "./i18n";
 
@@ -538,6 +539,7 @@ export function normalizeScreenItems(raw: unknown): ScreenItem[] {
       if (isChannelChrome(o)) kind = 'ui';
       else if (kind === 'command' && (metadata.screenContext === 'browser_console' || /^(javascript|typescript|js|ts)$/i.test(String(o['language'] ?? '')))) kind = 'code';
       const original = String(o['content'] ?? '');
+      if (isDescriptiveEvidence(original) && !['image', 'ui'].includes(kind)) metadata.evidenceStatus = 'unverified';
       const content = ['code', 'config', 'command'].includes(kind) ? cleanCodeSnippet(original, kind === 'command') : original;
       return {
         timestamp: cleanStamp(o['timestamp']),
@@ -1014,6 +1016,30 @@ const responseSchema = {
         required: ["timestamp", "who", "kind", "text"],
       },
     },
+    screenItems: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          timestamp: { type: "string" }, kind: { type: "string" }, title: { type: "string" }, content: { type: "string" },
+          url: { type: "string" }, language: { type: "string" }, filePath: { type: "string" }, steps: strArr, interaction: { type: "string" },
+          phase: { type: "string", enum: ["demo", "build", "explanation", "unknown"] },
+          scope: { type: "string", enum: ["file", "block", "line", "patch", "unknown"] },
+          screenContext: { type: "string", enum: ["editor", "terminal", "browser_console", "channel_chrome", "slide", "unknown"] },
+        },
+        required: ["timestamp", "kind", "title", "content", "phase", "scope", "screenContext", "steps"],
+      },
+    },
+    lessons: {
+      type: "object",
+      properties: {
+        mistakes: { type: "array", items: { type: "object", properties: {
+          timestamp: { type: "string" }, mistake: { type: "string" }, cause: { type: "string" }, fix: { type: "string" },
+        }, required: ["timestamp", "mistake", "cause", "fix"] } },
+        gotchas: strArr, recommendations: strArr, capabilities: strArr, limits: strArr, keywords: strArr,
+      },
+      required: ["mistakes", "gotchas", "recommendations", "capabilities", "limits", "keywords"],
+    },
     // Only filled for the Gaming Mind category; omitted otherwise so other
     // categories don't pay tokens for gameplay fields.
     gaming: {
@@ -1122,8 +1148,8 @@ const responseSchema = {
     "knowledgeNodes",
     "emotion_timeline",
     "copyright",
-
-
+    "screenItems",
+    "lessons",
   ],
 
 };
@@ -1188,6 +1214,9 @@ Extract the pillars below and return JSON only.
 10. "entities": every named PERSON, ORGANIZATION, PLACE, PRODUCT, WORK (book, film, game, song), EVENT or key CONCEPT that is mentioned or shown. "type" is one of person, organization, place, product, concept, event, work, other. "description" says who/what it is in this video. "timestamps" lists when it appears. "relations" links it to other entities in this list with a short verb ("founded", "works at", "competes with", "uses", "part of"). Only what the video supports — never add outside knowledge.
 11. "screenText": OCR of everything readable on screen: slides, code, charts, whiteboards, burned-in text, app UI. One entry per distinct screen. "text" is VERBATIM (keep line breaks and indentation for code). "kind" is slide, code, chart, caption, whiteboard, ui or other. NOTHING ON SCREEN IS NOISE: terminal output, stack traces, cryptic flags, config lines and error popups are deliberate — copy them verbatim even when you do not understand them; never summarise, shorten with "..." or drop them. Only text actually rendered in the frame belongs here, never words that were only spoken. "language" is the programming language for code, else "". "description" explains in words what a chart, diagram or picture shows. Skip platform watermarks and subtitles you already transcribed. Empty list for talking-head footage.
 
+12. "screenItems": typed visual evidence, each with timestamp, kind, title, content, url, language, filePath, steps, interaction, phase, scope, and screenContext. kind is link|code|command|config|error_log|formula|lesson|text|chat|image|ui. Use unknown for missing metadata, never infer unseen code.
+${SCREEN_EVIDENCE_RULES}
+${MINING_LESSON_CONTRACT}
 Only cover the requested time range. Output JSON only.`;
 
 
@@ -1261,7 +1290,9 @@ export function normalizeChunkResult(raw: unknown): ChunkResult {
     role: role(sp?.['role']),
     description: String(sp?.['description'] ?? ""),
   }));
-  const transcript = arr<Record<string, unknown>>(v['subtitle'] ?? v['transcript']).map((l) => ({
+  // Canonical saved speech is transcript; an empty legacy alias must not erase it.
+  const speechRows = Array.isArray(v['subtitle']) && v['subtitle'].length ? v['subtitle'] : v['transcript'];
+  const transcript = arr<Record<string, unknown>>(speechRows).map((l) => ({
     timestamp: String(l?.['timestamp'] ?? ""),
     speech: String(l?.['speech'] ?? ""),
     speaker: String(l?.['speaker'] ?? ""),
@@ -1496,7 +1527,7 @@ export function normalizeChunkResult(raw: unknown): ChunkResult {
     copyright,
     gaming,
     qaPairs,
-    lessons: normalizeLessons(v['lessons']),
+    lessons: normalizeLessons({ ...v, ...(v['lessons'] && typeof v['lessons'] === 'object' && !Array.isArray(v['lessons']) ? v['lessons'] as Record<string, unknown> : {}) }),
     entities,
     screenText,
     journal,

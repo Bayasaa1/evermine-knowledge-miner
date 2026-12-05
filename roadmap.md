@@ -280,3 +280,9 @@
 
 ## Older video outlines — November 29
 - [x] Background worker upgrades older finished videos to full outlines on free Gemini keys, one checkpointed segment per turn.
+
+## Miner evidence contract completion
+- [x] Explicit metadata and nested lessons contracts across mining paths; preserve unresolved reviewed problems without inventing fixes or Q&A.
+- [x] Safe REPL cleaning, retained descriptive evidence, and metadata/steps propagation through outlines.
+- [x] Regression tests for subtitle-to-transcript preservation and the full normalize → merge → outline → chat flow; 287 tests pass and signed-in read-only processing of all four saved benchmark jobs succeeds.
+- [ ] Fresh four-video footage validation after these changes; blocked on a new mining run and footage audit, not satisfied by old saved output. No re-mining or saved-Mind rewrites performed in this implementation.
