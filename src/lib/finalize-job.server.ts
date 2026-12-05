@@ -62,6 +62,8 @@ export async function finalizeMiningJob(
       : { ...r, window: { start: c.start, end: c.end } };
   });
   const merged = mergeChunkResults(results);
+  // Real video length from the job's own plan (built from YouTube's duration).
+  const durationSec = Math.round(Math.max(0, ...plan.map((c) => (typeof c?.end === "number" ? c.end : 0))));
   if (!merged) return null;
   const mined = merged;
 
@@ -252,6 +254,7 @@ export async function finalizeMiningJob(
           transcript: mined.transcript as never,
           emotion_timeline: mined.emotionTimeline as never,
           mind_id: savedVault.id,
+          ...(durationSec > 0 ? { duration_seconds: durationSec } : {}),
         })
         .eq("id", existingContent.id)
         .eq("user_id", job.user_id);
@@ -271,6 +274,7 @@ export async function finalizeMiningJob(
           transcript: mined.transcript as never,
           emotion_timeline: mined.emotionTimeline as never,
           mind_id: savedVault.id,
+          ...(durationSec > 0 ? { duration_seconds: durationSec } : {}),
         })
         .select("id")
         .maybeSingle();
@@ -296,6 +300,7 @@ export async function finalizeMiningJob(
             ...(mined.lessons ? { lessons: mined.lessons } : {}),
             screenItems: mined.screenItems ?? [],
             knowledgeNodes: mined.knowledgeNodes ?? [],
+            ...(durationSec > 0 ? { durationSeconds: durationSec } : {}),
           });
           const { data: prev } = await admin
             .from("project_outlines").select("outline").eq("project_id", projectId).maybeSingle();

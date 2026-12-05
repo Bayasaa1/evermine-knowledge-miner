@@ -202,6 +202,15 @@ function uniqueBy<T>(items: T[], key: (item: T) => string): T[] {
   return out;
 }
 
+/** Stable chronological order; untimed items stay right after their preceding timed neighbour. */
+export function sortScreenItems<T extends { timestamp: string }>(items: T[]): T[] {
+  let last = -1;
+  return items
+    .map((item, i) => { const sec = String(item.timestamp ?? "").trim() ? stampSeconds(item.timestamp) : null; if (sec != null) last = sec; return { item, key: sec ?? last, i }; })
+    .sort((a, b) => a.key - b.key || a.i - b.i)
+    .map((x) => x.item);
+}
+
 /**
  * Fold every 5-minute checkpoint into one Mind result. Arrays concatenate in
  * chunk order so timestamps stay chronological; single-value profiles take the
@@ -211,7 +220,7 @@ export function mergeChunkResults(list: ChunkResult[]): ChunkResult | null {
   if (list.length === 0) return null;
   const normalized = list.map(normalizeChunkTimeline);
   const base = normalized[0]!;
-  if (list.length === 1) return base;
+  if (list.length === 1) return { ...base, screenItems: sortScreenItems(base.screenItems ?? []) };
 
   const firstNonEmpty = (pick: (r: ChunkResult) => string): string =>
     normalized.map(pick).find((v) => !!v && v.trim().length > 0) ?? "";
@@ -260,7 +269,7 @@ export function mergeChunkResults(list: ChunkResult[]): ChunkResult | null {
     entities: mergeEntities(normalized.flatMap((r) => r.entities ?? [])),
     screenText: uniqueBy(normalized.flatMap((r) => r.screenText ?? []), (t) => `${t.kind}|${String(t?.text ?? "").trim()}`),
     journal: normalized.flatMap((r, i) => confineToWindow(r.journal ?? [], windowOf(r, i))),
-    screenItems: uniqueBy(normalized.flatMap((r) => r.screenItems ?? []), (i) => `${i.kind}|${i.url}|${String(i?.content ?? "").trim()}`),
+    screenItems: sortScreenItems(uniqueBy(normalized.flatMap((r) => r.screenItems ?? []), (i) => `${i.kind}|${i.url}|${String(i?.content ?? "").trim()}`)),
     emotionTimeline: normalized.flatMap((r) => (r.emotionTimeline ?? []).filter(Boolean)),
     copyright: {
       flagged,

@@ -522,6 +522,14 @@ export function normalizeEmbodied(raw: unknown): EmbodiedTriplet | undefined {
 
 const SCREEN_KINDS = new Set(["link", "code", "command", "config", "error_log", "formula", "lesson", "text", "chat", "image", "ui"]);
 
+/** "HH:10:09" / "MM:SS:" placeholder segments → "10:09"; real stamps pass unchanged. */
+export function cleanStamp(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!/[A-Za-z]/.test(s) || !s.includes(":")) return s;
+  const digits = s.split(":").map((p) => p.trim()).filter((p) => /^\d+(\.\d+)?$/.test(p));
+  return digits.length >= 2 ? digits.slice(-3).join(":") : s;
+}
+
 export function normalizeScreenItems(raw: unknown): ScreenItem[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -529,7 +537,7 @@ export function normalizeScreenItems(raw: unknown): ScreenItem[] {
       const o = (r ?? {}) as Record<string, unknown>;
       const kind = String(o['kind'] ?? "text").toLowerCase().trim();
       return {
-        timestamp: String(o['timestamp'] ?? ""),
+        timestamp: cleanStamp(o['timestamp']),
         kind: SCREEN_KINDS.has(kind) ? kind : "text",
         title: String(o['title'] ?? "").trim(),
         content: String(o['content'] ?? ""),
