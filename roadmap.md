@@ -1,5 +1,10 @@
 # Roadmap
 
+## Restart four short mining benchmarks — December 5
+- [x] Stop the owner's three active long-video jobs through the canonical authenticated controls, preserving saved checkpoints and Minds.
+- [x] Start fresh watch-mode jobs for Code Review: C (10:13), TanStack SSR/RSC (10:06), Postgres Explain (10:17), and TDD (10:26), using existing owned projects and account Gemini free-tier keys; database readback confirms all four entered running state with zero old results.
+- [x] Keep completed source jobs and existing Minds intact for comparison; no bulk old-video re-mining or application code changes.
+
 ## Comprehensive miner evidence fixes — December 5
 - [x] Share conservative timestamp/code normalization and structured demo/scope/context metadata across extraction paths; retain raw cleaned content and mark out-of-window times unverified rather than guessing.
 - [x] Preserve file evolution and genuine subscription code; deduplicate only matching nearby captures and label demo/partial evidence in chat. Ambiguous bare numeric prefixes remain intact rather than corrupting real code.
