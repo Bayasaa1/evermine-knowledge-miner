@@ -91,9 +91,9 @@ function writePref(key: string, value: string) {
 }
 
 /** Shorts-style rail: bare white outline icon with a small label under it. */
-const railBtn = "flex w-12 flex-col items-center gap-1 text-white [filter:drop-shadow(0_1px_3px_rgba(0,0,0,0.7))]";
-const railIcon = "h-7 w-7 stroke-[2.2]";
-const railLabel = "text-[11px] font-semibold leading-none";
+const railBtn = "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-full p-0 pt-1 text-feed-ink hover:bg-feed-ink/10 hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
+const railIcon = "h-6 w-6 stroke-[2.2]";
+const railLabel = "block w-full truncate text-center text-[9px] font-medium leading-3 text-feed-muted";
 
 
 /** mm:ss stamp for mined timeline marks. */
@@ -906,6 +906,7 @@ function FeedCard({
   episode?: { index: number; total: number } | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const infoRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   /** The player frame itself — used for rotate-to-fullscreen on wide videos. */
   const stageRef = useRef<HTMLDivElement>(null);
@@ -1113,6 +1114,18 @@ function FeedCard({
   }, [isActive, showChrome]);
   const chromeCls = chrome ? "opacity-100" : "pointer-events-none opacity-0";
 
+  // Caption expansion and long creator names must also move subtitles clear.
+  useEffect(() => {
+    const info = infoRef.current;
+    const card = ref.current;
+    if (!info || !card || typeof ResizeObserver === "undefined") return;
+    const measure = () => card.style.setProperty("--feed-info-height", `${info.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(info);
+    return () => observer.disconnect();
+  }, []);
+
   const beginSwipe = (event: React.PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest("button,input,select,a,[role='slider']")) return;
@@ -1139,7 +1152,7 @@ function FeedCard({
       onPointerDown={beginSwipe}
       onPointerUp={finishSwipe}
       onPointerCancel={() => { swipeStart.current = null; }}
-      className="relative flex h-[100dvh] w-full snap-start items-center justify-center overflow-hidden bg-neutral-950"
+      className="relative flex h-[100dvh] w-full snap-start items-center justify-center overflow-hidden bg-feed-canvas text-feed-ink"
     >
 
       {/* Player frame: wide clips keep a true 16:9 band centred on the phone,
@@ -1233,12 +1246,11 @@ function FeedCard({
             sit on top of the picture. Vertical videos keep them over the clip. */}
         {captions && activeSubtitle && (
           <p
-            className="pointer-events-none absolute inset-x-3 z-30 mx-auto line-clamp-3 w-fit max-w-[92%] overflow-hidden rounded-md bg-background/85 px-3 pr-16 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-foreground shadow-lg sm:inset-x-6"
+            data-feed-subtitle
+            className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
             style={{
-              bottom: isLandscape
-                ? `max(8rem, calc(50% - 31vw))`
-                : `${subtitlePosition}%`,
-              fontSize: `min(${subtitleSize}px, ${(subtitleSize / 4).toFixed(2)}vw)`,
+              bottom: `max(calc(env(safe-area-inset-bottom) + ${episode ? "9.5rem" : "7.5rem"} + var(--feed-info-height, 8rem) + 1rem), ${isLandscape ? "calc(50% - 31vw)" : `${subtitlePosition}%`})`,
+              fontSize: `${subtitleSize}px`,
             }}
           >
             {shownSubtitle || activeSubtitle.speech}
@@ -1269,31 +1281,30 @@ function FeedCard({
           </div>
         )}
 
-        {!isLandscape && (
           <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/90 via-black/40 to-transparent transition-opacity duration-500 ${chromeCls}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-0 h-[45%] feed-bottom-scrim transition-opacity duration-500 ${chromeCls}`}
           />
-        )}
 
       {/* Right action rail — floating icon buttons that fade with everything else */}
       <div
-        className={`absolute right-2 z-30 flex flex-col items-center gap-4 transition-opacity duration-500 ${chromeCls}`}
+        data-feed-rail
+        className={`absolute right-2 z-30 flex w-12 flex-col items-center gap-4 transition-opacity duration-500 ${chromeCls}`}
         style={{ bottom: "calc(env(safe-area-inset-bottom) + 10rem)" }}
       >
-        <button type="button" onClick={onMute} aria-label={muted ? "Unmute" : "Mute"} className={railBtn}>
+        <Button variant="ghost" type="button" onClick={onMute} title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} className={railBtn}>
           {muted ? <VolumeX className={railIcon} /> : <Volume2 className={railIcon} />}
-        </button>
+        </Button>
         {!!transcript?.length && (
             <Popover>
               <PopoverTrigger asChild>
-                <button
+                <Button variant="ghost"
                   type="button"
                   aria-label="Subtitles"
                   className={`${railBtn} ${captions ? "" : "opacity-50"}`}
                 >
                   <Captions className={railIcon} />
                   <span className={railLabel}>CC</span>
-                </button>
+                </Button>
               </PopoverTrigger>
               <PopoverContent side="left" align="start" className="w-64 space-y-4">
                 <label className="flex items-center justify-between text-xs">
@@ -1367,11 +1378,11 @@ function FeedCard({
               </PopoverContent>
             </Popover>
         )}
-        <button type="button" onClick={onLike} aria-label={c.like} className={railBtn}>
+        <Button variant="ghost" type="button" onClick={onLike} title={c.like} aria-label={c.like} className={railBtn}>
           <Heart className={`${railIcon} ${liked ? "fill-current" : ""}`} />
           <span className={railLabel}>{c.like}</span>
-        </button>
-        <button
+        </Button>
+        <Button variant="ghost"
           type="button"
           onClick={onFeedback}
           aria-label={lang === "mn" ? "Сэтгэгдэл" : lang === "ko" ? "댓글" : "Comments"}
@@ -1379,40 +1390,37 @@ function FeedCard({
         >
           <MessageSquare className={railIcon} />
           <span className={railLabel}>{lang === "mn" ? "Сэтгэгдэл" : lang === "ko" ? "댓글" : "Comments"}</span>
-        </button>
+        </Button>
         {has("chat") && (
-          <button type="button" onClick={onTalk} aria-label={purchased ? c.textChat : c.previewChat} className={railBtn}>
+          <Button variant="ghost" type="button" onClick={onTalk} title={purchased ? c.textChat : c.previewChat} aria-label={purchased ? c.textChat : c.previewChat} className={railBtn}>
             <MessageCircle className={railIcon} />
             <span className={railLabel}>Chat</span>
-          </button>
+          </Button>
         )}
-        <button type="button" onClick={onShare} aria-label="Share" className={railBtn}>
+        <Button variant="ghost" type="button" onClick={onShare} title="Share" aria-label="Share" className={railBtn}>
           <Share2 className={railIcon} />
           <span className={railLabel}>Share</span>
-        </button>
+        </Button>
         {has("robot") && purchased && (
-          <button type="button" onClick={onRobot} aria-label={c.robot} className={railBtn}>
+          <Button variant="ghost" type="button" onClick={onRobot} title={c.robot} aria-label={c.robot} className={railBtn}>
             <Bot className={railIcon} />
-          </button>
+          </Button>
         )}
       </div>
 
-      {/* Title card: sits above a wide video in the spare black space so the
-          picture is never covered; vertical videos keep it near the bottom. */}
+      {/* Creator and caption stay in one reserved bottom-left stack. */}
       <div
-        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-20 md:pr-16 transition-opacity duration-500 ${chromeCls}`}
-        style={
-          isLandscape
-            ? { top: "calc(env(safe-area-inset-top) + 3.25rem)" }
-            : { bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }
-        }
+        ref={infoRef}
+        data-feed-info
+        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-16 transition-opacity duration-500 ${chromeCls}`}
+        style={{ bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }}
       >
-        <div className="[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]">
-        <div className="mb-2 flex items-center gap-3">
-          <button
+        <div className="feed-text-contrast">
+        <div className="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
+          <Button variant="ghost"
             type="button"
             onClick={onCreator}
-            className="pointer-events-auto flex min-w-0 items-center gap-3 text-left"
+            className="pointer-events-auto h-auto min-w-0 justify-start gap-2 p-0 text-left hover:bg-transparent hover:text-feed-ink"
             aria-label={item.creator}
           >
             {item.avatarUrl ? (
@@ -1423,23 +1431,23 @@ function FeedCard({
                 className="h-9 w-9 shrink-0 rounded-full object-cover"
               />
             ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-semibold text-primary">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-feed-ink/20 text-xs font-semibold text-feed-ink">
                 {item.creator.slice(0, 2).toUpperCase()}
               </div>
             )}
 
-            <span className="min-w-0">
+            <span className="min-w-0 text-feed-ink">
               <span className="block truncate text-sm font-semibold">{item.creator}</span>
-              <span className="block truncate text-[11px] text-white/60">{item.handle}</span>
+              <span className="block truncate text-[11px] text-feed-muted">{item.handle}</span>
             </span>
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost"
             type="button"
             onClick={purchased ? onCancel : onBuy}
             title={purchased ? c.cancelSub : undefined}
             disabled={buying}
-            className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
-              purchased ? "border border-white/50 bg-black/30 text-white" : "bg-white text-black [text-shadow:none]"
+            className={`pointer-events-auto col-span-2 h-8 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-60 sm:col-span-1 ${
+              purchased ? "border border-feed-ink/40 bg-feed-shade/30 text-feed-ink hover:bg-feed-shade/50 hover:text-feed-ink" : "bg-feed-ink text-feed-canvas hover:bg-feed-ink/90 hover:text-feed-canvas [text-shadow:none]"
             }`}
           >
             {buying && <Loader2 className="h-3 w-3 animate-spin" />}
@@ -1448,17 +1456,17 @@ function FeedCard({
               : item.price > 0
                 ? `${c.buy} · ${formatMoney(item.price, item.currency)}`
                 : c.free}
-          </button>
+          </Button>
         </div>
-        <button
+        <Button variant="ghost"
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="pointer-events-auto block w-full text-left"
+          className="pointer-events-auto block h-auto max-h-[25dvh] w-full overflow-y-auto whitespace-normal p-0 text-left hover:bg-transparent hover:text-feed-ink"
           aria-expanded={expanded}
         >
-          <p className={`text-sm font-medium ${expanded ? "" : "line-clamp-1"}`}>
+          <p className={`break-words text-sm font-medium ${expanded ? "" : "line-clamp-2"}`}>
             {episode && (
-              <span className="mr-1.5 inline-block rounded bg-white/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold tabular-nums">
+              <span className="mr-1.5 inline-block rounded bg-feed-ink/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold tabular-nums">
                 {episode.index}/{episode.total}
               </span>
             )}
@@ -1466,10 +1474,10 @@ function FeedCard({
           </p>
           {expanded && (
             <>
-              <p className="mt-1 line-clamp-3 text-xs text-white/70">{shownDescription}</p>
+              <p className="mt-1 line-clamp-3 break-words text-xs text-feed-muted">{shownDescription}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {item.tags.slice(0, 3).map((tag, ti) => (
-                  <span key={tag} className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/80">
+                  <span key={tag} className="max-w-full truncate rounded-full bg-feed-ink/10 px-2 py-0.5 text-[10px] text-feed-muted">
                     #{shownTags[ti] || tag}
                   </span>
                 ))}
@@ -1477,9 +1485,9 @@ function FeedCard({
             </>
           )}
           {!expanded && (shownDescription || item.tags.length > 0) && (
-            <span className="mt-0.5 inline-block text-[11px] font-semibold text-white/60">More</span>
+            <span className="mt-0.5 inline-block text-[11px] font-medium text-feed-muted">More</span>
           )}
-        </button>
+        </Button>
         </div>
       </div>
 

@@ -49,6 +49,11 @@
   --color-ring-offset-background: var(--background);
   --color-episode-active: oklch(0.99 0 0);
   --color-episode-inactive: oklch(0.6 0 0);
+  --color-feed-canvas: oklch(0.08 0 0);
+  --color-feed-ink: oklch(0.99 0 0);
+  --color-feed-muted: oklch(0.82 0 0);
+  --color-feed-shade: oklch(0 0 0);
+  --shadow-feed-text: 0 1px 3px oklch(0 0 0 / 0.7);
 
   --color-terracotta: #e5e5e5;
   --color-terracotta-light: #f5f5f5;
@@ -198,3 +203,15 @@ html, body {
   padding: 0.75rem;
 }
 .markdown-chat pre code { background: transparent; padding: 0; }
+
+@utility feed-text-contrast {
+  text-shadow: var(--shadow-feed-text);
+}
+
+@utility feed-icon-contrast {
+  filter: drop-shadow(var(--shadow-feed-text));
+}
+
+@utility feed-bottom-scrim {
+  background: linear-gradient(to top, color-mix(in oklab, var(--color-feed-shade) 80%, transparent), color-mix(in oklab, var(--color-feed-shade) 30%, transparent) 55%, transparent);
+}

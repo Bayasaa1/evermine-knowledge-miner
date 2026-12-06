@@ -9,7 +9,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { MiningAutoResume } from "@/components/mining-auto-resume";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
 import { listMiningJobs } from "@/lib/mining-jobs.functions";
@@ -21,6 +21,7 @@ const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_us
 
 export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
   const { isAuthenticated, userId } = useAuth();
+  const onFeed = useRouterState({ select: (s) => s.location.pathname === "/" });
   const fetchJobs = useServerFn(listMiningJobs);
   const { data: jobs = [] } = useQuery({
     // Owner id in the cache name: one account's jobs can never show under another.
@@ -55,8 +56,8 @@ export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
     <MiningAutoResume />
     <Link
       to="/mining"
-      style={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
-      className="fixed inset-x-0 z-40 mx-auto flex w-fit items-center gap-2 rounded-full border border-primary/40 bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-xl"
+      style={onFeed ? { top: "calc(3.5rem + env(safe-area-inset-top))" } : { bottom: "calc(76px + env(safe-area-inset-bottom))" }}
+      className={`fixed inset-x-0 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-primary/40 bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-xl ${onFeed ? "text-[10px]" : ""}`}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
       {live.filter((j) => j.status === "running").length} {label} · {live.filter((j) => j.status !== "running").length} {pickCopy({ en: "waiting", mn: "дараалалд", ko: "대기" }, lang)}

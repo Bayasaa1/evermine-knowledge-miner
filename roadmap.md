@@ -1,5 +1,10 @@
 # Roadmap
 
+## Mobile Home Feed refinement — December 6
+- [x] Uniform 24px action icons, 48px targets and 16px spacing; retain existing actions without inventing unavailable engagement counts.
+- [x] Reserve bottom-left creator/chip/caption space with right clearance, dynamic subtitle clearance and a subtle contrast scrim; move the live mining indicator above feed content. The assistant launcher is already hidden on Home.
+- [x] 345 tests pass, zero failures; automatic compilation reports build OK. Signed-in real feed verified at 320/440/1508px: 24px icons, 48px targets, 16px gaps, no horizontal overflow, subtitles clear the caption and rail; CC settings, expanded caption and sharing open successfully with no runtime errors. Manual tsgo omitted under platform rules; no AI calls or data writes. AGENTS.md is over its protected budget, so no architecture note added.
+
 ## Encoding and timer integrity — December 6
 - [x] Confirm the three named files are valid UTF-8 with no NUL or replacement characters; leave encoding unchanged.
 - [x] Gate recurring browser work with the existing visibility helper, stop idle mining queries, explicitly disable hidden query polling, and remove speech cancellation polling/listener retention. Preserve active media stop checks; cancel local voice extraction on creator-page unmount. Exported standalone HTML/bot template timers are not active app timers and remain unchanged.
