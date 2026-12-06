@@ -393,6 +393,13 @@
       "when": 1796563210488,
       "tag": "0055_atomic_project_content_sequence_swap",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796565513481,
+      "tag": "0056_protect_creator_metrics_and_mining_references",
+      "breakpoints": true
     }
   ]
 }

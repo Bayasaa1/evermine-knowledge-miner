@@ -5,6 +5,7 @@ import { mindDatabaseId } from "@/lib/mind-id";
 import { builtinOperator, operatorLens } from "@/lib/operator-mind";
 import { fetchWebPage } from "@/lib/safe-web.server";
 import { findMind } from "@/lib/minds";
+import { canChatWithMind } from "@/lib/mind-chat-access.server";
 import { LANGUAGES, isLangCode, type LangCode } from "@/lib/languages";
 import { getPublicProjectMind } from "@/lib/project-mind.server";
 import { buildPromptContext, ensurePayload, stageFromTalks } from "@/lib/viewer-brain";
@@ -310,28 +311,8 @@ async function loadBrainContext(
   lang: LangCode = "en",
 ): Promise<{ context: string; latestUpdateTitle: string | undefined; ok: boolean; error?: string }> {
   const supabase = createUserSupabase(request);
-  if (!supabase) return { context: "", latestUpdateTitle: undefined, ok: true };
-
-  // Resolve project and access rules.
-  const projectId = mindId.startsWith("project:") ? mindDatabaseId(mindId) : null;
-  const { data: project } = projectId
-    ? await supabase.from("projects").select("id, user_id, chat_access, published").eq("id", projectId).single()
-    : { data: null };
-
-  if (project) {
-    if (!project.published) return { context: "", latestUpdateTitle: undefined, ok: false, error: "This project is not published yet." };
-    if (project.chat_access === "subscribers") {
-      const { data: purchase } = await supabase
-        .from("mind_purchases")
-        .select("id, expires_at")
-        .eq("user_id", userId)
-        .eq("mind_id", mindId)
-        .maybeSingle();
-      const active = !!purchase && (!purchase.expires_at || new Date(purchase.expires_at).getTime() > Date.now());
-      if (!active && project.user_id !== userId) {
-        return { context: "", latestUpdateTitle: undefined, ok: false, error: "Subscribe to chat with this Mind." };
-      }
-    }
+  if (!supabase || !await canChatWithMind(supabase, userId, mindId)) {
+    return { context: "", latestUpdateTitle: undefined, ok: false, error: "Subscribe to chat with this Mind." };
   }
 
   const { data: brainRow } = await supabase
@@ -573,6 +554,10 @@ export const Route = createFileRoute("/api/mind-chat")({
         const recentUser = history.filter((m) => m.role === "user" && !m.text.startsWith("[Group room note — not from a person]")).at(-1)?.text ?? "";
         const topicId = typeof body.topicId === "string" ? body.topicId.slice(0, 80) : undefined;
         const topicTitle = typeof body.topicTitle === "string" ? body.topicTitle.slice(0, 300) : undefined;
+        const brain = typeof body.mindId === "string" ? await loadBrainContext(request, auth.userId, body.mindId, lang) : { context: "", latestUpdateTitle: undefined, ok: false };
+        if (!brain.ok) {
+          return new Response(JSON.stringify({ error: brain.error ?? "Access denied" }), { status: 403 });
+        }
         const system = typeof body.mindId === "string" ? await resolveSystemPrompt(body.mindId, lang, recentUser, topicId, topicTitle) : null;
         if (!system) {
           return new Response(JSON.stringify({ error: "Unknown mind" }), { status: 400 });
@@ -582,10 +567,6 @@ export const Route = createFileRoute("/api/mind-chat")({
           return new Response(JSON.stringify({ error: "No messages" }), { status: 400 });
         }
 
-        const brain = body.mindId ? await loadBrainContext(request, auth.userId, body.mindId, lang) : { context: "", latestUpdateTitle: undefined, ok: true };
-        if (!brain.ok) {
-          return new Response(JSON.stringify({ error: brain.error ?? "Access denied" }), { status: 403 });
-        }
         if (challengeMode) {
           const mc = await import("@/lib/mastery-challenge");
           const { generateRoleText, aiErrorResponse } = await import("@/lib/user-ai.server");

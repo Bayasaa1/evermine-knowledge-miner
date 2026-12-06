@@ -180,24 +180,27 @@ export async function ensureJobPersona(input: {
   videoId: string;
   assessment?: Assessment | undefined;
 }): Promise<{ id: string; name: string; handle: string } | null> {
-  const key = input.jobId || `${input.userId}:${input.videoId}`;
+  const key = `${input.userId}:${input.jobId || input.videoId}`;
   if (personaChecked.has(key)) return null;
   personaChecked.add(key);
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { ensurePersonaForCreator } = await import("@/lib/personas");
     const job = input.jobId
-      ? (await supabaseAdmin.from("mining_jobs").select("persona_id, project_id").eq("id", input.jobId).maybeSingle()).data
+      ? (await supabaseAdmin.from("mining_jobs").select("persona_id, project_id").eq("id", input.jobId).eq("user_id", input.userId).maybeSingle()).data
       : null;
+    if (input.jobId && !job) return null;
     const projectId = (job as { project_id: string | null } | null)?.project_id ?? null;
     const project = projectId
-      ? (await supabaseAdmin.from("projects").select("persona_id, creator_name").eq("id", projectId).maybeSingle()).data
+      ? (await supabaseAdmin.from("projects").select("persona_id, creator_name").eq("id", projectId).eq("user_id", input.userId).maybeSingle()).data
       : null;
+    if (projectId && !project) return null;
     const existing = (job as { persona_id: string | null } | null)?.persona_id || (project as { persona_id: string | null } | null)?.persona_id;
     let persona: { id: string; name: string; handle: string } | null = null;
     if (existing) {
-      const { data } = await supabaseAdmin.from("creator_personas").select("id,name,handle").eq("id", existing).maybeSingle();
-      persona = (data as typeof persona) ?? null;
+      const { data } = await supabaseAdmin.from("creator_personas").select("id,name,handle").eq("id", existing).eq("user_id", input.userId).maybeSingle();
+      if (!data) return null;
+      persona = data;
     }
     if (!persona) {
       let name = ownerNameFrom(input.assessment?.speakerIdentity) || (project as { creator_name: string | null } | null)?.creator_name?.trim() || "";
@@ -213,9 +216,9 @@ export async function ensureJobPersona(input: {
     }
     if (!persona) return null;
     if (input.jobId && !(job as { persona_id: string | null } | null)?.persona_id)
-      await supabaseAdmin.from("mining_jobs").update({ persona_id: persona.id }).eq("id", input.jobId);
+      await supabaseAdmin.from("mining_jobs").update({ persona_id: persona.id }).eq("id", input.jobId).eq("user_id", input.userId);
     if (projectId && !(project as { persona_id: string | null } | null)?.persona_id)
-      await supabaseAdmin.from("projects").update({ persona_id: persona.id, creator_name: (project as { creator_name: string | null }).creator_name || persona.name }).eq("id", projectId);
+      await supabaseAdmin.from("projects").update({ persona_id: persona.id, creator_name: project?.creator_name || persona.name }).eq("id", projectId).eq("user_id", input.userId).is("persona_id", null);
     if (input.assessment && !input.assessment.speakerIdentity) input.assessment.speakerIdentity = persona.name;
     return persona;
   } catch {

@@ -1,5 +1,12 @@
 # Roadmap
 
+## Selected security findings — December 6
+- [x] Protect accuracy and video views against creator-written inflation; preserve legacy data without presenting unverified scores.
+- [x] Guard mining project/persona references and privileged persona binding by owner.
+- [x] Require catalog purchases and subscriber-project access for normal and challenge chats, including persona aliases.
+- [x] 319 unit tests pass; signed-in tests reject forged scores, inflated views, foreign mining references and unpaid catalog chat/challenges; ordinary edits and owner persona access remain allowed. Temporary fixtures removed, no AI calls made.
+- [ ] Four external website/custom AI endpoint findings await approval before restricting user-facing link reading or custom providers.
+
 ## Mind chat latency and minor logic fixes — December 6
 - [x] Cache the deterministic project persona/Core Brain with owner-scoped source freshness checks; refresh after full video finalization and preserve existing context.
 - [x] Correct Mongolian word-bridge regexes and require a 600-second session for longest_talk.

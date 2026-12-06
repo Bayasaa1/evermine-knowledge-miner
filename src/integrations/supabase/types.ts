@@ -872,6 +872,7 @@ export type Database = {
           training_hours: number
           updated_at: string
           user_id: string
+          verified_accuracy_score: number | null
           version: string
         }
         ComputedFields: never
@@ -887,6 +888,7 @@ export type Database = {
           training_hours?: number
           updated_at?: string
           user_id: string
+          verified_accuracy_score?: number | null
           version?: string
         }
         Update: {
@@ -901,6 +903,7 @@ export type Database = {
           training_hours?: number
           updated_at?: string
           user_id?: string
+          verified_accuracy_score?: number | null
           version?: string
         }
         Relationships: []

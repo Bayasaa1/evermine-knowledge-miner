@@ -22,7 +22,7 @@ export type MindSpec = {
   mind_id: string;
   training_hours: number;
   version: string;
-  accuracy_score: number;
+  verified_accuracy_score: number | null;
   compatibility: string[];
   changelog_notes: string;
   resolved_review_ids: string[];
@@ -39,7 +39,8 @@ const copy = {
     version: "Current version",
     accuracy: "Accuracy / confidence",
     compat: "Compatibility",
-    verified: "(self-reported)",
+    verified: "(verified)",
+    untested: "Not independently tested",
     hoursValue: (h: number) => `${h.toFixed(1)} hours of video training`,
     changelog: "Changelog & Review Fixes",
     noChangelog: "No release notes published yet for this version.",
@@ -62,7 +63,8 @@ const copy = {
     version: "Одоогийн хувилбар",
     accuracy: "Нарийвчлал / итгэл",
     compat: "Нийцтэй байдал",
-    verified: "(өөрөө мэдүүлсэн)",
+    verified: "(баталгаажсан)",
+    untested: "Хараат бус шалгалт хийгдээгүй",
     hoursValue: (h: number) => `${h.toFixed(1)} цагийн видео сургалт`,
     changelog: "Шинэчлэлт ба засварын бүртгэл",
     noChangelog: "Энэ хувилбарт тэмдэглэл нийтлээгүй байна.",
@@ -85,7 +87,8 @@ const copy = {
     version: "현재 버전",
     accuracy: "정확도 / 신뢰도",
     compat: "호환성",
-    verified: "(자체 보고)",
+    verified: "(검증됨)",
+    untested: "독립 검증 없음",
     hoursValue: (h: number) => `${h.toFixed(1)}시간 분량의 영상 학습`,
     changelog: "변경 이력 및 리뷰 반영",
     noChangelog: "이 버전에는 아직 릴리스 노트가 없습니다.",
@@ -131,7 +134,6 @@ export function MindSpecs({
 
   const [hours, setHours] = useState("0");
   const [version, setVersion] = useState("v1.0");
-  const [accuracy, setAccuracy] = useState("0");
   const [compat, setCompat] = useState(DEFAULT_COMPAT.join(", "));
   const [notes, setNotes] = useState("");
   const [resolved, setResolved] = useState<string[]>([]);
@@ -152,7 +154,6 @@ export function MindSpecs({
     if (s) {
       setHours(String(s.training_hours));
       setVersion(s.version);
-      setAccuracy(String(s.accuracy_score));
       setCompat((s.compatibility ?? DEFAULT_COMPAT).join(", "));
       setResolved(s.resolved_review_ids ?? []);
     }
@@ -183,7 +184,6 @@ export function MindSpecs({
       mind_id: mindId,
       training_hours: Number(hours) || 0,
       version: version.trim() || "v1.0",
-      accuracy_score: Math.max(0, Math.min(100, Number(accuracy) || 0)),
       compatibility: compat
         .split(",")
         .map((c) => c.trim())
@@ -223,7 +223,7 @@ export function MindSpecs({
     {
       icon: <Target className="h-3.5 w-3.5" />,
       label: t.accuracy,
-      value: spec ? `${Number(spec.accuracy_score).toFixed(1)}% ${t.verified}` : "—",
+      value: spec?.verified_accuracy_score != null ? `${Number(spec.verified_accuracy_score).toFixed(1)}% ${t.verified}` : t.untested,
     },
   ];
 
@@ -331,18 +331,6 @@ export function MindSpecs({
                     min="0"
                     value={hours}
                     onChange={(e) => setHours(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="text-[11px] text-muted-foreground">
-                  {t.accuracy}
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={accuracy}
-                    onChange={(e) => setAccuracy(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground outline-none focus:border-primary"
                   />
                 </label>
