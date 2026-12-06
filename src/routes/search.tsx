@@ -1,12 +1,15 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
-import { Search as SearchIcon, Users, FolderOpen, Video, Tag } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Search as SearchIcon, X, Clock, Tag } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { listPublicVisualContentLight } from "@/lib/projects";
 import { Localized } from "@/components/localized";
-import { ShareTrigger } from "@/components/share-trigger";
+import { Button } from "@/components/ui/button";
+import { SearchResults, type SearchHit } from "@/components/search-results";
+import { RECENT_SEARCHES_KEY, recentSearches, rememberSearch } from "@/lib/recent-searches";
+import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 
 export const Route = createFileRoute("/search")({
@@ -38,8 +41,9 @@ const COPY = {
     title: "Search",
     sub: "Personas, projects, mined videos and knowledge topics.",
     placeholder: "Search minds, creators, topics…",
-    all: "All",
-    personas: "Personas",
+    all: "Top",
+    discover: "Discover", recent: "Recent searches", clear: "Clear", clearSearch: "Clear search",
+    personas: "Creators",
     projects: "Projects",
     videos: "Videos",
     topics: "Topics",
@@ -51,8 +55,9 @@ const COPY = {
     title: "Хайлт",
     sub: "Дүр, төсөл, задлагдсан бичлэг, мэдлэгийн сэдвүүд.",
     placeholder: "Оюун, бүтээгч, сэдэв хайх…",
-    all: "Бүгд",
-    personas: "Дүрүүд",
+    all: "Онцлох",
+    discover: "Нээх", recent: "Сүүлийн хайлтууд", clear: "Цэвэрлэх", clearSearch: "Хайлтыг цэвэрлэх",
+    personas: "Бүтээгчид",
     projects: "Төслүүд",
     videos: "Бичлэгүүд",
     topics: "Сэдвүүд",
@@ -64,8 +69,9 @@ const COPY = {
     title: "검색",
     sub: "페르소나, 프로젝트, 마이닝된 영상과 지식 주제.",
     placeholder: "마인드, 크리에이터, 주제 검색…",
-    all: "전체",
-    personas: "페르소나",
+    all: "인기",
+    discover: "둘러보기", recent: "최근 검색", clear: "지우기", clearSearch: "검색어 지우기",
+    personas: "크리에이터",
     projects: "프로젝트",
     videos: "영상",
     topics: "주제",
@@ -75,15 +81,7 @@ const COPY = {
   },
 };
 
-type Hit = {
-  id: string;
-  kind: Exclude<Filter, "all">;
-  title: string;
-  subtitle: string;
-  tags: string[];
-  avatar?: string | null;
-  url?: string;
-};
+type Hit = SearchHit;
 
 async function loadIndex(): Promise<Hit[]> {
   const [projects, content, personas, outlines] = await Promise.all([
@@ -143,10 +141,13 @@ async function loadIndex(): Promise<Hit[]> {
       title: c.title,
       subtitle: c.project?.creator_name ?? "",
       tags: [...c.tags, ...(videoKeys.get(c.id) ?? [])],
-      avatar: c.youtube_id ? `https://i.ytimg.com/vi/${c.youtube_id}/default.jpg` : null,
+      avatar: c.youtube_id ? `https://i.ytimg.com/vi/${c.youtube_id}/hqdefault.jpg` : null,
+      youtubeId: c.youtube_id, projectId: c.project_id, views: c.view_count,
       url: c.source_url || (c.youtube_id ? `https://www.youtube.com/watch?v=${c.youtube_id}` : `https://ever-mind.dev/search?q=${encodeURIComponent(c.title)}`),
     });
-    for (const tag of c.tags) topics.set(tag, (topics.get(tag) ?? 0) + 1);
+    for (const tag of new Set([...c.tags, ...(videoKeys.get(c.id) ?? [])])) {
+      if (tag.trim()) topics.set(tag, (topics.get(tag) ?? 0) + 1);
+    }
   }
   for (const [tag, count] of topics) {
     hits.push({ id: `topic:${tag}`, kind: "topics", title: tag, subtitle: `${count}`, tags: [] });
@@ -154,14 +155,33 @@ async function loadIndex(): Promise<Hit[]> {
   return hits;
 }
 
-const ICONS = { personas: Users, projects: FolderOpen, videos: Video, topics: Tag } as const;
-
 function SearchPage() {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
   const navigate = useNavigate();
   const [q, setQ] = useState(Route.useSearch().q);
   const [filter, setFilter] = useState<Filter>("all");
+  const { userId, loading: authLoading } = useAuth();
+  const [recent, setRecent] = useState<string[]>([]);
+  const [recentOwner, setRecentOwner] = useState<string | null>(null);
+  useEffect(() => {
+    if (authLoading) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) ?? "null");
+      setRecent(saved?.owner === userId ? recentSearches(saved?.terms) : []);
+    } catch { setRecent([]); }
+    setRecentOwner(userId);
+  }, [userId, authLoading]);
+  const saveRecent = (terms: string[]) => {
+    setRecent(terms);
+    setRecentOwner(userId);
+    try { localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify({ owner: userId, terms })); } catch { /* Storage can be unavailable. */ }
+  };
+  const remember = (term: string) => {
+    if (!authLoading && term.trim()) saveRecent(rememberSearch(recentOwner === userId ? recent : [], term));
+  };
+  const chooseTopic = (term: string) => { setQ(term); setFilter("all"); remember(term); };
+  const discover = !q.trim() && (filter === "all" || filter === "videos");
 
   const { data: index = [], isLoading } = useQuery({
     queryKey: ["search-index"],
@@ -172,7 +192,7 @@ function SearchPage() {
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return index
-      .filter((h) => (filter === "all" ? true : h.kind === filter))
+      .filter((h) => discover ? h.kind === "videos" : filter === "all" ? true : h.kind === filter)
       .filter(
         (h) =>
           !needle ||
@@ -181,80 +201,45 @@ function SearchPage() {
           h.tags.some((tag) => tag.toLowerCase().includes(needle)),
       )
       .slice(0, 80);
-  }, [index, q, filter]);
+  }, [index, q, filter, discover]);
 
-  const chips: Filter[] = ["all", "personas", "projects", "videos", "topics"];
+  const chips: Filter[] = ["all", "videos", "personas", "projects", "topics"];
+  const popularTopics = useMemo(() => index.filter((hit) => hit.kind === "topics")
+    .sort((a, b) => Number(b.subtitle) - Number(a.subtitle)).slice(0, 20), [index]);
 
   return (
-    <div className="min-h-screen bg-background px-4 pb-36 pt-6">
-      <div className="mx-auto max-w-2xl">
+    <div className="h-dvh overflow-y-auto bg-background px-4 pb-36 pt-6">
+      <div className="mx-auto max-w-3xl">
         <h1 className="text-xl font-semibold text-foreground">{t.title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t.sub}</p>
-
-        <div className="mt-4 flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2.5">
-          <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t.placeholder}
-            aria-label={t.placeholder}
-            className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-          />
+        <div className="sticky top-0 z-30 -mx-4 bg-background px-4 pb-3 pt-4">
+          <form onSubmit={(event) => { event.preventDefault(); remember(q); }} className="flex items-center gap-2 rounded-full border border-border bg-card py-2 pl-4 pr-2">
+            <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} onBlur={() => remember(q)}
+              placeholder={t.placeholder} aria-label={t.placeholder}
+              className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+            {q && <Button type="button" variant="ghost" size="icon-sm" className="rounded-full" aria-label={t.clearSearch} title={t.clearSearch} onClick={() => setQ("")}><X /></Button>}
+          </form>
+          <div role="tablist" aria-label={t.title} className="mt-3 flex overflow-x-auto border-b border-border">
+            {chips.map((tab) => <Button key={tab} role="tab" aria-selected={filter === tab} variant="ghost"
+              onClick={() => { remember(q); setFilter(tab); }}
+              className={`h-10 shrink-0 rounded-none border-b-2 px-3 text-xs sm:px-4 sm:text-sm ${filter === tab ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{t[tab]}</Button>)}
+          </div>
         </div>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          {chips.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => setFilter(c)}
-              className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                filter === c
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t[c]}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-5 space-y-2">
-          {isLoading && <p className="text-sm text-muted-foreground">{t.loading}</p>}
-          {!isLoading && !index.length && <p className="text-sm text-muted-foreground">{t.start}</p>}
-          {!isLoading && index.length > 0 && !results.length && (
-            <p className="text-sm text-muted-foreground">{t.empty}</p>
-          )}
-          {results.map((hit) => {
-            const Icon = ICONS[hit.kind];
-            return (
-              <div key={hit.id} className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
-              <button
-                type="button"
-                onClick={() => void navigate({ to: hit.kind === "personas" ? "/vaults" : "/" })}
-                className="flex w-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:bg-muted"
-              >
-                {hit.avatar ? (
-                  <img src={hit.avatar} alt="" className="h-9 w-9 rounded-lg object-cover" />
-                ) : (
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">
-                    <Localized text={hit.title} />
-                  </span>
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    {t[hit.kind]} · <Localized text={hit.subtitle} />
-                  </span>
-                </span>
-              </button>
-              {hit.kind !== "topics" && <ShareTrigger content={{ kind: hit.kind === "personas" ? "mind" : hit.kind === "projects" ? "project" : "video", id: hit.id.replace(/^[^:]+:/, ""), mindId: hit.kind !== "videos" ? hit.id : null, title: hit.title, creator: hit.kind === "personas" ? hit.title : hit.subtitle, handle: hit.kind === "personas" ? hit.subtitle : undefined, image: hit.avatar, topics: hit.tags.slice(0, 4), url: hit.url || `https://ever-mind.dev/search?q=${encodeURIComponent(hit.title)}` }} />}
-              </div>
-            );
-          })}
-        </div>
+        {!q.trim() && !authLoading && recentOwner === userId && recent.length > 0 && <section className="mb-5" aria-label={t.recent}>
+          <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-medium">{t.recent}</h2><Button variant="ghost" size="sm" onClick={() => saveRecent([])}>{t.clear}</Button></div>
+          <div className="flex flex-wrap gap-2">{recent.map((term) => <Button key={term} variant="secondary" size="sm" className="h-auto max-w-full whitespace-normal rounded-full" onClick={() => chooseTopic(term)}><Clock /><span className="break-words">{term}</span></Button>)}</div>
+        </section>}
+        {discover && <>
+          <h2 className="mb-3 mt-2 text-lg font-semibold">{t.discover}</h2>
+          {popularTopics.length > 0 && <div aria-label={t.topics} className="mb-4 flex gap-2 overflow-x-auto pb-2">{popularTopics.map((hit) => <Button key={hit.id} variant="secondary" size="sm" className="shrink-0 rounded-full" onClick={() => chooseTopic(hit.title)}><Tag /><Localized text={hit.title} /></Button>)}</div>}
+        </>}
+        {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">{t.loading}</p>}
+        {!isLoading && !results.length && <p className="py-12 text-center text-sm text-muted-foreground">{t.empty}</p>}
+        <SearchResults hits={results} discover={discover} onTopic={chooseTopic} onOpen={(hit) => {
+          remember(q);
+          if (hit.kind === "videos") void navigate({ to: "/", search: { video: hit.id.replace(/^video:/, ""), project: hit.projectId ?? "" } });
+          else void navigate({ to: hit.kind === "personas" ? "/vaults" : "/" });
+        }} />
       </div>
     </div>
   );

@@ -394,6 +394,10 @@ const FEED_COPY = {
 };
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { video?: string; project?: string } => ({
+    ...(typeof search['video'] === "string" ? { video: search['video'] } : {}),
+    ...(typeof search['project'] === "string" ? { project: search['project'] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Evermind Feed — Talk to real minds" },
@@ -422,6 +426,7 @@ const mindKey = (item: FeedItem) => item.mindId ?? item.id;
 
 function HomeFeed() {
   const navigate = useNavigate();
+  const selectedVideo = Route.useSearch();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { lang } = useLang();
@@ -432,6 +437,12 @@ function HomeFeed() {
     refetchOnWindowFocus: false,
     staleTime: 60_000,
     retry: 2,
+  });
+  const { data: selectedEpisodes = [] } = useQuery({
+    queryKey: ["search-selected-project", selectedVideo.project],
+    queryFn: () => selectedVideo.project ? loadProjectEpisodes(selectedVideo.project) : Promise.resolve([]),
+    enabled: !!selectedVideo.video && !!selectedVideo.project,
+    staleTime: 60_000,
   });
   // Videos YouTube refuses to play outside its own site (age limits, embedding
   // off) are dropped from the feed instead of showing an error card.
@@ -459,8 +470,15 @@ function HomeFeed() {
     if (user) void saveFeedInterests({ data: { tags } }).catch(() => undefined);
   };
   const items = useMemo(
-    () => rankFeedForViewer(allItems.filter((i) => !unplayable[i.id]), { interests, signals: signalsSnap }),
-    [allItems, unplayable, interests, signalsSnap],
+    () => {
+      const selected = allItems.find((item) => item.contentId === selectedVideo.video) ?? selectedEpisodes.find((item) => item.contentId === selectedVideo.video);
+      const pool = selected && !allItems.some((item) => item.id === selected.id) ? [...allItems, selected] : allItems;
+      const ranked = rankFeedForViewer(pool.filter((i) => !unplayable[i.id]), { interests, signals: signalsSnap });
+      // An explicit Search choice stays visible while account interests load;
+      // every other clip retains the normal recommendation order.
+      return selected && !unplayable[selected.id] ? [selected, ...ranked.filter((item) => item.id !== selected.id)] : ranked;
+    },
+    [allItems, unplayable, interests, signalsSnap, selectedEpisodes, selectedVideo.video],
   );
 
 
@@ -486,6 +504,23 @@ function HomeFeed() {
   // Mute button fades away with the rest of the on-screen controls.
   const pageChrome = useChromeVisible();
   const [active, setActive] = useState(0);
+  const openedSearchVideo = useRef("");
+  useEffect(() => {
+    const video = selectedVideo.video;
+    if (!video) { openedSearchVideo.current = ""; return; }
+    if (isLoading) return;
+    if (openedSearchVideo.current === video) return;
+    const index = items.findIndex((item) => item.contentId === video);
+    if (index < 0) return;
+    const frame = requestAnimationFrame(() => {
+      const card = document.getElementById(`feed-card-${index}`);
+      if (!card) return;
+      openedSearchVideo.current = video;
+      setActive(index);
+      card.scrollIntoView({ behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [items, selectedVideo.video, isLoading]);
   // Dwell time per clip feeds the ranker next visit (<3s = quick skip).
   useEffect(() => {
     const it = items[active];

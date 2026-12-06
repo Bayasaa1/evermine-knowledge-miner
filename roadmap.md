@@ -1,5 +1,9 @@
 # Roadmap
 
+## Visual Search & Discover — December 6
+- [x] Add sticky search, six owner-tagged recent terms, popular topics, visual video grids and Top/Videos/Creators/Projects/Topics tabs; preserve lightweight reads and sharing.
+- [x] 295 tests pass; automatic compilation OK. Real signed-in searches, six-term persistence/Clear, all tabs, share dialog and clicked-video player verified. EN/MN/KO empty states and 320/390/1508 layouts verified; sticky form remains visible and last row clears dock. Manual typecheck omitted because the platform runs it automatically; no AI or mined-data writes.
+
 ## Language placement and Mind feedback — December 6
 - [x] Move the app language selector to Profile → More; leave video CC unchanged.
 - [x] Separate comments and reviews, add rating breakdown/filter and collapsible review/spec forms; preserve tables and permissions.
