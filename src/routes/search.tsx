@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Search as SearchIcon, Users, FolderOpen, Video, Tag } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { listPublicVisualContent } from "@/lib/projects";
+import { listPublicVisualContentLight } from "@/lib/projects";
 import { Localized } from "@/components/localized";
 import { ShareTrigger } from "@/components/share-trigger";
 import { pickCopy, useLang } from "@/lib/i18n";
@@ -94,7 +94,7 @@ async function loadIndex(): Promise<Hit[]> {
       .order("created_at", { ascending: false })
       .limit(200)
       .then((r) => r.data ?? []),
-    listPublicVisualContent(200).catch(() => []),
+    listPublicVisualContentLight(200).catch(() => []),
     supabase
       .from("creator_personas")
       .select("id,name,handle,bio,avatar_url")

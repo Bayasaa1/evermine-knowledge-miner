@@ -93,10 +93,10 @@ export function WebBuildPreview({ reply, lang, project }: { reply: string; lang:
   // Build the ZIP first, then a click saves it synchronously (browsers drop the click after a long wait).
   const prepare = async () => {
     try {
-      const { default: JSZip } = await import("jszip");
-      const z = new JSZip();
-      for (const b of blocks) z.file(b.file, b.code);
-      setZip(await z.generateAsync({ type: "blob" }));
+      const { zipSync, strToU8 } = await import("fflate");
+      const files: Record<string, Uint8Array> = {};
+      for (const b of blocks) files[b.file] = strToU8(b.code);
+      setZip(new Blob([zipSync(files) as BlobPart], { type: "application/zip" }));
     } catch { toast.error(tr(lang, "Could not pack the project", "Төслийг багцалж чадсангүй", "프로젝트를 묶지 못했습니다")); }
   };
   const save = () => {

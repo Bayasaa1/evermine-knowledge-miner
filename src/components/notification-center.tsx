@@ -13,6 +13,8 @@ import { Bell, CheckCircle2, KeyRound, Loader2, PauseCircle, TriangleAlert } fro
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { listMiningJobs } from "@/lib/mining-jobs.functions";
+
+const LIVE_JOB: string[] = ["queued", "running", "paused_quota", "paused_user"];
 import { jobProgress, type MiningJob } from "@/lib/mining-jobs";
 import { listUnreadUpdates, markUpdateRead } from "@/lib/creator-updates.functions";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
@@ -141,7 +143,7 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
     queryKey: ["mining-jobs", userId],
     queryFn: () => fetchJobs(),
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: 15_000,
+    refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false),
     staleTime: 30_000,
   });
 
@@ -179,7 +181,7 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
       icon: Bell,
       title: t.updateTitle,
       body: t.updateBody(update.title),
-      href: `/feed?mind=${update.mind_id}`,
+      href: `/?mind=${update.mind_id}`,
       attention: true,
     });
   }

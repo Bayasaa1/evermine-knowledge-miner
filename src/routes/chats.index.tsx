@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Bot, Check, CirclePlus, Download, Loader2, LogIn, Search, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { BottomNav } from "@/components/bottom-nav";
 import { StoryBar } from "@/components/story-bar";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useAuth } from "@/hooks/use-auth";
@@ -170,7 +169,6 @@ function ChatsPage() {
         <Link to="/auth" className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-full border border-border px-5 py-3">
           <LogIn className="h-4 w-4" /> {t.signIn}
         </Link>
-        <BottomNav lang={lang} />
       </main>
     );
   }
@@ -292,7 +290,6 @@ function ChatsPage() {
         )}
       </div>
       <TalkToMindModal open={!!openMind} onClose={() => { setOpenMind(null); void refresh(); }} mindId={openMind} mindName={openMind ? label(openMind) : ""} lang={lang} />
-      <BottomNav lang={lang} />
     </main>
   );
 }

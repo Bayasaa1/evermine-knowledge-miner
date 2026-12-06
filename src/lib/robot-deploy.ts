@@ -253,6 +253,7 @@ export function rosClientScript(url: string, topic: string): string {
   return `#!/usr/bin/env python3
 """Evermind OTA Mind loader — pulls a mind package and republishes it on ROS 2."""
 import json
+import os
 import urllib.request
 
 import rclpy

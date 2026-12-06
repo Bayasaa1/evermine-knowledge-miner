@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { MiningMonitor } from "@/components/mining-monitor";
 import { ContentCreateWizard } from "@/components/create-wizard";
-import { BottomNav } from "@/components/bottom-nav";
 import { useLang } from "@/lib/i18n";
 
 export const Route = createFileRoute("/mining")({
@@ -35,7 +34,6 @@ function MiningPage() {
         <ContentCreateWizard lang={lang} />
         <MiningMonitor lang={lang} />
       </div>
-      <BottomNav lang={lang} />
     </div>
   );
 }

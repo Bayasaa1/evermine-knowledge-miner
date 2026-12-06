@@ -340,6 +340,7 @@ export async function finalizeMiningJob(
     .limit(1)
     .maybeSingle();
   const versionNum = (last?.version_num ?? 0) + 1;
+  await admin.from("mind_versions").update({ is_active: false }).eq("vault_id", savedVault.id).eq("is_active", true);
   await admin.from("mind_versions").insert({
     user_id: job.user_id,
     vault_id: savedVault.id,
@@ -381,30 +382,26 @@ async function indexVideoConcepts(
   contentId: string,
   row: { tags: unknown; emotion_timeline: unknown },
 ) {
-  const concepts = extractConcepts(row);
-  for (const c of concepts.slice(0, 60)) {
-    const { data: existing } = await admin
-      .from("project_concepts")
-      .select("id,count,content_ids")
-      .eq("user_id", userId)
-      .eq("project_id", projectId)
-      .eq("kind", c.kind)
-      .eq("concept", c.concept)
-      .maybeSingle();
-
+  const concepts = extractConcepts(row).slice(0, 60);
+  if (!concepts.length) return;
+  // One batch read, one batch insert, updates only for rows that change.
+  const { data: rows } = await admin
+    .from("project_concepts")
+    .select("id,kind,concept,count,content_ids")
+    .eq("user_id", userId)
+    .eq("project_id", projectId)
+    .in("concept", [...new Set(concepts.map((c) => c.concept))]);
+  const byKey = new Map<string, { id: string; content_ids: unknown }>(
+    ((rows ?? []) as Array<{ id: string; kind: string; concept: string; content_ids: unknown }>).map((r) => [`${r.kind}\u0000${r.concept}`, r]),
+  );
+  const fresh = new Map<string, Record<string, unknown>>();
+  for (const c of concepts) {
+    const key = `${c.kind}\u0000${c.concept}`;
+    const existing = byKey.get(key);
     if (!existing) {
-      await admin.from("project_concepts").insert({
-        project_id: projectId,
-        user_id: userId,
-        concept: c.concept,
-        label: c.label,
-        kind: c.kind,
-        count: 1,
-        content_ids: [contentId],
-      });
+      if (!fresh.has(key)) fresh.set(key, { project_id: projectId, user_id: userId, concept: c.concept, label: c.label, kind: c.kind, count: 1, content_ids: [contentId] });
       continue;
     }
-
     const ids: string[] = Array.isArray(existing.content_ids) ? existing.content_ids : [];
     if (ids.includes(contentId)) continue;
     const next = [...ids, contentId].slice(0, 1000);
@@ -414,4 +411,5 @@ async function indexVideoConcepts(
       .eq("id", existing.id)
       .eq("user_id", userId);
   }
+  if (fresh.size) await admin.from("project_concepts").insert([...fresh.values()]);
 }

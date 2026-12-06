@@ -182,12 +182,27 @@ async function syncVaults(context: Ctx, youtubeId: string, title: string, repair
     return String(payload?.title ?? "").trim() === title.trim();
   };
 
+  // Indexed lookups only: exact source url or exact title, never a library scan.
+  const urls = youtubeId ? [`https://www.youtube.com/watch?v=${youtubeId}`, `https://youtu.be/${youtubeId}`, `https://youtube.com/watch?v=${youtubeId}`] : [];
+  const found = new Map<string, { id: string; title: string; payload: any }>();
+  for (const url of urls) {
+    const { data } = await context.supabase.from("mind_vaults").select("id, title, payload")
+      .eq("user_id", context.userId).eq("kind", "mine").eq("payload->source->>url", url);
+    for (const r of data ?? []) found.set(r.id, r);
+  }
+  if (title.trim()) {
+    const { data } = await context.supabase.from("mind_vaults").select("id, title, payload")
+      .eq("user_id", context.userId).eq("kind", "mine").eq("title", title.trim());
+    for (const r of data ?? []) found.set(r.id, r);
+  }
+  const vaultIds = [...found.keys()];
+  const versions = vaultIds.length
+    ? ((await context.supabase.from("mind_versions").select("id, title, payload").eq("user_id", context.userId).in("vault_id", vaultIds)).data ?? [])
+    : [];
+  const byTable = { mind_vaults: [...found.values()], mind_versions: versions } as const;
+
   for (const table of ["mind_vaults", "mind_versions"] as const) {
-    const { data: rows } = await context.supabase
-      .from(table)
-      .select("id, title, payload")
-      .eq("user_id", context.userId);
-    for (const item of (rows ?? []) as { id: string; title: string; payload: any }[]) {
+    for (const item of byTable[table] as { id: string; title: string; payload: any }[]) {
       const payload = item.payload;
       if (!payload?.result?.transcript) continue;
       if (!matches({ ...payload, title: item.title })) continue;

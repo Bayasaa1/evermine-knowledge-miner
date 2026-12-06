@@ -379,6 +379,13 @@
       "when": 1796545254732,
       "tag": "0053_room_mind_replies_server_only",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796559933034,
+      "tag": "0054_widen_viewer_signals_checks",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ export const createUpdate = createServerFn({ method: "POST" })
       mindId: string;
       title: string;
       body: string;
-      kind?: "content" | "mind_version" | "announcement";
+      kind?: "content" | "version" | "note";
     }) => input,
   )
   .handler(async ({ data, context }) => {
@@ -23,7 +23,7 @@ export const createUpdate = createServerFn({ method: "POST" })
       mind_id: data.mindId,
       title: data.title,
       body: data.body,
-      kind: data.kind ?? "announcement",
+      kind: data.kind ?? "note",
     });
     if (error) throw error;
     return { ok: true };

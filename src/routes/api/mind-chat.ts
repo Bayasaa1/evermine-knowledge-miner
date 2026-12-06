@@ -7,7 +7,7 @@ import { fetchWebPage } from "@/lib/safe-web.server";
 import { findMind } from "@/lib/minds";
 import { LANGUAGES, isLangCode, type LangCode } from "@/lib/languages";
 import { getPublicProjectMind } from "@/lib/project-mind.server";
-import { buildPromptContext, ensurePayload } from "@/lib/viewer-brain";
+import { buildPromptContext, ensurePayload, stageFromTalks } from "@/lib/viewer-brain";
 import { budgetSections } from "@/lib/chat-context-budget";
 import { extractUrls, youtubeVideoId, formatLinkBlock } from "@/lib/chat-attach";
 import { activitySteps } from "@/lib/chat-activity";
@@ -307,6 +307,7 @@ async function loadBrainContext(
   request: Request,
   userId: string,
   mindId: string,
+  lang: LangCode = "en",
 ): Promise<{ context: string; latestUpdateTitle: string | undefined; ok: boolean; error?: string }> {
   const supabase = createUserSupabase(request);
   if (!supabase) return { context: "", latestUpdateTitle: undefined, ok: true };
@@ -363,12 +364,12 @@ async function loadBrainContext(
       sessions: brainRow.sessions,
       talkSeconds: brainRow.talk_seconds,
       lastSeenAt: brainRow.last_seen_at,
-      stage: "new" as const,
+      stage: stageFromTalks(brainRow.sessions ?? 0),
     },
     createdAt: brainRow.created_at,
     updatedAt: brainRow.updated_at,
   };
-  return { context: buildPromptContext(brain, LANGUAGES["en"].name, latestUpdateTitle), latestUpdateTitle, ok: true };
+  return { context: buildPromptContext(brain, LANGUAGES[lang].name, latestUpdateTitle), latestUpdateTitle, ok: true };
 }
 
 type ProviderId = "gemini" | "openai" | "anthropic" | "deepseek";
@@ -581,7 +582,7 @@ export const Route = createFileRoute("/api/mind-chat")({
           return new Response(JSON.stringify({ error: "No messages" }), { status: 400 });
         }
 
-        const brain = body.mindId ? await loadBrainContext(request, auth.userId, body.mindId) : { context: "", latestUpdateTitle: undefined, ok: true };
+        const brain = body.mindId ? await loadBrainContext(request, auth.userId, body.mindId, lang) : { context: "", latestUpdateTitle: undefined, ok: true };
         if (!brain.ok) {
           return new Response(JSON.stringify({ error: brain.error ?? "Access denied" }), { status: 403 });
         }
