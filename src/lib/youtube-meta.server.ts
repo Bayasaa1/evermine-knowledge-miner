@@ -326,7 +326,7 @@ export async function fetchVideoDetails(videoId: string): Promise<VideoDetails> 
       html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/)?.[1] ??
       html.match(/<meta name="description" content="([^"]*)"/)?.[1] ??
       "";
-    if (desc) {
+    if (desc && !/^Enjoy the videos and music you love/i.test(desc.trim())) {
       try {
         details.description = JSON.parse(`"${desc.replace(/"/g, '\\"').replace(/\\\\"/g, '\\"')}"`) as string;
       } catch {

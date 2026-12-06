@@ -221,7 +221,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      {showNav && !pathname.startsWith("/creator") && !pathname.startsWith("/vaults") && <LanguageSelector />}
+      {showNav && !pathname.startsWith("/creator") && !pathname.startsWith("/vaults") && !pathname.startsWith("/chats") && <LanguageSelector />}
       {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav />}
       <DiagnosticChat />
       <CheckoutHost />

@@ -1198,7 +1198,7 @@ function FeedCard({
             sit on top of the picture. Vertical videos keep them over the clip. */}
         {captions && activeSubtitle && (
           <p
-            className="pointer-events-none absolute inset-x-3 z-30 mx-auto line-clamp-3 w-fit max-w-[92%] overflow-hidden rounded-md bg-background/85 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-foreground shadow-lg sm:inset-x-6"
+            className="pointer-events-none absolute inset-x-3 z-30 mx-auto line-clamp-3 w-fit max-w-[92%] overflow-hidden rounded-md bg-background/85 px-3 pr-16 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-foreground shadow-lg sm:inset-x-6"
             style={{
               bottom: isLandscape
                 ? `max(8rem, calc(50% - 31vw))`

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { remainingOwnedVaults } from "./content-delete-scope";
 
 const deleteInput = z.object({
   contentId: z.string().uuid().optional(),
@@ -34,8 +35,10 @@ export const permanentlyDeleteVideo = createServerFn({ method: "POST" })
     const { data: ownedVaults, error: vaultReadError } = await context.supabase
       .from("mind_vaults").select("id, project_id, payload").eq("user_id", context.userId);
     if (vaultReadError) throw new Error(vaultReadError.message);
-    const requestedVaultRows = (ownedVaults ?? []).filter((row) => requestedVaultIds.includes(row.id));
-    if (requestedVaultRows.length !== requestedVaultIds.length) throw new Error("Saved Mind not found");
+    const requestedVaultRows = remainingOwnedVaults(ownedVaults ?? [], requestedVaultIds);
+    if (!data.contentId && requestedVaultIds.length > 0 && requestedVaultRows.length === 0) {
+      return { ok: true, deletedContent: 0, deletedVaults: 0 };
+    }
 
     // Only the one requested video row may seed the match list. Without a
     // contentId this must stay empty — reading every owned row here used to
@@ -85,7 +88,7 @@ export const permanentlyDeleteVideo = createServerFn({ method: "POST" })
       if (row.mind_id && !row.mind_id.startsWith("project:")) mindIds.add(row.mind_id);
     }
     // Only the vaults the user explicitly selected.
-    const matchingVaultIds = new Set(requestedVaultIds);
+    const matchingVaultIds = new Set(requestedVaultRows.map((row) => row.id));
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const deleteIds = async (table: "chat_messages" | "mind_comments" | "mind_reviews" | "mind_purchases" | "mind_specs" | "robot_packages") => {

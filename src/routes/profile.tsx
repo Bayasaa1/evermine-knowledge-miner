@@ -15,7 +15,7 @@ import { SavedMinds } from "@/components/saved-minds";
 import { VaultHub, type VaultPersonaSelection } from "@/components/vault-hub";
 import { CreatorProfileEditor } from "@/components/creator-profile-editor";
 import { AiKeysCard } from "@/components/ai-keys-card";
-import { CreatorEarnings, PayoutSetup } from "@/components/payout-setup";
+import { CreatorEarnings } from "@/components/payout-setup";
 import { TokenUsagePanel } from "@/components/token-usage-panel";
 import { TokenHistory } from "@/components/token-history";
 import { AiRolesCard } from "@/components/ai-roles-card";
@@ -92,7 +92,7 @@ function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
+    <div className="min-h-screen bg-background pb-36 text-foreground">
       <div className="mx-auto max-w-2xl px-4 py-8">
         <div className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5">
           <input
@@ -219,7 +219,6 @@ function ProfilePage() {
               {walletOpen && (
                 <div className="space-y-3 rounded-xl border border-border bg-card p-4">
                   <CreatorEarnings lang={lang} />
-                  <PayoutSetup lang={lang} defaultEmail={profile?.email ?? ""} onConnected={() => toast.success(lang === "mn" ? "Мөнгө татах данс хадгалагдлаа" : lang === "ko" ? "출금 방법이 저장되었습니다" : "Withdrawal method saved")} />
                 </div>
               )}
               <ThemeSwitcher />

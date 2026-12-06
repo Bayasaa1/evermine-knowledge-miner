@@ -1,5 +1,9 @@
 # Roadmap
 
+## Uploaded mobile overlap and minor bug fixes — December 6
+- [x] Apply the seven requested surgical UI, metadata, thumbnail and stale-deletion fixes.
+- [x] Run all unit tests (290 pass) and verify signed-in mobile/desktop pages, earnings, notifications and Mind modal without changing existing user data; deletion is regression-tested, not executed against saved Minds. Preview build OK; manual typecheck omitted because the platform checks compilation automatically.
+
 ## Restart four short mining benchmarks — December 5
 - [x] Stop the owner's three active long-video jobs through the canonical authenticated controls, preserving saved checkpoints and Minds.
 - [x] Start fresh watch-mode jobs for Code Review: C (10:13), TanStack SSR/RSC (10:06), Postgres Explain (10:17), and TDD (10:26), using existing owned projects and account Gemini free-tier keys; database readback confirms all four entered running state with zero old results.

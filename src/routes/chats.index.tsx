@@ -165,7 +165,7 @@ function ChatsPage() {
 
   if (!loading && !isAuthenticated) {
     return (
-      <main className="min-h-screen bg-background px-4 pb-32 pt-16 text-foreground">
+      <main className="min-h-screen bg-background px-4 pb-36 pt-16 text-foreground">
         <Link to="/auth" className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-full border border-border px-5 py-3">
           <LogIn className="h-4 w-4" /> {t.signIn}
         </Link>
@@ -179,7 +179,7 @@ function ChatsPage() {
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <main className="min-h-screen bg-background pb-32 pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
+    <main className="min-h-screen bg-background pb-36 pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
       <div className="mx-auto max-w-xl">
         <header className="flex items-center justify-between px-4 py-2">
           <button type="button" onClick={() => { setEditing((v) => !v); setSelected(new Set()); }} className="rounded-full bg-card px-4 py-2 text-base font-medium">

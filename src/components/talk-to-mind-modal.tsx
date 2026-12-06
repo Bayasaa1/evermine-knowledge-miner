@@ -485,15 +485,12 @@ export function TalkToMindModal({
       )}
        <div className="flex h-[80vh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-card sm:h-[70vh] sm:rounded-2xl">
         <details className="shrink-0 border-b border-border"><summary className="px-3 py-1 text-xs cursor-pointer">{lang === "mn" ? "Оператор ба Mind-ууд" : lang === "ko" ? "운영자 및 마인드" : "Operator & Minds"}</summary><OperatorMindSelector value={operatorMind.id} onChange={operatorMind.change} disabled={busy} /><MindRoster rosterOnly={false} ids={roster.ids} onChange={roster.change} operatorMindId={operatorMind.id} onResult={(result) => setMessages((list) => [...list, { role: "agent", text: result.text }])} /></details>
-        <div className="flex items-center gap-3 border-b border-border p-4">
-          <Sparkles className="h-4 w-4 text-primary" />
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border p-4">
+          <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+          <h2 className="min-w-0 break-words text-sm font-semibold leading-snug">
             {heading} — {mindName}
           </h2>
-          <button type="button" onClick={toggleMode} aria-pressed={chatMode === "auto"} title={lang === "mn" ? "Гар: алхам бүрд зөвшөөрөл асууна. Auto: бүгдийг нэг дор." : lang === "ko" ? "수동: 단계마다 확인. Auto: 한 번에 완료." : "Manual: asks before each step. Auto: finishes everything at once."} className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${chatMode === "auto" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}>
-            {chatMode === "auto" ? "Auto" : lang === "mn" ? "Гар" : lang === "ko" ? "수동" : "Manual"}
-          </button>
-          <AiLevelButton level={aiLevel} open={showLevel} onToggle={() => setShowLevel((v) => !v)} />
+          <div className="flex shrink-0 items-center gap-1">
           <button type="button" onClick={() => { void mergeCurrentSession(); setCallMode((mode) => mode === "voice" ? "chat" : "voice"); }} aria-label="Voice call" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
             <Mic className="h-4 w-4" />
           </button>
@@ -512,19 +509,28 @@ export function TalkToMindModal({
           <button type="button" onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
             <X className="h-5 w-5" />
           </button>
+          </div>
         </div>
 
         {showLevel && (
           <AiLevelSlider mindId={mindId} level={aiLevel} max={aiLevelMax} lang={lang} onChange={setAiLevel} />
         )}
 
-        <div className="flex gap-1 border-b border-border px-3 py-2 text-xs">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1">
           <button type="button" onClick={() => { setShowMastery(false); if (callMode !== "chat") setCallMode("chat"); }} className={`rounded-full px-3 py-1 ${!showMastery && callMode === "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
             💬 {lang === "mn" ? "Чат" : lang === "ko" ? "채팅" : "Chat"}
           </button>
           <button type="button" onClick={() => { setShowMastery(false); void mergeCurrentSession(); setCallMode("voice"); }} className={`rounded-full px-3 py-1 ${!showMastery && callMode !== "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
             📞 {lang === "mn" ? "Дуудлага" : lang === "ko" ? "통화" : "Call"}
           </button>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+          <button type="button" onClick={toggleMode} aria-pressed={chatMode === "auto"} title={lang === "mn" ? "Гар: алхам бүрд зөвшөөрөл асууна. Auto: бүгдийг нэг дор." : lang === "ko" ? "수동: 단계마다 확인. Auto: 한 번에 완료." : "Manual: asks before each step. Auto: finishes everything at once."} className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${chatMode === "auto" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-muted"}`}>
+            {chatMode === "auto" ? "Auto" : lang === "mn" ? "Гар" : lang === "ko" ? "수동" : "Manual"}
+          </button>
+          <AiLevelButton level={aiLevel} open={showLevel} onToggle={() => setShowLevel((v) => !v)} />
+          </div>
         </div>
 
         {callMode !== "chat" && (

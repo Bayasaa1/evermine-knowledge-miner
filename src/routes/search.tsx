@@ -186,7 +186,7 @@ function SearchPage() {
   const chips: Filter[] = ["all", "personas", "projects", "videos", "topics"];
 
   return (
-    <div className="min-h-screen bg-background px-4 pb-28 pt-6">
+    <div className="min-h-screen bg-background px-4 pb-36 pt-6">
       <div className="mx-auto max-w-2xl">
         <h1 className="text-xl font-semibold text-foreground">{t.title}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t.sub}</p>
