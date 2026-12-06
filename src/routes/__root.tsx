@@ -18,7 +18,6 @@ import { CheckoutHost } from "@/components/subscription-panel";
 import { ChatHeads } from "@/components/chat-heads";
 import { DiagnosticChat } from "@/components/diagnostic-chat";
 import { BottomNav } from "@/components/bottom-nav";
-import { LanguageSelector } from "@/components/language-selector";
 import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { THEME_BOOT_SCRIPT } from "@/hooks/use-theme";
 import { supabase } from "@/integrations/supabase/client";
@@ -221,7 +220,6 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      {showNav && !pathname.startsWith("/creator") && !pathname.startsWith("/vaults") && !pathname.startsWith("/chats") && <LanguageSelector />}
       {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav />}
       <DiagnosticChat />
       <CheckoutHost />

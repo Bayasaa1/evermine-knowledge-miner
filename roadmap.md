@@ -1,5 +1,10 @@
 # Roadmap
 
+## Language placement and Mind feedback — December 6
+- [ ] Move the app language selector to Profile → More; leave video CC unchanged.
+- [ ] Separate comments and reviews, add rating breakdown/filter and collapsible review/spec forms; preserve tables and permissions.
+- [ ] Run unit tests and verify signed-in mobile/desktop language and feedback flows.
+
 ## Uploaded mobile overlap and minor bug fixes — December 6
 - [x] Apply the seven requested surgical UI, metadata, thumbnail and stale-deletion fixes.
 - [x] Run all unit tests (290 pass) and verify signed-in mobile/desktop pages, earnings, notifications and Mind modal without changing existing user data; deletion is regression-tested, not executed against saved Minds. Preview build OK; manual typecheck omitted because the platform checks compilation automatically.

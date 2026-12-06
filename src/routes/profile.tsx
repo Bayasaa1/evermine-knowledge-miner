@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { AccountMenu } from "@/components/account-menu";
 import { ThemeSwitcher } from "@/components/theme-switcher";
+import { LanguageSelector } from "@/components/language-selector";
 import { FriendsPanel } from "@/components/friends-panel";
 import type { Graph } from "@/lib/friends";
 import { UsernameEditor } from "@/components/username-editor";
@@ -27,15 +28,15 @@ import { initials, useAuth } from "@/hooks/use-auth";
 const copy = {
   en: { people: "People", subscribers: "Subscribers", following: "Following", vault: "Vault", api: "API", more: "More",
     openApi: "Roles, history and full API Manager", apiHint: "Your own keys — never shared, never Evermind credits.",
-    posts: "Posts & stories", earnings: "Earnings & unclaimed balance",
+    posts: "Posts & stories", earnings: "Earnings & unclaimed balance", language: "Language",
     roles: "Who runs what", usage: "Tokens & spend", history: "History", priceTitle: "What $10 gets you", priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
   mn: { people: "Хүмүүс", subscribers: "Дагагчид", following: "Дагасан", vault: "Vault", api: "API", more: "Бусад",
     openApi: "Үүрэг, түүх, бүтэн API удирдлага", apiHint: "Таны өөрийн түлхүүр — хэзээ ч хуваалцахгүй.",
-    posts: "Пост & стори", earnings: "Орлого & үлдэгдэл",
+    posts: "Пост & стори", earnings: "Орлого & үлдэгдэл", language: "Хэл",
     roles: "Хэн юу ажиллуулах", usage: "Токен ба зардал", history: "Түүх", priceTitle: "$10-аар юу амжуулах вэ", priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
   ko: { people: "사람들", subscribers: "구독자", following: "구독 중", vault: "볼트", api: "API", more: "더보기",
     openApi: "역할, 기록, 전체 API 관리", apiHint: "내 키만 사용 — 공유되지 않습니다.",
-    posts: "게시물 & 스토리", earnings: "수익 & 미청구 잔액",
+    posts: "게시물 & 스토리", earnings: "수익 & 미청구 잔액", language: "언어",
     roles: "누가 무엇을 실행", usage: "토큰과 비용", history: "기록", priceTitle: "$10로 할 수 있는 것", priceRows: [["Gemini (무료)", "가벼운 일상 사용, 카드 불필요"], ["Gemini (유료)", "60–70시간 영상 마이닝"], ["DeepSeek", "채팅 + 번역 몇 달"], ["OpenAI", "가장 안정적, 약간 비쌈"], ["Claude", "최고의 글, 가장 빨리 소진"], ["ElevenLabs", "약 60–70분 음성"]] },
 } as const;
 
@@ -221,6 +222,10 @@ function ProfilePage() {
                   <CreatorEarnings lang={lang} />
                 </div>
               )}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+                <h2 className="text-sm font-medium">{t.language}</h2>
+                <LanguageSelector variant="inline" />
+              </div>
               <ThemeSwitcher />
             </div>
           )}

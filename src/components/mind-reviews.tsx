@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BadgeCheck, Loader2, Send, Star, Trash2, Video, X } from "lucide-react";
+import { BadgeCheck, Loader2, ChevronDown, Send, Star, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { filterReviews, summarizeRatings, validReviewRating } from "@/lib/mind-review-summary";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -25,7 +27,7 @@ type Entry =
   | ({ kind: "review" } & Review)
   | ({ kind: "comment" } & Comment);
 
-type Filter = "all" | "rated" | "comments";
+type Filter = "all" | number;
 
 /** Only plain web links are ever stored or rendered — other schemes can run code in a visitor's browser. */
 function safeHttpUrl(raw: string | null | undefined): string | null {
@@ -57,7 +59,7 @@ const copy = {
     clear: "Remove stars",
     all: "All",
     rated: "Rated",
-    comments: "Comments",
+    comments: "Comments", reviews: "Reviews", writeReview: "Write a review", ratingRequired: "Choose 1–5 stars.", commentPlaceholder: "Add a comment…", reviewPlaceholder: "Share your experience…", send: "Send", noComments: "No comments yet.", noReviews: "No reviews yet.", breakdown: "Rating breakdown", videoProof: "Video proof", stars: "stars",
     remove: "Delete",
     deleted: "Deleted",
     proofBad: "Proof link must start with http:// or https://",
@@ -80,7 +82,7 @@ const copy = {
     clear: "Од арилгах",
     all: "Бүгд",
     rated: "Үнэлгээтэй",
-    comments: "Сэтгэгдэл",
+    comments: "Сэтгэгдэл", reviews: "Үнэлгээ", writeReview: "Үнэлгээ бичих", ratingRequired: "1–5 од сонгоно уу.", commentPlaceholder: "Сэтгэгдэл бичих…", reviewPlaceholder: "Туршлагаа хуваалцах…", send: "Илгээх", noComments: "Сэтгэгдэл хараахан алга.", noReviews: "Үнэлгээ хараахан алга.", breakdown: "Үнэлгээний задаргаа", videoProof: "Видео нотолгоо", stars: "од",
     remove: "Устгах",
     deleted: "Устгагдлаа",
     proofBad: "Холбоос http:// эсвэл https://-ээр эхлэх ёстой",
@@ -103,7 +105,7 @@ const copy = {
     clear: "별점 지우기",
     all: "전체",
     rated: "별점",
-    comments: "댓글",
+    comments: "댓글", reviews: "리뷰", writeReview: "리뷰 작성", ratingRequired: "별점 1–5개를 선택하세요.", commentPlaceholder: "댓글 추가…", reviewPlaceholder: "경험을 공유하세요…", send: "보내기", noComments: "아직 댓글이 없습니다.", noReviews: "아직 리뷰가 없습니다.", breakdown: "별점 분포", videoProof: "영상 증빙", stars: "별",
     remove: "삭제",
     deleted: "삭제되었습니다",
     proofBad: "링크는 http:// 또는 https://로 시작해야 합니다",
@@ -112,9 +114,7 @@ const copy = {
 } as const;
 
 /**
- * Unified feedback stream for a MIND: one composer where stars are optional.
- * With stars it saves/updates the user's review (one per mind, feeds the Trust Score);
- * without stars it posts a plain comment. Both tables stay untouched in shape.
+ * Separate discussion and rating tabs; writes retain their original tables and ownership rules.
  */
 export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: Lang }) {
   const t = pickCopy(copy, lang);
@@ -126,6 +126,9 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
   const [proof, setProof] = useState("");
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [tab, setTab] = useState<"comments" | "reviews">("comments");
+  const [commentBody, setCommentBody] = useState("");
+  const [writingReview, setWritingReview] = useState(false);
 
   const load = useCallback(async () => {
     const [r, c] = await Promise.all([
@@ -150,17 +153,12 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
     void load();
   }, [load]);
 
-  const entries = useMemo<Entry[]>(() => {
-    const all: Entry[] = [
-      ...reviews.map((r) => ({ kind: "review" as const, ...r })),
-      ...comments.map((c) => ({ kind: "comment" as const, ...c })),
-    ];
-    return all
-      .filter((e) => filter === "all" || (filter === "rated" ? e.kind === "review" : e.kind === "comment"))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  }, [reviews, comments, filter]);
+  const entries = useMemo<Entry[]>(() => tab === "comments"
+    ? comments.map((comment) => ({ kind: "comment" as const, ...comment }))
+    : filterReviews(reviews, filter).map((review) => ({ kind: "review" as const, ...review })),
+  [reviews, comments, filter, tab]);
 
-  const average = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
+  const { average, breakdown } = summarizeRatings(reviews);
   const trustScore = reviews.length
     ? Math.round(
         (average / 5) * 100 * 0.85 +
@@ -173,16 +171,18 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
       toast.error(t.signIn);
       return;
     }
-    const text = body.trim();
-    if (!rating && !text) return;
-    const cleanProof = safeHttpUrl(proof);
-    if (proof.trim() && !cleanProof) {
+    const isReview = tab === "reviews";
+    const text = (isReview ? body : commentBody).trim();
+    if (isReview && !validReviewRating(rating)) { toast.error(t.ratingRequired); return; }
+    if (!isReview && !text) return;
+    const cleanProof = isReview ? safeHttpUrl(proof) : null;
+    if (isReview && proof.trim() && !cleanProof) {
       toast.error(t.proofBad);
       return;
     }
     const author_name = profile?.displayName || user.email?.split("@")[0] || "Evermind user";
     setBusy(true);
-    const { error } = rating
+    const { error } = isReview
       ? await supabase.from("mind_reviews").upsert(
           { user_id: user.id, mind_id: mindId, rating, body: text, video_proof_url: cleanProof, author_name },
           { onConflict: "user_id,mind_id" },
@@ -193,9 +193,14 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
       toast.error(`${t.failed}: ${error.message}`);
       return;
     }
-    setBody("");
-    setProof("");
-    setRating(0);
+    if (isReview) {
+      setBody("");
+      setProof("");
+      setRating(0);
+      setWritingReview(false);
+    } else {
+      setCommentBody("");
+    }
     toast.success(t.posted);
     void load();
   };
@@ -215,88 +220,79 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
 
   return (
     <section>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h3 className="text-sm font-semibold text-foreground">{t.title}</h3>
-        <Stars value={Math.round(average)} />
-        <span className="text-xs text-muted-foreground">
-          {average ? average.toFixed(1) : "—"} · {t.of(reviews.length)}
-        </span>
-        {reviews.length > 0 && (
-          <span className="ml-auto rounded-full bg-primary/15 px-2.5 py-1 text-[10px] font-semibold text-primary">
-            {t.trust}: {trustScore}%
-          </span>
-        )}
-      </div>
-
-      <div className="mb-4 rounded-xl border border-border bg-muted/40 p-3">
-        <div className="mb-2 flex items-center gap-1">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} type="button" onClick={() => setRating(n === rating ? 0 : n)} aria-label={`${n} stars`}>
-              <Star className={`h-5 w-5 ${n <= rating ? "fill-primary text-primary" : "text-muted-foreground"}`} />
-            </button>
-          ))}
-          {rating > 0 && (
-            <button
-              type="button"
-              onClick={() => setRating(0)}
-              aria-label={t.clear}
-              className="ml-1 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-        <p className="mb-2 text-[11px] text-muted-foreground">{t.hint}</p>
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          rows={2}
-          placeholder={t.placeholder}
-          className="mb-2 w-full resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          {rating > 0 && (
-            <input
-              value={proof}
-              onChange={(e) => setProof(e.target.value)}
-              placeholder={t.proof}
-              className="min-w-0 flex-1 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus:border-primary"
-            />
-          )}
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={busy || (!rating && !body.trim())}
-            className="ml-auto inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            {t.submit}
-          </button>
-        </div>
-        {!user && <p className="mt-2 text-[11px] text-muted-foreground">{t.signIn}</p>}
-      </div>
-
-      <div className="mb-3 flex gap-1.5">
-        {(["all", "rated", "comments"] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={`rounded-full px-3 py-1 text-[11px] font-medium ${
-              filter === f ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t[f]}
-          </button>
+      <div role="tablist" aria-label={t.title} className="mb-4 flex border-b border-border">
+        {(["comments", "reviews"] as const).map((value) => (
+          <Button key={value} role="tab" variant="ghost" aria-selected={tab === value}
+            id={`feedback-${mindId}-${value}`} aria-controls={`feedback-${mindId}-panel`}
+            onClick={() => setTab(value)} className={`h-11 flex-1 rounded-none border-b-2 ${tab === value ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>
+            {t[value]} <span className="text-xs text-muted-foreground">({value === "comments" ? comments.length : reviews.length})</span>
+          </Button>
         ))}
       </div>
+      <div role="tabpanel" id={`feedback-${mindId}-panel`} aria-labelledby={`feedback-${mindId}-${tab}`}>
+      {tab === "reviews" && (
+        <>
+          <div className="mb-4 grid grid-cols-[auto_minmax(0,1fr)] gap-5 border-b border-border pb-4">
+            <div>
+              <p className="text-4xl font-semibold text-foreground">{reviews.length ? average.toFixed(1) : "—"}</p>
+              <Stars value={Math.round(average)} />
+              <p className="mt-1 text-xs text-muted-foreground">{t.of(reviews.length)}</p>
+              {reviews.length > 0 && <p className="mt-2 max-w-32 text-[10px] text-muted-foreground">{t.trust}: {trustScore}%</p>}
+            </div>
+            <div className="space-y-1.5" aria-label={t.breakdown}>
+              {breakdown.map((row) => (
+                <div key={row.rating} className="flex items-center gap-2 text-xs">
+                  <span className="w-5 shrink-0">{row.rating}★</span>
+                  <progress aria-label={`${row.rating} ${t.stars}`} max={100} value={row.percent}
+                    className="h-2 w-full min-w-0 flex-1 overflow-hidden rounded-full bg-muted [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary" />
+                  <span className="w-9 shrink-0 text-right text-muted-foreground">{Math.round(row.percent)}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mb-4 flex flex-wrap gap-1.5" aria-label={t.reviews}>
+            {(["all", 5, 4, 3, 2, 1] as const).map((value) => (
+              <Button key={value} size="sm" variant={filter === value ? "default" : "outline"}
+                aria-pressed={filter === value} onClick={() => setFilter(value)}>
+                {value === "all" ? t.all : `${value}★`}
+              </Button>
+            ))}
+          </div>
+          <Button variant="outline" className="mb-3 max-w-full" aria-expanded={writingReview}
+            onClick={() => setWritingReview((open) => !open)}>
+            {t.writeReview}<ChevronDown className={writingReview ? "rotate-180" : ""} />
+          </Button>
+          {writingReview && (
+            <form className="mb-4 space-y-3 border-b border-border pb-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+              <div className="flex gap-1" aria-label={t.ratingRequired}>
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <Button key={value} type="button" variant="ghost" size="icon" aria-label={`${value} ${t.stars}`}
+                    aria-pressed={rating === value} onClick={() => setRating(value)}>
+                    <Star className={value <= rating ? "fill-primary text-primary" : "text-muted-foreground"} />
+                  </Button>
+                ))}
+              </div>
+              <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={3}
+                aria-label={t.reviewPlaceholder} placeholder={t.reviewPlaceholder}
+                className="w-full resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground outline-none focus:border-primary" />
+              <input value={proof} onChange={(event) => setProof(event.target.value)} type="url"
+                aria-label={t.proof} placeholder={`${t.proof} · https://`}
+                className="w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground outline-none focus:border-primary" />
+              <Button type="submit" size="sm" disabled={busy || !user || !validReviewRating(rating)}>
+                {busy ? <Loader2 className="animate-spin" /> : <Send />}{t.submit}
+              </Button>
+              {!user && <p className="text-xs text-muted-foreground">{t.signIn}</p>}
+            </form>
+          )}
+        </>
+      )}
 
       {entries.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t.none}</p>
+        <p className="text-xs text-muted-foreground">{tab === "comments" ? t.noComments : t.noReviews}</p>
       ) : (
         <ul className="space-y-3">
           {entries.map((e) => (
-            <li key={`${e.kind}:${e.id}`} className="rounded-xl border border-border p-3">
+            <li key={`${e.kind}:${e.id}`} className={e.kind === "comment" ? "border-b border-border py-3" : "rounded-lg border border-border p-3"}>
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-foreground">{e.author_name}</span>
                 {e.kind === "review" && (
@@ -313,20 +309,20 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
                   </>
                 )}
                 <span className="ml-auto text-[10px] text-muted-foreground">
-                  {new Date(e.created_at).toLocaleDateString()}
+                  {new Date(e.created_at).toLocaleDateString(lang === "mn" ? "mn-MN" : lang === "ko" ? "ko-KR" : "en-US", { month: "short", day: "numeric" })}
                 </span>
                 {user?.id === e.user_id && (
-                  <button
-                    type="button"
+                  <Button
+                    type="button" variant="ghost" size="icon-sm"
                     aria-label={t.remove}
                     onClick={() => void remove(e)}
                     className="text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )}
               </div>
-              {e.body && <p className="text-xs leading-relaxed text-muted-foreground">{e.body}</p>}
+              {e.body && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{e.body}</p>}
               {e.kind === "review" && safeHttpUrl(e.video_proof_url) && (
                 <a
                   href={safeHttpUrl(e.video_proof_url) as string}
@@ -334,13 +330,27 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
                   rel="noreferrer noopener"
                   className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                 >
-                  <Video className="h-3 w-3" /> video proof
+                  <Video className="h-3 w-3" /> {t.videoProof}
                 </a>
               )}
             </li>
           ))}
         </ul>
       )}
+      {tab === "comments" && (
+        <form className="sticky bottom-0 mt-4 border-t border-border bg-background py-3" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+          <div className="flex items-center gap-2">
+            <input value={commentBody} onChange={(event) => setCommentBody(event.target.value)}
+              aria-label={t.commentPlaceholder} placeholder={t.commentPlaceholder}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 text-sm text-foreground outline-none focus:border-primary" />
+            <Button type="submit" disabled={busy || !user || !commentBody.trim()}>
+              {busy ? <Loader2 className="animate-spin" /> : <Send />}{t.send}
+            </Button>
+          </div>
+          {!user && <p className="mt-2 text-xs text-muted-foreground">{t.signIn}</p>}
+        </form>
+      )}
+      </div>
     </section>
   );
 }
