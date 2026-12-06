@@ -325,6 +325,8 @@ export async function askMind(
   signal?: AbortSignal,
   architect?: { operatorMindId: string; attachedMindIds: string[] },
   relay?: { step: number; total: number },
+  /** Non-moderated rooms: the server saves the reply itself so members cannot forge Mind messages. */
+  roomId?: string,
 ): Promise<string> {
   const lines = transcript.map(cleanRoomMessage).map((m) => ({
     role: m.sender_kind === "mind" && m.mind_id === mind.mind_id ? ("agent" as const) : ("user" as const),
@@ -338,10 +340,11 @@ export async function askMind(
     method: "POST",
     ...(signal ? { signal } : {}),
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mindId: mind.mind_id, lang, messages: lines, ...architect, ...(relay ? { mode: "auto" } : {}) }),
+    body: JSON.stringify({ mindId: mind.mind_id, lang, messages: lines, ...architect, ...(relay ? { mode: "auto" } : {}), ...(roomId ? { roomId } : {}) }),
   });
-  const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as { text?: string; error?: string; posted?: boolean };
   if (!res.ok) throw new Error(data.error || "The Mind could not answer.");
+  if (roomId && data.posted !== true) throw new Error(data.error || "The Mind reply could not be saved.");
   const text = stripProofMarkers(data.text ?? "");
   if (!text) throw new Error("The Mind returned an empty answer.");
   return text;

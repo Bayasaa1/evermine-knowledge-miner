@@ -174,8 +174,8 @@ function RoomPage() {
       if (!mind) break;
       setSpeaking(mind.mind_name);
       try {
-        const text = await withTurnDeadline((signal) => askMind(mind, msgsRef.current, lang, signal, { operatorMindId: operatorMind.id, attachedMindIds: architectRoster.ids }, relay ? { step: total - rest.length + 1, total } : undefined), relay ? 180_000 : undefined);
-        await postMessage(roomId, { body: text, authorName: mind.mind_name, kind: "mind", mindId: mind.mind_id });
+        const text = await withTurnDeadline((signal) => askMind(mind, msgsRef.current, lang, signal, { operatorMindId: operatorMind.id, attachedMindIds: architectRoster.ids }, relay ? { step: total - rest.length + 1, total } : undefined, roomId), relay ? 180_000 : undefined);
+        void text; // Saved to the room by the server.
         const r = await loadRoom(roomId);
         setMessages(r.messages);
         msgsRef.current = r.messages;

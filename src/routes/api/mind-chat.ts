@@ -383,6 +383,28 @@ function isProvider(v: unknown): v is ProviderId {
   return v === "gemini" || v === "openai" || v === "anthropic" || v === "deepseek";
 }
 
+/** Saves a server-generated Mind reply into a non-moderated room the caller belongs to. */
+async function saveRoomMindReply(roomId: string, userId: string, mindId: string, text: string): Promise<true | string> {
+  if (!/^[0-9a-f-]{36}$/i.test(roomId)) return "Invalid room";
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const [{ data: room }, { data: member }, { data: mind }] = await Promise.all([
+    supabaseAdmin.from("chat_rooms").select("moderator_mode").eq("id", roomId).maybeSingle(),
+    supabaseAdmin.from("chat_room_members").select("id").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
+    supabaseAdmin.from("chat_room_minds").select("mind_name").eq("room_id", roomId).eq("mind_id", mindId).maybeSingle(),
+  ]);
+  if (!room || !member) return "You are not a member of this room.";
+  if (room.moderator_mode) return "The owner must select a Mind turn.";
+  if (!mind) return "This Mind is not in the room.";
+  const { data: banned } = await supabaseAdmin.rpc("is_banned", { _user_id: userId });
+  if (banned === true) return "Your account cannot post.";
+  const clean = text.replace(/\[\[(?:clip|yt):[^\]]+\]\]/g, "").trim().slice(0, 8000);
+  if (!clean) return "The Mind returned an empty answer.";
+  const { error } = await supabaseAdmin.from("chat_room_messages").insert({
+    room_id: roomId, sender_user_id: userId, sender_kind: "mind", mind_id: mindId, author_name: mind.mind_name, body: clean,
+  });
+  return error ? "The Mind reply could not be saved." : true;
+}
+
 function jsonReply(text: string, steps?: string[]): Response {
   return new Response(JSON.stringify(steps ? { text, steps } : { text }), {
     status: 200,
@@ -534,6 +556,8 @@ export const Route = createFileRoute("/api/mind-chat")({
           domain?: string;
           challenge?: unknown;
           answer?: string;
+          /** Non-moderated group room: the server saves the Mind reply itself. */
+          roomId?: string;
         };
         try {
           body = (await request.json()) as typeof body;
@@ -665,6 +689,11 @@ ${operator.prompt}` : "", attached.length ? `Attached owned Mind status (read-on
             deliverable,
             provider: generated.provider,
           }, lang === "mn" || lang === "ko" ? lang : "en");
+          if (typeof body.roomId === "string") {
+            const saved = await saveRoomMindReply(body.roomId, auth.userId, String(body.mindId ?? ""), generated.text);
+            if (saved !== true) return new Response(JSON.stringify({ error: saved }), { status: 403, headers: { "Content-Type": "application/json" } });
+            return new Response(JSON.stringify({ text: generated.text, steps, posted: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
           return jsonReply(generated.text, steps);
         } catch (err) {
           return aiErrorResponse(err);
