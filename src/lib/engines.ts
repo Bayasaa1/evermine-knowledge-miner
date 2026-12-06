@@ -366,6 +366,25 @@ export async function saveStack(stack: EngineStack): Promise<void> {
   await idbSet(STORES.SETTINGS, STACK_KEY(), stack);
 }
 
+/** EngineHub persists only presentation preferences, never credentials. */
+export async function loadEnginePreferences(): Promise<EngineStack> {
+  await whenScopeReady();
+  const raw = await idbGet<Record<string, unknown>>(STORES.SETTINGS, scopedKey("engine-preferences"))
+    ?? await idbGet<Record<string, unknown>>(STORES.SETTINGS, STACK_KEY());
+  return normalizeEnginePreferences(raw);
+}
+
+export function normalizeEnginePreferences(raw: Record<string, unknown> | null | undefined): EngineStack {
+  return normalizeStack(raw ? { llm: raw['llm'], tts: raw['tts'], avatar: raw['avatar'], billing: raw['billing'] } : null);
+}
+
+export async function saveEnginePreferences(stack: EngineStack): Promise<void> {
+  await whenScopeReady();
+  await idbSet(STORES.SETTINGS, scopedKey("engine-preferences"), {
+    llm: stack.llm, tts: stack.tts, avatar: stack.avatar, billing: stack.billing,
+  });
+}
+
 /** Removes the current account's engine stack + keys from this device. */
 export async function clearStack(): Promise<void> {
   await idbDelete(STORES.SETTINGS, STACK_KEY());

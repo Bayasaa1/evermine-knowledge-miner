@@ -6,7 +6,7 @@
  * and TRAINING_ONLY material, all feeding one Core Brain whose growth and
  * monetization show up in the same dashboard.
  */
-import { ArchitectLauncher } from "@/components/diagnostic-chat";
+import { ArchitectLauncher } from "@/components/architect-launcher";
 import { useMemo, useState, type ReactNode } from "react";
 import { ShareTrigger } from "@/components/share-trigger";
 import { Button } from "@/components/ui/button";

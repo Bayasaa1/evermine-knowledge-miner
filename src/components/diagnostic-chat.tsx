@@ -86,31 +86,9 @@ const COPY = {
 } as const;
 const CHIP_ACTIONS = ["scout", "health", "fix", "stress"] as const;
 
-const OPEN_EVENT = "evermind:open-architect";
-/** Opens the Co-Pilot pre-selected to a project (from any studio panel). */
-export function openArchitectCoPilot(projectId?: string | null) {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { projectId: projectId ?? null } }));
-}
+import { ARCHITECT_OPEN_EVENT as OPEN_EVENT } from "@/components/architect-launcher";
 
-export function ArchitectLauncher({ projectId, lang }: { projectId?: string | null; lang?: string }) {
-  const label =
-    lang === "mn"
-      ? "🤖 AI Architect Co-Pilot (Видео хайх / Шинжлэх / Brain засах)"
-      : lang === "ko"
-        ? "🤖 AI Architect Co-Pilot (영상 찾기 / 분석 / 브레인 자동 수정)"
-        : "🤖 AI Architect Co-Pilot (Scout Videos / Analyze / Auto-Fix Brain)";
-  return (
-    <button
-      type="button"
-      onClick={() => openArchitectCoPilot(projectId)}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90"
-    >
-      {label}
-    </button>
-  );
-}
-
-export function DiagnosticChat() {
+export function DiagnosticChat({ initialOpen = false, initialProjectId = null }: { initialOpen?: boolean; initialProjectId?: string | null }) {
   const { lang, t } = useLang();
   const roster = useArchitectRoster();
   const operatorMind = useOperatorMind();
@@ -118,14 +96,14 @@ export function DiagnosticChat() {
   // The watching screen stays clean: the helper bubble covered the video and
   // the Home button there. It lives on the other screens instead.
   const hidden = pathname === "/";
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [unseen, setUnseen] = useState(0);
   const [errorCount, setErrorCount] = useState(() => getCapturedErrors().length);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [presetProject, setPresetProject] = useState<string | null>(null);
+  const [presetProject, setPresetProject] = useState<string | null>(initialProjectId);
   const [operatorProposal, setOperatorProposal] = useState<{ skill: OperatorSkill; serial: number } | null>(null);
 
   useEffect(() => {

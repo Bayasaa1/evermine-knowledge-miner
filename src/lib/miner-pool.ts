@@ -13,9 +13,10 @@
  * merged. Keys stay on the device, inside the per-account engine stack.
  */
 import { idbGet, idbSet, STORES } from "./store";
-import { bestGeminiKey } from "./api-keys";
+import { getBrowserMiningKeys } from "./browser-mining-keys.functions";
+import { getUserAiKeyStatus, saveUserAiKey } from "./user-ai-keys.functions";
+import { findProviderInfo, type ProviderId } from "./key-manager";
 import { scopedKey, whenScopeReady } from "./user-scope";
-import { loadStack, saveStack } from "./engines";
 import { isServerBusyStatus } from "./retry";
 
 export type Sense = "text" | "image" | "audio" | "video";
@@ -383,10 +384,10 @@ export async function testMinerKey(choice: MinerChoice, apiKey: string): Promise
 
   if (choice.id === "gemini") {
     const call = () => fetch(
-      `https://generativelanguage.googleapis.com/v1/models/gemini-3.1-flash-lite:generateContent?key=${encodeURIComponent(key)}`,
+      `https://generativelanguage.googleapis.com/v1/models/gemini-3.1-flash-lite:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with exactly: ok" }] }] }),
       },
     );
@@ -514,44 +515,29 @@ export async function saveMinerChoice(choice: MinerChoice): Promise<void> {
 export async function existingKeyFor(id: MinerId): Promise<string> {
   const field = findMiner(id)?.keyField;
   if (!field) return "";
-  // Gemini keys live in the device keystore (the one the key list writes), so
-  // a saved key can never look missing here.
-  if (field === "GEMINI_API_KEY") return (await bestGeminiKey("mine")) ?? "";
-  const stack = await loadStack();
-  return stack.keys[field] ?? "";
+  // Only the canonical mining lanes may supply a browser video key.
+  if (field === "GEMINI_API_KEY") return (await getBrowserMiningKeys())[0]?.value ?? "";
+  return "";
 }
 
-/** Stores a provider key in the per-account engine stack (device-local). */
+/** Saves to the same account key manager used by server jobs. */
 export async function storeKeyFor(id: MinerId, value: string): Promise<void> {
-  const field = findMiner(id)?.keyField;
-  if (!field) return;
-  if (field === "GEMINI_API_KEY") {
-    const { addKey } = await import("./key-manager");
-    await addKey("gemini", value);
-    return;
-  }
-  const stack = await loadStack();
-  await saveStack({ ...stack, keys: { ...stack.keys, [field]: value.trim() } });
+  const provider = id === "claude" ? "anthropic" : id === "chatgpt" ? "openai"
+    : id === "kimi" ? "moonshot" : id === "whisper-groq" ? "groq" : id;
+  await saveUserAiKey({ data: { provider, apiKey: value.trim() } });
 }
 
-/**
- * Which AIs are ready to mine right now: a key is stored on this device (or,
- * for the built-in Gemini engine, always). Used to visually separate ready
- * brains from ones that still need setup.
- */
+/** Readiness is metadata only: no device-stack credential fallback. */
 export async function minerReadiness(choice?: MinerChoice): Promise<Record<MinerId, boolean>> {
-  const stack = await loadStack();
-  const geminiKey = await bestGeminiKey();
+  const rows = await getUserAiKeyStatus();
+  const lanes = await getBrowserMiningKeys();
+  const now = new Date().toISOString();
   const ready = {} as Record<MinerId, boolean>;
-  for (const m of MINERS) {
-    const key =
-      m.keyField === "GEMINI_API_KEY"
-        ? !!geminiKey
-        : m.keyField
-          ? !!(stack.keys[m.keyField] ?? "").trim()
-          : false;
-    if (m.id === "custom") ready[m.id] = key && !!choice?.custom.endpoint.trim() && !!choice?.custom.model.trim();
-    else ready[m.id] = key;
+  for (const miner of MINERS) {
+    ready[miner.id] = miner.id === "gemini" ? lanes.length > 0 : rows.some((row) =>
+      findProviderInfo(row.provider as ProviderId)?.keyField === miner.keyField && row.enabled &&
+      row.status !== "invalid" && (!row.cooldownUntil || row.cooldownUntil <= now));
+    if (miner.id === "custom") ready[miner.id] = ready[miner.id] && !!choice?.custom.endpoint.trim() && !!choice?.custom.model.trim();
   }
   return ready;
 }

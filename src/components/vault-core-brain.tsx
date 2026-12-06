@@ -5,7 +5,7 @@
  * core brain (knowledge graph, voice embeddings, emotion trajectory, VLA), lets
  * the creator inspect the raw JSON, erase bad chunks and attach FAQ patches.
  */
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { JsonSurgicalEditor } from "@/components/json-surgical-editor";
+const JsonSurgicalEditor = lazy(() => import("@/components/json-surgical-editor").then((m) => ({ default: m.JsonSurgicalEditor })));
 import { MindExplorer } from "@/components/mind-explorer";
 import { chunkBuckets, dataTypeCards, type MindPayload } from "@/lib/mind-json";
 import { listMindVersions, saveMindVersion, type MindVersion } from "@/lib/mind-versions.functions";
@@ -201,7 +201,8 @@ export function VaultCoreBrain({ lang, mindIds }: { lang: Lang; mindIds: string[
       </div>
 
       {editing ? (
-        <JsonSurgicalEditor
+        <Suspense fallback={null}>
+<JsonSurgicalEditor
           lang={lang}
           open={!!editing}
           onOpenChange={(o) => { if (!o) setEditing(null); }}
@@ -211,6 +212,7 @@ export function VaultCoreBrain({ lang, mindIds }: { lang: Lang; mindIds: string[
             await patch.mutateAsync({ version: editing, payload: next as MindPayload, notes });
           }}
         />
+</Suspense>
       ) : null}
 
       {exploring ? (

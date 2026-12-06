@@ -9,7 +9,7 @@ import { SubscriptionPanel } from "@/components/subscription-panel";
 import { EngineHub } from "@/components/engine-hub";
 import { EmbodiedAiCard } from "@/components/embodied-ai-card";
 import { MindFeedback } from "@/components/mind-feedback";
-import { RobotDeploymentStudio } from "@/components/robot-deployment-studio";
+const RobotDeploymentStudio = lazy(() => import("@/components/robot-deployment-studio").then((m) => ({ default: m.RobotDeploymentStudio })));
 import { extractTrajectories } from "@/lib/embodied";
 import { GuidedStudio } from "@/components/guided-studio";
 import { tr, pickCopy, useLang, type Lang } from "@/lib/i18n";
@@ -19,16 +19,11 @@ import { BrainStudio, BRAIN_STUDIO_TAB_LABEL } from "@/components/brain-studio";
 import { MindManager } from "@/components/mind-manager";
 import { CloudStorageHub, CLOUD_HUB_TAB_LABEL } from "@/components/cloud-storage-hub";
 import { recordGrowth } from "@/lib/analytics";
-import { useState, useRef, useCallback, useEffect } from "react";
+import { lazy, Suspense, useState, useRef, useCallback, useEffect } from "react";
 import { splitIntoChunks, formatDuration, type Chunk } from "@/lib/chunking";
-import {
-  loadApiKeys,
-  saveApiKeys,
-  makeKeyEntry,
-  maskKey,
-  type ApiKeyEntry,
-} from "@/lib/keystore";
-import { existingKeyFor } from "@/lib/miner-pool";
+import { maskKey, type ApiKeyEntry } from "@/lib/mining-key-entry";
+import { getBrowserMiningKeys } from "@/lib/browser-mining-keys.functions";
+import { saveUserAiKey, deleteUserAiKey } from "@/lib/user-ai-keys.functions";
 import { saveResume, loadResume, clearResume, type ResumeState } from "@/lib/resume";
 
 import { idbGet, idbSet, STORES } from "@/lib/store";
@@ -1035,7 +1030,8 @@ function Index() {
   const keysRef = useRef<ApiKeyEntry[]>([]);
   const [resumeState, setResumeState] = useState<ResumeState | null>(null);
   const fileRefRef = useRef<UploadedFile | null>(null);
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, userId } = useAuth();
+  const [robotOpen, setRobotOpen] = useState(false);
   const cloudVaultIdRef = useRef<string | null>(null);
   const minedRef = useRef<MineResult[]>([]);
 
@@ -1068,28 +1064,38 @@ function Index() {
   const commitKeys = useCallback((next: ApiKeyEntry[]) => {
     keysRef.current = next;
     setKeys(next);
-    void saveApiKeys(next);
   }, []);
 
   useEffect(() => {
-    void (async () => {
-      const pool = await loadApiKeys();
-      // A paid Gemini key saved in step 3 (AI pool) feeds the miner directly.
-      const byo = await existingKeyFor("gemini");
-      if (byo && !pool.some((k) => k.value === byo)) {
-        pool.unshift(makeKeyEntry(byo, "Gemini (paid)"));
-        void saveApiKeys(pool);
-      }
+    let alive = true;
+    keysRef.current = [];
+    setKeys([]);
+    setKeyState("none");
+    if (!isAuthenticated) return;
+    const refreshPool = async () => {
+      const pool = await getBrowserMiningKeys();
+      if (!alive) return;
       keysRef.current = pool;
       setKeys(pool);
-      if (pool.length > 0) setKeyState("valid");
+      setKeyState(pool.length > 0 ? "valid" : "none");
+    };
+    const onKeysChanged = () => { void refreshPool().catch(() => undefined); };
+    window.addEventListener("evermind:ai-keys-changed", onKeysChanged);
+    void (async () => {
+      await refreshPool();
+      if (!alive) return;
       const saved = await loadResume();
-      if (saved) {
+      if (saved && alive) {
         setResumeState(saved);
         fileRefRef.current = saved.fileRef;
       }
-    })();
-  }, []);
+    })().catch(() => { /* Account keys remain empty, never use a local fallback. */ });
+    return () => {
+      alive = false;
+      keysRef.current = [];
+      window.removeEventListener("evermind:ai-keys-changed", onKeysChanged);
+    };
+  }, [isAuthenticated, userId]);
 
 
   // Restore the last session from IndexedDB ('evermind' v2) — strictly client side.
@@ -1566,8 +1572,9 @@ function Index() {
     addLog("info", "Validating API key...");
     try {
       const models = await validateApiKey(key);
-      const entry = makeKeyEntry(key, `Key ${keysRef.current.length + 1} · ${maskKey(key)}`);
-      commitKeys([...keysRef.current, entry]);
+      await saveUserAiKey({ data: { provider: "gemini", apiKey: key,
+        label: `Key ${keysRef.current.length + 1} · ${maskKey(key)}` } });
+      commitKeys(await getBrowserMiningKeys());
       setApiKey("");
       setKeyState("valid");
       if (status !== "processing") setStatus(status === "paused" ? "ready" : status);
@@ -1584,11 +1591,16 @@ function Index() {
   }, [apiKey, addLog, handleFailure, commitKeys, t, status]);
 
   const handleRemoveKey = useCallback(
-    (id: string) => {
-      commitKeys(keysRef.current.filter((k) => k.id !== id));
-      addLog("info", "API key removed from the rotation pool.");
+    async (id: string) => {
+      const key = keysRef.current.find((k) => k.id === id);
+      if (!key) return;
+      try {
+        await deleteUserAiKey({ data: { provider: "gemini", tail: key.value.slice(-4) } });
+        commitKeys(keysRef.current.filter((k) => k.id !== id));
+        addLog("info", "API key removed from the rotation pool.");
+      } catch (err) { handleFailure(err); }
     },
-    [commitKeys, addLog],
+    [commitKeys, addLog, handleFailure],
   );
 
   const handleResetKeys = useCallback(() => {
@@ -2417,13 +2429,22 @@ function Index() {
             trajectories={results.flatMap((r) => extractTrajectories(r.data))}
           />
 
-          <RobotDeploymentStudio
+          <details onToggle={(event) => { if (event.currentTarget.open) setRobotOpen(true); }}>
+            <summary className="cursor-pointer py-3 text-sm font-semibold text-foreground">
+              {lang === "mn" ? "Роботын байршуулалтын студи" : lang === "ko" ? "로봇 배포 스튜디오" : "Robot Deployment Studio"}
+            </summary>
+            {robotOpen && (
+          <Suspense fallback={null}>
+<RobotDeploymentStudio
             lang={lang}
             mindId={ownership.mindId}
             mindTitle={ownership.creatorName || "Untitled Mind"}
             chunks={results.map((r) => r.data)}
             isAuthenticated={isAuthenticated}
           />
+</Suspense>
+            )}
+          </details>
 
           <MindFeedback mindId={ownership.mindId} lang={lang} purchased canEditSpecs />
 

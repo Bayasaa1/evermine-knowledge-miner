@@ -161,11 +161,10 @@ export async function chatCompletion(opts: ProviderChatOptions): Promise<string>
   const token = await getGeminiAccessToken();
   const url = `https://generativelanguage.googleapis.com/v1/models/${opts.model}:generateContent`;
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  let finalUrl = url;
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  else if (opts.apiKey) finalUrl = `${url}?key=${encodeURIComponent(opts.apiKey)}`;
+  else if (opts.apiKey) headers["x-goog-api-key"] = opts.apiKey;
   else throw new ProviderError(401, "No Gemini credentials — sign in with Google or add an API key.");
-  const res = await fetch(finalUrl, {
+  const res = await fetch(url, {
     method: "POST",
     headers,
     body: JSON.stringify({

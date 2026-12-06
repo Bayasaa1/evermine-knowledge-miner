@@ -1,4 +1,4 @@
-import { ArchitectLauncher } from "@/components/diagnostic-chat";
+import { ArchitectLauncher } from "@/components/architect-launcher";
 import { apiFetch } from "@/lib/api-fetch";
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";

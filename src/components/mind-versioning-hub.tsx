@@ -3,7 +3,7 @@
  * rollback, delete and the fixing editor. Can show every Mind (hub mode) or a
  * single Mind when a vaultId is passed.
  */
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAuth } from "@/hooks/use-auth";
@@ -20,7 +20,7 @@ import {
   type MindVersion,
 } from "@/lib/mind-versions.functions";
 import { dataTypeCards, type MindPayload } from "@/lib/mind-json";
-import { JsonSurgicalEditor } from "@/components/json-surgical-editor";
+const JsonSurgicalEditor = lazy(() => import("@/components/json-surgical-editor").then((m) => ({ default: m.JsonSurgicalEditor })));
 
 const C = {
   title: { en: "History & fixes", mn: "Түүх ба засвар", ko: "기록과 수정" },
@@ -229,7 +229,8 @@ export function MindVersioningHub({
       )}
 
       {editing ? (
-        <JsonSurgicalEditor
+        <Suspense fallback={null}>
+<JsonSurgicalEditor
           lang={lang}
           open={!!editing}
           onOpenChange={(o) => { if (!o) setEditing(null); }}
@@ -254,6 +255,7 @@ export function MindVersioningHub({
             await refresh();
           }}
         />
+</Suspense>
       ) : null}
     </section>
   );

@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Cpu, KeyRound, Zap, Gift, Check, Loader2, FlaskConical } from "lucide-react";
+import { Cpu, Zap, Gift, Check } from "lucide-react";
 import {
   SLOT_ORDER,
   enginesFor,
   estimateHourlyCost,
   findEngine,
   freeStack,
-  loadStack,
-  missingKeys,
-  saveStack,
+  loadEnginePreferences,
+  saveEnginePreferences,
   stackEngines,
   type BillingMode,
   type EngineSlot,
   type EngineStack,
 } from "@/lib/engines";
-import { providerForKeyField, testProviderKey } from "@/lib/ai-providers";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { AiKeysCard } from "@/components/ai-keys-card";
@@ -99,34 +97,15 @@ export function EngineHub({ lang }: { lang: Lang }) {
   const t = pickCopy(copy, lang);
   const [stack, setStack] = useState<EngineStack>(freeStack);
   const [hydrated, setHydrated] = useState(false);
-  const [testingKey, setTestingKey] = useState<string | null>(null);
   // Keys are per-account: reload the vault whenever the signed-in user changes.
   const { userId } = useAuth();
-
-  const runKeyTest = useCallback(
-    async (keyField: string) => {
-      const provider = providerForKeyField(keyField);
-      const key = stack.keys[keyField]?.trim();
-      if (!provider || !key) return;
-      setTestingKey(keyField);
-      try {
-        await testProviderKey(provider.id, key);
-        toast.success(t.testOk);
-      } catch (err) {
-        toast.error(t.testFail, { description: err instanceof Error ? err.message : String(err) });
-      } finally {
-        setTestingKey(null);
-      }
-    },
-    [stack.keys, t],
-  );
 
   useEffect(() => {
     let alive = true;
     setHydrated(false);
     setStack(freeStack());
     void (async () => {
-      const next = await loadStack();
+      const next = await loadEnginePreferences();
       if (!alive) return;
       setStack(next);
       setHydrated(true);
@@ -138,15 +117,13 @@ export function EngineHub({ lang }: { lang: Lang }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    const id = setTimeout(() => void saveStack(stack), 400);
+    const id = setTimeout(() => void saveEnginePreferences(stack), 400);
     return () => clearTimeout(id);
   }, [hydrated, stack]);
 
   const pick = useCallback((slot: EngineSlot, id: string) => setStack((s) => ({ ...s, [slot]: id })), []);
 
   const estimate = estimateHourlyCost(stack);
-  const needsKeys = missingKeys(stack);
-  const keyEngines = stackEngines(stack).filter((e) => e.keyField);
 
   return (
     <section id="engines" className="min-w-0 rounded-[12px] border border-border bg-card p-5 sm:p-6">
@@ -254,59 +231,7 @@ export function EngineHub({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        <div className="rounded-[12px] border border-border bg-muted/40 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
-            <KeyRound className="h-4 w-4 text-primary" /> {t.keys}
-          </div>
-          <p className="mb-3 text-xs text-muted-foreground">{t.keysHint}</p>
-          {keyEngines.length === 0 ? (
-            <p className="text-xs text-muted-foreground/80">{t.zero}</p>
-          ) : (
-            <div className="space-y-3">
-              {keyEngines.map((e) => {
-                const testable = !!providerForKeyField(e.keyField) && !!(stack.keys[e.keyField] ?? "").trim();
-                return (
-                <div key={e.id}>
-                  <label htmlFor={`key-${e.id}`} className="mb-1.5 block text-xs text-muted-foreground">
-                    {e.vendor} · <span className="font-mono">{e.keyField}</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id={`key-${e.id}`}
-                      type="password"
-                      autoComplete="off"
-                      placeholder={t.keyPlaceholder}
-                      value={stack.keys[e.keyField] ?? ""}
-                      onChange={(ev) =>
-                        setStack((s) => ({ ...s, keys: { ...s.keys, [e.keyField]: ev.target.value } }))
-                      }
-                      className="w-full min-w-0 rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-foreground outline-none transition-colors focus:border-primary"
-                    />
-                    {testable && (
-                      <button
-                        type="button"
-                        onClick={() => void runKeyTest(e.keyField)}
-                        disabled={testingKey !== null}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50"
-                      >
-                        {testingKey === e.keyField ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <FlaskConical className="h-3.5 w-3.5" />
-                        )}
-                        {testingKey === e.keyField ? t.testing : t.test}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                );
-              })}
-              {needsKeys.length > 0 && (
-                <p className="text-xs font-medium text-status-amber">{t.missing(needsKeys.length)}</p>
-              )}
-            </div>
-          )}
-        </div>
+
       </div>
 
       <p className="mt-4 text-xs text-muted-foreground">

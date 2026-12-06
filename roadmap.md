@@ -1,5 +1,11 @@
 # Roadmap
 
+## UI latency and legacy credentials — December 6
+- [x] Analytics refreshes once per 30 visible seconds, single-flight, with no one-second render timer; 90 hidden seconds produce zero reads and returning refreshes once.
+- [x] Editors, robot deployment and DiagnosticChat load behind lazy/Suspense only when opened; lightweight Architect launchers no longer import the chat. KnowledgeGraph is already unused with zero live imports, so no replacement map or dead wrapper was added.
+- [x] EngineHub keeps selection-only preferences and the canonical account API manager. Browser uploads receive transient owner-only Gemini lanes via user-ai.server.ts; signed-in UI never falls back to legacy credentials. Legacy keys remain migration-only/read-only pending rows. Gemini query-string keys and the obsolete device thinking pass removed; RLS and account role logic unchanged.
+- [x] 330 tests pass (all original 325 plus five credential regressions), 0 fail; automatic compilation OK. Real signed-in tests verify mining excludes chat-reserved keys while both stay visible in API Manager, nonempty Analytics timing, on-demand robot/assistant/editor downloads, mobile/desktop editor opening and no runtime errors. Private test fixtures removed; no AI calls made. Manual tsgo omitted under platform rules.
+
 ## Database indexing and multi-user mining — December 6
 - [x] Add three hot-path indexes and service-only, atomic, distinct-user job claims preserving creator overrides and upload exclusion.
 - [x] Run up to five independently leased checkpoints concurrently; retain independent single-flight maintenance turns and quota isolation.

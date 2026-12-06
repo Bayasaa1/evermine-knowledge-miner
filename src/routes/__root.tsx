@@ -16,7 +16,7 @@ import { MODULE_LOAD_RECOVERY_SCRIPT } from "@/lib/module-load-recovery";
 import { Toaster } from "@/components/ui/sonner";
 import { CheckoutHost } from "@/components/subscription-panel";
 import { ChatHeads } from "@/components/chat-heads";
-import { DiagnosticChat } from "@/components/diagnostic-chat";
+import { DiagnosticChatHost } from "@/components/diagnostic-chat-host";
 import { BottomNav } from "@/components/bottom-nav";
 import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { THEME_BOOT_SCRIPT } from "@/hooks/use-theme";
@@ -221,7 +221,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav />}
-      <DiagnosticChat />
+      <DiagnosticChatHost />
       <CheckoutHost />
       <ChatHeads />
     </QueryClientProvider>

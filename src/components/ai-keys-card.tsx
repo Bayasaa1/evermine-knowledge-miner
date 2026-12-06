@@ -422,7 +422,7 @@ export function AiKeysCard({
 }) {
   const { lang } = useLang();
   const t = COPY[lang as keyof typeof COPY] ?? COPY.en;
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, userId } = useAuth();
   const loadAccountKeys = useServerFn(getUserAiKeyStatus);
   const saveAccountKey = useServerFn(saveUserAiKey);
   const deleteAccountKey = useServerFn(deleteUserAiKey);
@@ -436,21 +436,32 @@ export function AiKeysCard({
   const [openRec, setOpenRec] = useState<string | null>(null);
   const [pendingTop, setPendingTop] = useState(false);
   const importedLegacy = useRef(false);
+  const currentAccount = useRef(userId);
+  currentAccount.current = userId;
+  const [pendingLegacy, setPendingLegacy] = useState<SavedKey[]>([]);
 
   const refresh = useCallback(async () => {
-    const local = await listAllKeys();
-    let all = local;
+    const owner = userId;
+    const sameAccount = () => currentAccount.current === owner;
+    const migrate = isAuthenticated && !importedLegacy.current;
+    if (migrate) importedLegacy.current = true;
+    const local = !isAuthenticated || migrate ? await listAllKeys() : [];
+    if (!sameAccount()) return [];
+    if (migrate) setPendingLegacy(local);
+    let all = isAuthenticated ? [] : local;
     if (isAuthenticated) {
       try {
         let account = await loadAccountKeys();
-        if (!importedLegacy.current && local.length > 0) {
-          importedLegacy.current = true;
+        if (!sameAccount()) return [];
+        if (migrate && local.length > 0) {
           for (const row of local) {
+            if (!sameAccount()) return [];
             if (account.some((saved) => saved.provider === row.provider.id && saved.tail === row.maskedTail)) {
               await removeKey(row).catch(() => undefined);
               continue;
             }
             const raw = await import("@/lib/key-manager").then(({ rawValueForSavedKey }) => rawValueForSavedKey(row));
+            if (!sameAccount()) return [];
             if (!raw) continue;
             try {
               await saveAccountKey({ data: {
@@ -464,6 +475,7 @@ export function AiKeysCard({
                 costKind: row.cost,
                 monthlyLimitUsd: row.monthlyCapUsd,
               } });
+              if (!sameAccount()) return [];
               await removeKey(row);
             } catch {
               // Keep the device copy visible until it can be imported safely.
@@ -471,6 +483,7 @@ export function AiKeysCard({
           }
           account = await loadAccountKeys();
         }
+        if (!sameAccount()) return [];
         const accountRows = account.flatMap((row, index): SavedKey[] => {
           const providerInfo = findProviderInfo(row.provider as ProviderId);
           if (!providerInfo) return [];
@@ -491,22 +504,29 @@ export function AiKeysCard({
             ...(row.endpoint ? { endpoint: row.endpoint } : {}),
           }];
         });
-        const notImported = (await listAllKeys()).filter((localRow) =>
-          !accountRows.some((saved) => saved.provider.id === localRow.provider.id && saved.maskedTail === localRow.maskedTail),
-        );
-        all = [...accountRows, ...notImported];
+        // Legacy rows are only migration input, never active account credentials.
+        all = accountRows;
+        setPendingLegacy((pending) => pending.filter((row) =>
+          !accountRows.some((saved) => saved.provider.id === row.provider.id && saved.maskedTail === row.maskedTail)));
       } catch {
-        // The local list remains available while authentication is settling.
+        // Fail closed: an account read failure must not activate device keys.
       }
     }
+    if (!sameAccount()) return [];
     setRows(all);
     onChange?.(all);
     return all;
-  }, [isAuthenticated, loadAccountKeys, onChange, saveAccountKey]);
+  }, [isAuthenticated, userId, loadAccountKeys, onChange, saveAccountKey]);
+
+  useEffect(() => {
+    importedLegacy.current = false;
+    setRows([]);
+    setPendingLegacy([]);
+  }, [userId]);
 
   useEffect(() => {
     void refresh();
-  }, [refresh, isAuthenticated]);
+  }, [refresh, isAuthenticated, userId]);
 
   const openMode = (next: AddMode) => {
     setMode(next);
@@ -682,6 +702,12 @@ export function AiKeysCard({
             </p>
           );
         })()}
+
+      {isAuthenticated && pendingLegacy.length > 0 && (
+        <ul className="space-y-1 text-xs text-muted-foreground">
+          {pendingLegacy.map((row) => <li key={row.id}>{row.label} · ••••{row.maskedTail} — {lang === "mn" ? "Шилжүүлэлт хүлээгдэж байна (зөвхөн харах)" : lang === "ko" ? "이전 대기 중 (읽기 전용)" : "Migration pending (read-only)"}</li>)}
+        </ul>
+      )}
 
       {rows.length === 0 ? (
         <p className="text-xs text-muted-foreground">{t.empty}</p>

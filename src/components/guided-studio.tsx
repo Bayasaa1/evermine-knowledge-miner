@@ -72,7 +72,6 @@ import {
   minersForCategory,
   type MinerId,
 } from "@/lib/miner-pool";
-import { runUnderstandingPass } from "@/lib/miner-reason";
 import { DEFAULT_TARGET, ProjectTargetPicker, isTargetReady, type ProjectTarget } from "@/components/project-target";
 import {
   addProjectContent,
@@ -935,26 +934,10 @@ function StepUpload({
   /** Local checkpoint + growth stats, then cloud vault / feed persistence. */
   const finishMined = useCallback(
     async (rawMined: ChunkResult, source: ImportSource): Promise<string | null> => {
-      // Stage 2 — the understanding pass: the AI picked in step 3 (or an AI
-      // team) thinks over the material the built-in engine extracted and adds
-      // topics, beliefs and knowledge it missed. Never fatal: on any failure
-      // the stage-1 result stands on its own.
-      let mined = rawMined;
-      let minedByAi: MinerId = "gemini";
-      try {
-        const category = getCreationCategory();
-        // The thinkers are the creator's own saved keys, in their saved order:
-        // whoever is below Gemini and still has tokens does the thinking pass.
-        const pass = await runUnderstandingPass(rawMined, category, abortRef.current?.signal ?? undefined);
-        const first = pass.reports.find((r) => r.status === "ok");
-        if (first && findMiner(first.id)) minedByAi = findMiner(first.id)!.id;
-        mined = pass.result;
-        for (const report of pass.reports) {
-          setLog((prev) => [...prev, `\n> ${report.label}: ${report.status} — ${report.detail}`]);
-        }
-      } catch {
-        /* stage-1 result stands on its own */
-      }
+      // Canonical mining jobs own enrichment and role/key selection. Never run
+      // the obsolete device-key thinking pass in parallel with that pipeline.
+      const mined = rawMined;
+      const minedByAi: MinerId = "gemini";
       await idbSet(STORES.SESSION, scopedKey("guided-last-mine"), {
         source: source.label,
         minedAt: Date.now(),

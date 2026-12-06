@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useVisibleInterval } from "@/hooks/use-visible-interval";
 import { toast } from "sonner";
 import { BarChart3, Video, MessagesSquare, Timer, Sparkles, Coins, Wallet, Loader2 } from "lucide-react";
@@ -122,25 +122,31 @@ export function AnalyticsPanel({ lang, ownership }: { lang: Lang; ownership: Own
   // Payout details are collected lazily — only when the creator withdraws.
   const [payout, setPayout] = useState<PayoutSettings>(() => emptyPayoutSettings());
   const [setupOpen, setSetupOpen] = useState(false);
+  const refreshing = useRef(false);
+  const mounted = useRef(false);
+  const refresh = useCallback(async () => {
+    if (refreshing.current || document.visibilityState !== "visible") return;
+    refreshing.current = true;
+    try {
+      const next = await loadAnalytics();
+      if (mounted.current) { setData(next); setNow(Date.now()); }
+    } finally { refreshing.current = false; }
+  }, []);
 
   useEffect(() => {
     void (async () => setPayout(await loadPayoutSettings()))();
   }, []);
 
   useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const a = await loadAnalytics();
-      if (alive) setData(a);
-    })();
+    mounted.current = true;
+    void refresh().catch(() => undefined);
     return () => {
-      alive = false;
+      mounted.current = false;
     };
-  }, []);
+  }, [refresh]);
 
   // Only refreshes while the tab is actually open.
-  useVisibleInterval(() => void loadAnalytics().then(setData), 4000);
-  useVisibleInterval(() => setNow(Date.now()), 1000);
+  useVisibleInterval(() => void refresh().catch(() => undefined), 30000);
 
   const s: AnalyticsSummary = summarize(data, ownership, now);
 

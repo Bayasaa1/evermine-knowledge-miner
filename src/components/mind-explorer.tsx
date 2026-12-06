@@ -6,7 +6,7 @@
  * inspector with a sticky player, so any timestamped record can be played back
  * against the real video and verified, then fixed with the surgical editor.
  */
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   AudioLines,
   Brain,
@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { JsonSurgicalEditor } from "@/components/json-surgical-editor";
+const JsonSurgicalEditor = lazy(() => import("@/components/json-surgical-editor").then((m) => ({ default: m.JsonSurgicalEditor })));
 import { buildMindView, clock, secondsOf, type Segment } from "@/lib/mind-explore";
 import type { MindPayload } from "@/lib/mind-json";
 import { pickCopy, type Lang } from "@/lib/i18n";
@@ -656,7 +656,8 @@ export function MindExplorer({
         </div>
 
         {editing ? (
-          <JsonSurgicalEditor
+          <Suspense fallback={null}>
+<JsonSurgicalEditor
             lang={lang}
             open={editing}
             onOpenChange={setEditing}
@@ -664,6 +665,7 @@ export function MindExplorer({
             payload={payload}
             onSave={onSave}
           />
+</Suspense>
         ) : null}
       </DialogContent>
     </Dialog>
