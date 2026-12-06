@@ -338,6 +338,12 @@ export const decideOrder = createServerFn({ method: "POST" })
       if (!data.receivedRef || norm(data.receivedRef) !== norm(String(order.transaction_ref))) {
         return { ok: false, error: "Enter the payment reference exactly as it appears in your bank or Stripe statement." };
       }
+      // A creator's word alone is not proof of payment: manual unlocks also need a platform admin
+      // (stored role) who has checked the received funds.
+      const { data: isAdmin } = await supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+      if (isAdmin !== true) {
+        return { ok: false, error: "Bank and card payments are unlocked after a platform admin verifies the received funds." };
+      }
       const plan = (PLAN_LENGTHS.includes(order.plan as PlanLength) ? order.plan : "lifetime") as PlanLength;
       const { error } = await supabaseAdmin.from("mind_purchases").upsert({
         user_id: order.buyer_id, mind_id: order.mind_id, category: order.category,
