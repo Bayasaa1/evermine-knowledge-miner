@@ -124,7 +124,8 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
     const cursors = { ...(state.cursors as Record<string, string> ?? {}) };
     if (maintenanceTurn(cursors, jobs.length > 0)) {
       const pending = await savePendingMiningMind(supabaseAdmin, cursors);
-      const next = pending.handled
+      // AI-using maintenance waits until no mining job is queued, so it never competes for free quota.
+      const next = pending.handled || jobs.length > 0
         ? { phase: state.phase, cursors: pending.cursors }
         : await runMiningMaintenance(supabaseAdmin, { ...state, cursors: pending.cursors });
       const { error: stateError } = await supabaseAdmin.from("mining_worker_state")

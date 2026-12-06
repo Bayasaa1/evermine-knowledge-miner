@@ -5,7 +5,7 @@
  * finalizeMiningJob. Each part is retried at most once (marked autoRepaired on
  * the mining record) so a truly quiet part never loops or burns quota.
  */
-import { findMineProblems, type PartPlan, type TranscriptLine } from "@/lib/subtitle-health";
+import { findMineProblems, stampToSeconds, type PartPlan, type TranscriptLine } from "@/lib/subtitle-health";
 
 const PARTS_PER_RUN = 2;
 const VIDEOS_SCANNED = 40;
@@ -45,10 +45,8 @@ export async function autoRepairFinishedVideos(admin: any, deadline: number, sel
     if (!row) continue;
     const lines = (Array.isArray(row.transcript) ? row.transcript : []) as TranscriptLine[];
     const perPart = plan.map((p) => lines.filter((l) => {
-      const m = /(\d+):(\d{2})/.exec(l.timestamp ?? "");
-      if (!m) return false;
-      const s = Number(m[1]) * 60 + Number(m[2]);
-      return s >= p.start - 1 && s < p.end + 1;
+      const s = stampToSeconds(l.timestamp);
+      return s != null && s >= p.start - 1 && s < p.end + 1;
     }).length);
     const problems = findMineProblems(lines, plan, lite.next_index).filter((p) => {
       if (p.part < 0 || p.kind === "unfinished") return false;

@@ -33,7 +33,7 @@ const miningPrompt = `You are a meticulous video journalist. Your first job is t
 Return JSON only with these keys:
 - journal: the main output. A chronological, very detailed log with whole-video timestamp, who, kind, and text. One entry per moment: every spoken line, every visible action or gesture, every on-screen text, chat message, donation/alert/TTS, scene change, and every clip/video the creator plays. kind is one of speech, action, screen, chat, donation, text, event. "who" is the real name of the person (the Mind Owner's exact name for the owner), "Video: <name>" for people inside played media, "Chat" or "Donation" for viewer messages. For speech, "text" is the verbatim words in the original language; otherwise describe exactly what happened. Never skip a moment and never summarise many moments into one.
 - speakers: distinct voices with label, role (primary, secondary, unknown), and description.
-- subtitle: verbatim spoken lines with whole-video timestamp, speech, speaker, and role — the same speech as the journal. Preserve the original language exactly.
+- subtitle: optional; leave it empty. Verbatim timed speech belongs in journal only (the transcript is derived from it).
 - story: summary, tone, and chronological beats with timestamp, event, and emotion.
 - faceData: keyframes of the Mind Owner's own face only (for face cloning) with timestamp, description, gestures, lighting, faceAngle, cloneQuality, isKeyAction, actionType, clipStart, and clipEnd.
 - voiceData: the cleanest music-free windows of the Mind Owner's own voice only (for voice cloning) with start, end, quality, note, and musicPresent.
@@ -335,7 +335,7 @@ export async function analyzeYoutubeVideo(input: {
       credential: input.credential,
       model: "gemini-3.1-flash-lite",
       json: true,
-      maxTokens: 65536,
+      maxTokens: 16384,
       ...(usageMeta ? { usage: usageMeta } : {}),
       turns: [
         {
@@ -407,7 +407,11 @@ export async function analyzeYoutubeVideo(input: {
   // Watching and organizing are separate jobs. Gemini remains responsible for
   // the actual video; the user's Mining — writing up assignment can clean the
   // structured notes with a text engine such as Groq or Mistral.
-  if (input.usage) {
+  // Free-quota budget: skip the tidy-up when it would spend Gemini again.
+  const writer = input.usage
+    ? await import("@/lib/user-ai.server").then((m) => m.resolveRoleProviderKey(input.usage!.userId, "mine_write")).catch(() => null)
+    : null;
+  if (input.usage && writer) {
     try {
       const { generateRoleText } = await import("@/lib/user-ai.server");
       // The timed record (journal, transcript, subtitles) never goes through the
@@ -451,8 +455,8 @@ export async function analyzeYoutubeVideo(input: {
   result.speakers = nameEverySpeaker(result.speakers ?? []);
   const owner = ownerNameFrom(input.assessment?.speakerIdentity);
   if (owner) lockOwnerName(result, owner);
-  await fillSpeechGaps(result, { url, startSec: input.startSec, endSec: input.endSec, credential: input.credential, assessment: input.assessment, owner, usageMeta });
-  await ensureScreenCoverage(result, { url, startSec: input.startSec, endSec: input.endSec, credential: input.credential, owner, ...(input.usage ? { usage: input.usage } : {}) });
+  // One multimodal call per part: extra gap/coverage video passes exhausted free Gemini quota.
+  void fillSpeechGaps; void ensureScreenCoverage;
   return result;
 }
 
