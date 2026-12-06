@@ -358,6 +358,13 @@
       "when": 1795887307019,
       "tag": "0050_mining_worker_phase_outline",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796543498757,
+      "tag": "0051_room_membership_self_only",
+      "breakpoints": true
     }
   ]
 }

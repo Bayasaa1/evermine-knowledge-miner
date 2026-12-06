@@ -105,8 +105,8 @@ export async function listPosts(limit = 50): Promise<UserPost[]> {
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  // Post media links last one hour, so a deleted post stops being viewable soon.
-  const linked = await withLinks(data ?? [], 60 * 60);
+  // Post media links last two minutes, so deleted posts or banned authors stop being viewable almost immediately.
+  const linked = await withLinks(data ?? [], STORY_LINK_SECONDS);
   return linked.map(({ row, url }) => ({
     id: row.id,
     userId: row.user_id,
