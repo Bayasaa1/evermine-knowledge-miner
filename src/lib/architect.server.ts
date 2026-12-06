@@ -6,6 +6,7 @@
  * apply_fix adds FAQ patches/annotations beside the mined result; it never
  * edits mined transcript, journal or facts. All AI runs on the caller's pool.
  */
+import { deepBrainCounts } from "./brain-health-counts";
 import type { MindPayload } from "@/lib/mind-json";
 
 import type { ArchitectCard, ArchitectResult, SystemAuditIssue, AttachedMind, MindDirective } from "@/lib/architect-types";
@@ -337,12 +338,12 @@ export async function analyzeBrainHealth(userId: string, projectId: string): Pro
   let transcript = 0, facts = 0, models = 0, quotes = 0, rules = 0, steps = 0, patches = 0;
   for (const v of vaults) {
     const r = (v.payload?.result ?? {}) as Record<string, unknown>;
-    const deep = (r["deep"] ?? r) as Record<string, unknown>;
+    const deep = deepBrainCounts(v.payload as Record<string, unknown>);
     transcript += len(r["transcript"]) + len(r["journal"]);
     facts += len(r["facts"]) + len(r["claims"]) + len(r["knowledge"]);
-    models += len(deep["mental_models"]) + len(deep["core_mental_models"]);
-    quotes += len(deep["verbatim_quotes"]) + len(deep["signature_quotes_and_stories"]);
-    rules += len(deep["decision_rules"]) + len(deep["decision_playbooks"]);
+    models += deep.models;
+    quotes += deep.quotes;
+    rules += deep.rules;
     steps += len(r["steps"]) + len(r["movementSteps"]) + len(r["actions"]);
     patches += len(v.payload?.faqPatches);
   }

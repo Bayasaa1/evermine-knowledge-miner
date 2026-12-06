@@ -339,7 +339,7 @@ export function BrainStudio({
     if (!mindId || deepening) return;
     setDeepening(true);
     try {
-      const res = await apiFetch("/api/diagnose-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "deepen_legacy", args: { vaultId: mindId } }) });
+      const res = await apiFetch("/api/diagnose-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "deepen_legacy", args: { vaultId: mindId, confirmed: true } }) });
       const out = await res.json().catch(() => ({})) as { error?: string };
       if (!res.ok) throw new Error(out.error || `HTTP ${res.status}`);
       toast.success(t.regenerated);

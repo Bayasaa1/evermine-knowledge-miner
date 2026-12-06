@@ -10,17 +10,14 @@
  * audit ever made stays listed, one under the other.
  */
 import { auditWithBuiltIn } from "./mind-audit.functions";
-import { AUDIT_PROMPT } from "./audit-prompt";
 import type { MindPayload } from "./mind-json";
 import {
   MINERS,
-  existingKeyFor,
   findMiner,
   type MinerChoice,
   type MinerId,
   type MinerOption,
 } from "./miner-pool";
-import { recordUsage, readTokens } from "./token-usage";
 
 export type AuditOwnResult = {
   summary: string;
@@ -141,71 +138,6 @@ function parseAudit(text: string): Omit<AuditRecord, "id" | "auditorId" | "audit
   };
 }
 
-async function chatOpenAICompatible(
-  provider: string,
-  base: string,
-  key: string,
-  model: string,
-  brief: string,
-): Promise<string> {
-  const res = await fetch(`${base.replace(/\/+$/, "")}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      messages: [
-        { role: "system", content: AUDIT_PROMPT },
-        { role: "user", content: brief },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(`${provider} refused the audit (HTTP ${res.status}).`);
-  const data = await res.json();
-  void recordUsage({ provider, model, stage: "audit", ...readTokens(data) });
-  return data?.choices?.[0]?.message?.content ?? "";
-}
-
-async function chatClaude(key: string, brief: string): Promise<string> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-3-5-haiku-latest",
-      max_tokens: 2000,
-      system: AUDIT_PROMPT,
-      messages: [{ role: "user", content: brief }],
-    }),
-  });
-  if (!res.ok) throw new Error(`Claude refused the audit (HTTP ${res.status}).`);
-  const data = await res.json();
-  void recordUsage({ provider: "claude", model: "claude-3-5-haiku-latest", stage: "audit", ...readTokens(data) });
-  return (data?.content ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-}
-
-async function chatGeminiKey(key: string, brief: string): Promise<string> {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1/models/gemini-3.1-flash-lite:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: `${AUDIT_PROMPT}\n\n${brief}` }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: "application/json" },
-      }),
-    },
-  );
-  if (!res.ok) throw new Error(`Gemini refused the audit (HTTP ${res.status}).`);
-  const data = await res.json();
-  void recordUsage({ provider: "gemini", model: "gemini-3.1-flash-lite", stage: "audit", ...readTokens(data) });
-  return data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-}
-
 /** Runs one auditor over a saved mind and returns the finished audit record. */
 export async function runAudit(
   auditorId: MinerId,
@@ -217,25 +149,7 @@ export async function runAudit(
   const label = auditorId === "custom" ? choice.custom.label || "Custom AI" : opt.label;
   const brief = buildAuditBrief(payload);
 
-  let text = "";
-  if (auditorId === "custom") {
-    const key = await existingKeyFor("custom");
-    if (!key) throw new Error("Add the API key for your own AI first.");
-    text = await chatOpenAICompatible("custom", choice.custom.endpoint, key, choice.custom.model || "gpt-4o-mini", brief);
-  } else {
-    const key = await existingKeyFor(auditorId);
-    if (auditorId === "gemini" && !key) {
-      throw new Error("Choose and test a Gemini key for this job in API Manager.");
-    } else if (!key) {
-      throw new Error(`${label} needs its API key before it can audit.`);
-    } else if (auditorId === "claude") {
-      text = await chatClaude(key, brief);
-    } else if (auditorId === "gemini") {
-      text = await chatGeminiKey(key, brief);
-    } else {
-      text = await chatOpenAICompatible(auditorId, opt.baseUrl, key, opt.testModel, brief);
-    }
-  }
+  const text = await auditWithBuiltIn({ data: { brief } });
 
   return {
     id: `a_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,

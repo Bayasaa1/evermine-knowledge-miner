@@ -328,6 +328,19 @@ function CheckoutModal({ req, lang, onDone }: { req: CheckoutRequest; lang: Lang
   const [method, setMethod] = useState<"bank" | "stripe" | "usdt_trc20" | "usdt_polygon">("usdt_trc20");
   const [order, setOrder] = useState<CheckoutOrder | null>(null);
   const isCrypto = method === "usdt_trc20" || method === "usdt_polygon";
+  const [walletQr, setWalletQr] = useState<{ wallet: string; url: string } | null>(null);
+  const wallet = isCrypto ? order?.wallet : null;
+
+  useEffect(() => {
+    let alive = true;
+    setWalletQr(null);
+    if (wallet) {
+      void import("qrcode").then((m) => (m.default ?? m).toDataURL(wallet, { margin: 1, width: 176 }))
+        .then((url) => { if (alive) setWalletQr({ wallet, url }); })
+        .catch(() => { if (alive) setWalletQr(null); });
+    }
+    return () => { alive = false; };
+  }, [wallet]);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tx, setTx] = useState("");
@@ -437,10 +450,10 @@ function CheckoutModal({ req, lang, onDone }: { req: CheckoutRequest; lang: Lang
               <>
                 <p className="text-muted-foreground">{t.cryptoHint}</p>
                 <p className="text-center font-mono text-xl font-bold text-foreground">{order.amount} USDT</p>
-                <img src={`https://api.qrserver.com/v1/create-qr-code/?size=176x176&data=${encodeURIComponent(order.wallet)}`} alt="QR"
-                  className="mx-auto h-44 w-44 rounded-lg border border-border bg-card" />
+                {walletQr?.wallet === order.wallet && <img src={walletQr.url} alt="QR"
+                  className="mx-auto h-44 w-44 rounded-lg border border-border bg-card" />}
                 <p className="text-xs text-muted-foreground">{t.address}</p>
-                <button type="button" onClick={() => copy(order.wallet!)}
+                <button type="button" onClick={() => copy(order.wallet ?? "")}
                   className="flex w-full items-center justify-between gap-2 break-all rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 text-left font-mono text-xs text-primary">
                   {order.wallet}<Copy className="h-4 w-4 shrink-0" />
                 </button>

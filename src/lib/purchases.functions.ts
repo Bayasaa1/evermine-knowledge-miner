@@ -413,11 +413,10 @@ export const verifyCryptoPayment = createServerFn({ method: "POST" })
       price: order.amount, currency: order.currency, plan, expires_at: expiryFor(plan),
     }, { onConflict: "user_id,mind_id" });
     if (error) return { ok: false, error: error.message };
-    // Queue the creator share + cold-wallet sweep and try sending right away (awaited, never detached).
+    // Durably queue both shares; the scheduled payout worker sends them outside checkout.
     try {
-      const { enqueuePayouts, processPayouts } = await import("@/lib/crypto-send.server");
+      const { enqueuePayouts } = await import("@/lib/crypto-send.server");
       if (order.creator_user_id) await enqueuePayouts({ id: order.id, creator_user_id: order.creator_user_id, method: order.method, creator_net: net, platform_fee: fee });
-      await processPayouts(2);
     } catch (e) { console.error("payout enqueue", e); }
     return { ok: true, error: null };
   });

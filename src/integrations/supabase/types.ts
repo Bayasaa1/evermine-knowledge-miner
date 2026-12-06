@@ -2108,6 +2108,10 @@ export type Database = {
         Args: { _member: string; _role: string }
         Returns: boolean
       }
+      swap_project_content_sequence: {
+        Args: { _content_id: string; _direction: string }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

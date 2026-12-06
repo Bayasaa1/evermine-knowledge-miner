@@ -6,6 +6,7 @@
  * its chunk plan, its already-mined checkpoints and the index to resume from.
  */
 import { createFileRoute } from "@tanstack/react-router";
+import { isAuthorizedCaller } from "@/lib/crypto-send";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
 const MAX_JOBS_PER_RUN = 1;
@@ -20,11 +21,7 @@ export const Route = createFileRoute("/api/public/cron/resume-mining")({
         if (denied) {
           // Also accept the project-owned mining cron key (LOVABLE_CRON_SECRET
           // is platform-managed and unreadable, so pg_cron uses this one).
-          const projectKey = process.env["MINING_CRON_SECRET"];
-          const token = /^Bearer ([^\s,]+)$/.exec(
-            request.headers.get("authorization") ?? "",
-          )?.[1];
-          if (!projectKey || !token || token !== projectKey) return denied;
+          if (!isAuthorizedCaller(request.headers.get("authorization"), process.env["MINING_CRON_SECRET"])) return denied;
         }
 
         // Always await the mining pass: a background promise after an early

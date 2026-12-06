@@ -231,34 +231,11 @@ export async function moveProjectContentSequence(
 ): Promise<string | null> {
   const owner = await currentOwnerId();
   if (!owner) return NOT_SIGNED_IN;
-  const { data: current, error: currentError } = await supabase
-    .from("project_content")
-    .select("id,project_id,sequence_index")
-    .eq("id", id)
-    .eq("user_id", owner)
-    .maybeSingle();
-  if (currentError) return currentError.message;
-  if (!current) return "Video not found";
-
-  let adjacentQuery = supabase
-    .from("project_content")
-    .select("id,sequence_index")
-    .eq("project_id", current.project_id)
-    .eq("user_id", owner);
-  adjacentQuery = direction === "earlier"
-    ? adjacentQuery.lt("sequence_index", current.sequence_index).order("sequence_index", { ascending: false })
-    : adjacentQuery.gt("sequence_index", current.sequence_index).order("sequence_index", { ascending: true });
-  const { data: adjacent, error: adjacentError } = await adjacentQuery.limit(1).maybeSingle();
-  if (adjacentError) return adjacentError.message;
-  if (!adjacent) return null;
-
-  const temporary = -Math.abs(current.sequence_index) - 1_000_000;
-  const first = await supabase.from("project_content").update({ sequence_index: temporary }).eq("id", current.id).eq("user_id", owner);
-  if (first.error) return first.error.message;
-  const second = await supabase.from("project_content").update({ sequence_index: current.sequence_index }).eq("id", adjacent.id).eq("user_id", owner);
-  if (second.error) return second.error.message;
-  const third = await supabase.from("project_content").update({ sequence_index: adjacent.sequence_index }).eq("id", current.id).eq("user_id", owner);
-  return third.error?.message ?? null;
+  const { error } = await supabase.rpc("swap_project_content_sequence", {
+    _content_id: id,
+    _direction: direction,
+  });
+  return error?.message ?? null;
 }
 
 /** Moves one mined video card into another project of the same owner. */

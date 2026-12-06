@@ -1,5 +1,10 @@
 # Roadmap
 
+## Remaining critical security fixes — December 6
+- [x] Apply the seven uploaded QR, payout, confirmation, cron, sequence, audit and health fixes with surgical diffs; migration applied and generated types refreshed.
+- [x] 306 tests pass, 0 fail; automated compilation OK. Real test-account requests reject all four unconfirmed writes; atomic/inverse/concurrent sequence swaps persist correctly and fixtures were removed. Local QR renders without external QR requests using a browser-only checkout fixture. No AI calls or funds transfers performed; manual typecheck omitted because platform compilation is automatic.
+- [ ] Verify funded checkout unlock and an AI audit with configured account keys — requires payment evidence and a test account with working core_brain credentials; no customer funds or AI quota spent for verification.
+
 ## Visual Search & Discover — December 6
 - [x] Add sticky search, six owner-tagged recent terms, popular topics, visual video grids and Top/Videos/Creators/Projects/Topics tabs; preserve lightweight reads and sharing.
 - [x] 295 tests pass; automatic compilation OK. Real signed-in searches, six-term persistence/Clear, all tabs, share dialog and clicked-video player verified. EN/MN/KO empty states and 320/390/1508 layouts verified; sticky form remains visible and last row clears dock. Manual typecheck omitted because the platform runs it automatically; no AI or mined-data writes.

@@ -7,6 +7,7 @@
  * free key instead of answering on someone else's budget.
  */
 import { createFileRoute } from "@tanstack/react-router";
+import { needsArchitectConfirmation } from "@/lib/architect-confirmation";
 import { isValidUuid } from "@/lib/mind-id";
 import { guardApi } from "@/lib/api-guard.server";
 
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/api/diagnose-chat")({
           for (const field of ["projectId", "vaultId", "postId"]) {
             if (s(field) && !isValidUuid(s(field))) return Response.json({ error: `Invalid ${field}` }, { status: 400 });
           }
-          if (body.action === "execute_mind_directive" && args["confirmed"] !== true) return Response.json({ error: "Confirm this directive before executing." }, { status: 400 });
+          if (needsArchitectConfirmation(body.action, args)) return Response.json({ error: "Confirm this action before executing." }, { status: 400 });
           const needsProject = ["health", "fix", "stress"].includes(body.action) || (body.action === "scout" && !s("topic"));
           try {
             const result =

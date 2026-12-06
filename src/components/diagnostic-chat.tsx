@@ -345,7 +345,7 @@ export function DiagnosticChat() {
             <p key={i} className="mt-1"><span className="font-medium text-foreground">{p.question}</span> — {p.answer}</p>
           ))}
           {c.patches.length > 0 && (
-            <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(null, "apply_fix", { vaultId: c.vaultId, patches: c.patches }); }} className={btn}>{copy.apply}</button>
+            <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(null, "apply_fix", { vaultId: c.vaultId, patches: c.patches, confirmed: true }); }} className={btn}>{copy.apply}</button>
           )}
         </div>
       );
@@ -357,7 +357,7 @@ export function DiagnosticChat() {
             <p key={i.id} className="mt-1"><span className={i.count ? "text-destructive" : "text-primary"}>{i.count ? "✗" : "✓"}</span> <span className="text-foreground">{i.label}: {i.count}</span>{i.detail ? <span className="text-muted-foreground"> — {i.detail}</span> : null}</p>
           ))}
           {c.fixable && (
-            <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(copy.healAll, "auto_heal", {}); }} className={btn}>{copy.healAll}</button>
+            <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(copy.healAll, "auto_heal", { confirmed: true }); }} className={btn}>{copy.healAll}</button>
           )}
         </div>
       );
@@ -373,7 +373,7 @@ export function DiagnosticChat() {
       return (
         <div key={key} className={wrap}>
           <p className="text-foreground">{c.name}</p>
-          <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(null, "bind_persona", { projectId: c.projectId, name: c.name }); }} className={btn}>{copy.bind}</button>
+          <button type="button" disabled={done[key]} onClick={() => { setDone((d) => ({ ...d, [key]: true })); void act(null, "bind_persona", { projectId: c.projectId, name: c.name, confirmed: true }); }} className={btn}>{copy.bind}</button>
         </div>
       );
     return (
