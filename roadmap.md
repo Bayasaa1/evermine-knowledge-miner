@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Language placement and Mind feedback — December 6
-- [ ] Move the app language selector to Profile → More; leave video CC unchanged.
-- [ ] Separate comments and reviews, add rating breakdown/filter and collapsible review/spec forms; preserve tables and permissions.
-- [ ] Run unit tests and verify signed-in mobile/desktop language and feedback flows.
+- [x] Move the app language selector to Profile → More; leave video CC unchanged.
+- [x] Separate comments and reviews, add rating breakdown/filter and collapsible review/spec forms; preserve tables and permissions.
+- [x] 293 tests pass; automated typecheck/build OK. Signed-in EN/MN/KO settings and real comment insert/delete verified; temporary comments removed. Mobile/desktop review breakdown/filter verified with browser-only data.
+- [ ] Verify a real eligible review upsert — test account is rejected by existing review RLS (403); permissions and existing records intentionally unchanged.
 
 ## Uploaded mobile overlap and minor bug fixes — December 6
 - [x] Apply the seven requested surgical UI, metadata, thumbnail and stale-deletion fixes.

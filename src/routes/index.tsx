@@ -812,7 +812,7 @@ function HomeFeed() {
                 <X className="h-5 w-5 text-foreground" />
               </button>
             </div>
-            <MindFeedback mindId={mindKey(feedback)} purchased={!!owned[mindKey(feedback)]} />
+            <MindFeedback mindId={mindKey(feedback)} lang={lang} purchased={!!owned[mindKey(feedback)]} />
           </div>
         </div>
       )}
