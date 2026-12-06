@@ -4,7 +4,7 @@
  * counted double), so the richest subjects are visible at a glance.
  * Read-only view over the saved topic map; it never changes data.
  */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, Flame, Loader2, MessageCircleQuestion, MessagesSquare, Play, Sprout } from "lucide-react";
@@ -313,7 +313,7 @@ export function RootTree({ lang, projectId, title }: { lang: Lang; projectId: st
               <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
                 {(["when", "where", "how"] as const).map((k) =>
                   selected.topic?.context?.[k] ? (
-                    <><dt key={k + "t"} className="font-medium text-foreground">{t(k)}</dt><dd key={k} className="text-muted-foreground">{selected.topic.context[k]}</dd></>
+                    <Fragment key={k}><dt className="font-medium text-foreground">{t(k)}</dt><dd className="text-muted-foreground">{selected.topic.context[k]}</dd></Fragment>
                   ) : null,
                 )}
                 {selected.topic.context.factors?.length ? (

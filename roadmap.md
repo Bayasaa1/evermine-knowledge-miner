@@ -1,5 +1,10 @@
 # Roadmap
 
+## Upload consolidation and neutral recall — December 6
+- [x] Share upload/mining retries, retain the selected category, and show audio decode warnings after a 45-second timeout.
+- [x] Remove creator-specific recall terms, key mapped tree fragments, and remove the specified dead paths.
+- [x] 339 unit tests pass, 0 fail; automatic compilation OK. Signed-in private upload verifies the robot category, audio warning, non-retried conflict, and persisted job error on mobile/desktop; temporary records/files removed. AI requests intercepted before execution. Full successful AI mining was not run; manual tsgo omitted under platform rules. Architecture-note save skipped because AGENTS.md is already over its protected size budget.
+
 ## UI latency and legacy credentials — December 6
 - [x] Analytics refreshes once per 30 visible seconds, single-flight, with no one-second render timer; 90 hidden seconds produce zero reads and returning refreshes once.
 - [x] Editors, robot deployment and DiagnosticChat load behind lazy/Suspense only when opened; lightweight Architect launchers no longer import the chat. KnowledgeGraph is already unused with zero live imports, so no replacement map or dead wrapper was added.

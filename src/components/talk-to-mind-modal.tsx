@@ -98,14 +98,12 @@ export function TalkToMindModal({
     setChatMode(nextMode);
     try { localStorage.setItem(`${CHAT_AUTOPILOT_KEY}:mode`, nextMode); } catch { /* private mode */ }
   };
-  const [tick, setTick] = useState(0);
   const [playClip, setPlayClip] = useState<Clip | null>(null);
   const [callMode, setCallMode] = useState<"chat" | "voice" | "video">("chat");
   // How much the AI may add on top of what this mind actually learned.
   // 0 = only the mined records, 100 = the AI fills every gap.
   const { level: aiLevel, setLevel: setAiLevel, max: aiLevelMax } = useMindAiLevel(mindId);
   const [showLevel, setShowLevel] = useState(false);
-  const [showMastery, setShowMastery] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const camRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -335,7 +333,6 @@ export function TalkToMindModal({
     turnsRef.current = [...turnsRef.current, { role: "user", text }];
     setInput("");
     setTicker(plannedSteps({ files: splitAttachments(text).files, links: extractUrls(text), deliverable: detectDeliverable(text) || (extractUrls(text).length ? detectDeliverable(`${text}\n[[link:x|page]]`) : null) }, lang === "mn" || lang === "ko" ? lang : "en"));
-    setTick(0);
     const today = new Date().toISOString().slice(0, 10);
     let record: { day?: string; count?: number } | null = null;
     try { record = JSON.parse(localStorage.getItem(CHAT_AUTOPILOT_KEY) ?? "null"); } catch { record = null; }
@@ -518,10 +515,10 @@ export function TalkToMindModal({
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border px-3 py-2 text-xs">
           <div className="flex min-w-0 items-center gap-1">
-          <button type="button" onClick={() => { setShowMastery(false); if (callMode !== "chat") setCallMode("chat"); }} className={`rounded-full px-3 py-1 ${!showMastery && callMode === "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+          <button type="button" onClick={() => { if (callMode !== "chat") setCallMode("chat"); }} className={`rounded-full px-3 py-1 ${callMode === "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
             💬 {lang === "mn" ? "Чат" : lang === "ko" ? "채팅" : "Chat"}
           </button>
-          <button type="button" onClick={() => { setShowMastery(false); void mergeCurrentSession(); setCallMode("voice"); }} className={`rounded-full px-3 py-1 ${!showMastery && callMode !== "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+          <button type="button" onClick={() => { void mergeCurrentSession(); setCallMode("voice"); }} className={`rounded-full px-3 py-1 ${callMode !== "chat" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
             📞 {lang === "mn" ? "Дуудлага" : lang === "ko" ? "통화" : "Call"}
           </button>
           </div>
@@ -689,7 +686,7 @@ export function TalkToMindModal({
           {busy && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status" aria-live="polite">
               <Loader2 className="h-4 w-4 animate-spin" aria-label="Replying" />
-              {ticker.length > 0 && <span>[{Math.min(tick, ticker.length - 1) + 1}/{ticker.length}] {ticker[Math.min(tick, ticker.length - 1)]}</span>}
+              {ticker.length > 0 && <span>[1/{ticker.length}] {ticker[0]}</span>}
             </div>
           )}
           {!busy && messages.length > 0 && messages[messages.length - 1]?.role === "agent" && (
@@ -730,7 +727,7 @@ export function TalkToMindModal({
             {attachError && <span className="text-destructive">{attachError}</span>}
           </div>
         )}
-        {!showMastery && callMode === "chat" && (
+        {callMode === "chat" && (
           <DiagnosticChips category={mindCategory} lang={lang} disabled={busy} onPick={pickDiagnostic} />
         )}
         <div className="flex items-center gap-2 border-t border-border p-3">

@@ -11,6 +11,19 @@ const topics: RecallTopic[] = [
   { id: "deep", title: "Deduplication", parentId: "quality", group: "Technology", summary: "", facts: [fact("Deduplication removes repeated training examples.")] },
 ];
 describe("branch fact recall", () => {
+  it("routes other creators' vocabulary from facts with neutral spelling tolerance", () => {
+    const project: RecallTopic[] = [
+      { id: "irrelevant", title: "Travel", group: "Lessons", summary: "", facts: [fact("Planes fly between cities.")] },
+      { id: "music", title: "Music lessons", group: "Lessons", summary: "", facts: [fact("Oboe reeds require careful adjustment.")] },
+    ];
+    const before = JSON.stringify(project);
+    const result = recallBranch(project, "Explain oboe", []);
+    assert.ok(result.titles[0]?.includes("Music lessons"));
+    assert.ok(result.facts.some((f) => f.includes("reeds")));
+    assert.equal(JSON.stringify(project), before);
+    const typo = recallBranch(project, "Explain oboe reedz", []);
+    assert.ok(typo.facts.some((f) => f.includes("reeds")));
+  });
   it("uses at most eight topic chunks and retains the latest-query deep match", () => {
     const many: RecallTopic[] = Array.from({ length: 20 }, (_, i) => ({ id: String(i), ...(i ? { parentId: "0" } : {}), title: `Branch ${i}`, group: "Test", summary: "", facts: [fact(i === 19 ? "Deduplication concrete detail" : `record-${i}`)] }));
     const before = JSON.stringify(many);

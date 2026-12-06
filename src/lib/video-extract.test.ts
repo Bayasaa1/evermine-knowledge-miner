@@ -1,10 +1,16 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { DECODE_TIMEOUT_MS, withDecodeTimeout, encodeWav, frameTimes, planWindows } from "./video-extract";
+import { DECODE_TIMEOUT_MS, withDecodeTimeout, audioDecodeResult, encodeWav, frameTimes, planWindows } from "./video-extract";
 
 describe("uploaded video parts", () => {
-  test("decoding has a hard 15-second limit", () => {
-    assert.equal(DECODE_TIMEOUT_MS, 15000);
+  test("decoding has a hard 45-second limit", () => {
+    assert.equal(DECODE_TIMEOUT_MS, 45000);
+  });
+  test("a timed-out audio decoder returns an explicit skipped flag", async () => {
+    assert.deepEqual(await audioDecodeResult(withDecodeTimeout(new Promise(() => {}), 5)), { audio: null, audioSkipped: true });
+  });
+  test("successful audio decoding does not mark sound skipped", async () => {
+    assert.deepEqual(await audioDecodeResult(Promise.resolve("sound")), { audio: "sound", audioSkipped: false });
   });
   test("a stalled decoder rejects instead of hanging", async () => {
     await assert.rejects(withDecodeTimeout(new Promise(() => {}), 5), /timed out/);

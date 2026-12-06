@@ -10,11 +10,11 @@ export const PART_SECONDS = 300;
 export const AUDIO_RATE = 12_000;
 export const FRAMES_PER_PART = 24;
 export const FRAME_WIDTH = 512;
-export const DECODE_TIMEOUT_MS = 15_000;
+export const DECODE_TIMEOUT_MS = 45_000;
 
 export function withDecodeTimeout<T>(work: Promise<T>, timeoutMs = DECODE_TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Video decoding timed out after 15 seconds.")), timeoutMs);
+    const timer = setTimeout(() => reject(new Error(`Video decoding timed out after ${timeoutMs / 1000} seconds.`)), timeoutMs);
     work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
@@ -24,7 +24,7 @@ export function waitForVideo(v: HTMLVideoElement, event: "loadeddata" | "loadedm
     const cleanup = () => { clearTimeout(timer); v.removeEventListener(event, done); v.removeEventListener("error", fail); };
     const done = () => { cleanup(); resolve(); };
     const fail = () => { cleanup(); reject(new Error("This video file could not be decoded.")); };
-    const timer = setTimeout(() => { cleanup(); reject(new Error("Video decoding timed out after 15 seconds.")); }, DECODE_TIMEOUT_MS);
+    const timer = setTimeout(() => { cleanup(); reject(new Error(`Video decoding timed out after ${DECODE_TIMEOUT_MS / 1000} seconds.`)); }, DECODE_TIMEOUT_MS);
     v.addEventListener(event, done);
     v.addEventListener("error", fail);
     try { start(); } catch { fail(); }
@@ -77,9 +77,16 @@ export function bytesToBase64(bytes: Uint8Array): string {
 export type ExtractedPart = PartWindow & {
   frames: { t: number; jpeg: string }[];
   audioWav: string | null;
+  audioSkipped: boolean;
 };
 
-export type ExtractProgress = { stage: "audio" | "frames"; done: number; total: number };
+export type ExtractProgress = { stage: "audio" | "frames"; done: number; total: number; audioSkipped?: boolean };
+
+/** Preserve a visible warning whenever sound decoding fails, including timeouts. */
+export async function audioDecodeResult<T>(work: Promise<T>): Promise<{ audio: T | null; audioSkipped: boolean }> {
+  try { return { audio: await work, audioSkipped: false }; }
+  catch { return { audio: null, audioSkipped: true }; }
+}
 
 /** Reads the video length without loading the whole file. */
 export function readDuration(file: File): Promise<number> {
@@ -137,8 +144,12 @@ export async function* extractParts(
   const duration = await readDuration(file);
   const windows = (plan?.length ? plan : planWindows(duration)).filter((w) => w.index >= fromIndex);
   onProgress?.({ stage: "audio", done: 0, total: 1 });
-  const audio = await decodeMonoAudio(file);
-  onProgress?.({ stage: "audio", done: 1, total: 1 });
+  const decoded = await audioDecodeResult(decodeMonoAudio(file).then((audio) => {
+    if (!audio) throw new Error("Audio could not be decoded.");
+    return audio;
+  }));
+  const { audio, audioSkipped } = decoded;
+  onProgress?.({ stage: "audio", done: 1, total: 1, audioSkipped });
 
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
@@ -168,7 +179,7 @@ export async function* extractParts(
         const to = Math.min(audio.length, Math.ceil(win.endSec * AUDIO_RATE));
         if (to > from) audioWav = bytesToBase64(encodeWav(audio.getChannelData(0).slice(from, to), AUDIO_RATE));
       }
-      yield { ...win, frames, audioWav };
+      yield { ...win, frames, audioWav, audioSkipped };
     }
   } finally {
     video.removeAttribute("src"); video.load();

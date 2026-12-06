@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { fixMinedVideo, listSubtitleHealth, remineFromScratch, repairTimings, retimeContent, type SubtitleHealthRow } from "@/lib/retime.functions";
+import { fixMinedVideo, listSubtitleHealth, remineFromScratch, type SubtitleHealthRow } from "@/lib/retime.functions";
 import { pickCopy, useLang } from "@/lib/i18n";
 import type { MineProblem } from "@/lib/subtitle-health";
 import { OwnerSpeakerPicker } from "@/components/owner-speaker-picker";
@@ -91,39 +91,17 @@ const STATUS: Record<SubtitleHealthRow["status"], { label: string; tone: string 
 export function SubtitleHealth({ personaId }: { personaId?: string | null }) {
   const client = useQueryClient();
   const load = useServerFn(listSubtitleHealth);
-  const retime = useServerFn(retimeContent);
-  const repair = useServerFn(repairTimings);
   const geminiFix = useServerFn(fixMinedVideo);
   const { lang } = useLang();
   const t = pickCopy(FIX_COPY, lang);
 
   /** The panel stays folded away until the creator asks for it. */
   const [open, setOpen] = useState(false);
-  /** Rows where the creator explicitly asked to see the paid option. */
-  const [showPaid, setShowPaid] = useState<string[]>([]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["subtitle-health"],
     queryFn: () => load(),
     enabled: open,
-  });
-
-  const fixTimings = useMutation({
-    mutationFn: async (v: { contentId: string; mode: "free" | "ai" }) => {
-      if (v.mode === "free") return repair({ data: { contentId: v.contentId } });
-      return retime({ data: { contentId: v.contentId } });
-    },
-    onSuccess: (row, v) => {
-      toast.success(
-        row.status === "synced"
-          ? `“${row.title.slice(0, 40)}” is back in sync${v.mode === "free" ? " (estimated timings)" : ""}.`
-          : `Repaired, but ${row.untimed + row.outOfOrder} of ${row.total} lines still drift.`,
-      );
-      void client.invalidateQueries({ queryKey: ["subtitle-health"] });
-      void client.invalidateQueries({ queryKey: ["feed"] });
-      void client.invalidateQueries({ queryKey: ["vaults"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
   });
 
   const fixMine = useMutation({
@@ -195,8 +173,6 @@ export function SubtitleHealth({ personaId }: { personaId?: string | null }) {
             {rows.map((row) => {
               // A video with no speech at all (stretching, robot demos) is not broken.
               const badge = row.total === 0 ? { label: "No speech · visual", tone: "border-border bg-muted text-muted-foreground" } : STATUS[row.status];
-              const busy = fixTimings.isPending && fixTimings.variables?.contentId === row.contentId;
-              const paidVisible = row.status !== "synced" || showPaid.includes(row.contentId);
               return (
                 <li
                   key={row.contentId}

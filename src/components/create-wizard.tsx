@@ -3,16 +3,16 @@ import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { Camera, Link2, Loader2, Monitor, Square, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { apiFetch } from "@/lib/api-fetch";
 import { reportUploadMiningError, startUploadMining } from "@/lib/native-mining.functions";
-import { inspectVideoFile, uploadNativeVideoToStorage } from "@/lib/mine-file";
-import { extractParts } from "@/lib/video-extract";
+import { inspectVideoFile } from "@/lib/mine-file";
+import { AUDIO_SKIPPED_WARNING, runNativeUpload } from "@/lib/native-upload-flow";
 import { NativeMiningPills, type NativeStage } from "@/components/mining-wizard";
 
 import { Bot, Brain, PhoneCall, Megaphone, Gamepad2, ChevronRight, Dumbbell } from "lucide-react";
 
 import {
   ACTIVE_CATEGORIES,
+  getCreationCategory,
   CATEGORY_LABELS,
   type CreationCategory,
 } from "@/lib/creation-category";
@@ -145,6 +145,7 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
   const [sourceType, setSourceType] = useState<"native_upload" | "camera_record">("native_upload");
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
+  const [audioSkipped, setAudioSkipped] = useState(false);
   const [stage, setStage] = useState<NativeStage>("idle");
   const [pct, setPct] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -183,7 +184,7 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
   useEffect(() => () => { if (replay) URL.revokeObjectURL(replay); }, [replay]);
 
   const accept = async (f: File, kind: "native_upload" | "camera_record") => {
-    setError(""); setStage("idle"); setInfo(null);
+    setError(""); setAudioSkipped(false); setStage("idle"); setInfo(null);
     const pre = validateVideo(f.type, f.name, f.size);
     if (pre) { setError(t[pre]); return; }
     try {
@@ -237,39 +238,29 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
     if (!userId) { setError(t.signIn); return; }
     if (!file || !personaId || !projectId || !title.trim()) { setError(t.need); return; }
     setBusy(true); setError(""); setPct(0);
-    let jobId: string | null = null;
+    setAudioSkipped(false);
     try {
       setStage("upload");
       const meta = await inspectVideoFile(file).catch(() => null);
-      const { storagePath, thumbnailPath } = await uploadNativeVideoToStorage(file, meta?.thumbnailBlob ?? null, userId, projectId, setPct);
-      const durationSec = meta?.durationSeconds ?? info?.duration ?? 0;
-      const job = await startMining({
-        data: { personaId, projectId, storagePath, thumbnailPath, title: title.trim(), durationSec, sourceType, category: "knowledge", language: lang },
+      await runNativeUpload({
+        file, userId, personaId, projectId, title: title.trim(), sourceType,
+        category: getCreationCategory(), language: lang,
+        durationSec: meta?.durationSeconds ?? info?.duration ?? 0,
+        thumbnail: meta?.thumbnailBlob ?? null,
+        startMining, reportError,
+        onUploadProgress: setPct,
+        onExtractProgress: (progress) => {
+          if (progress.audioSkipped) setAudioSkipped(true);
+          setStage((s) => (s === "mine" ? s : "extract"));
+          if (progress.stage === "audio") setPct(0);
+        },
+        onMinePart: () => setStage("mine"),
+        onMineProgress: setPct,
+        onAudioSkipped: () => setAudioSkipped(true),
       });
-      jobId = job.jobId;
-      const total = job.plan.length;
-      setStage("extract"); setPct(0);
-      for await (const part of extractParts(file, () => setStage((s) => (s === "mine" ? s : "extract")), job.plan)) {
-        setStage("mine");
-        let attempt = 0;
-        for (;;) {
-          const res = await apiFetch("/api/native-mine", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jobId: job.jobId, index: part.index, frames: part.frames, audioWav: part.audioWav, thumbnailPath, durationSec, sourceType }),
-          });
-          const out = (await res.json().catch(() => ({}))) as { error?: string };
-          if (res.ok) break;
-          attempt += 1;
-          if (attempt >= 3 || res.status === 404 || res.status === 409) throw new Error(out.error ?? `HTTP ${res.status}`);
-          await new Promise((r) => setTimeout(r, 15_000 * attempt));
-        }
-        setPct(Math.round(((part.index + 1) / total) * 100));
-      }
       setStage("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      if (jobId) await reportError({ data: { jobId, message: (e instanceof Error ? e.message : String(e)).slice(0, 500) } }).catch(() => {});
       setStage("idle");
     } finally {
       setBusy(false);
@@ -390,6 +381,7 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
           )}
         </>
       )}
+      {audioSkipped && <p role="alert" className="mt-3 text-sm text-warn">{pickCopy(AUDIO_SKIPPED_WARNING, lang)}</p>}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
     </section>
   );

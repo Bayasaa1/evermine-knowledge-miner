@@ -13,7 +13,6 @@ import {
   contextsFor,
   defaultAssessmentFor,
   focusesFor,
-  wantsSpeakerNames,
   type Assessment,
   type VideoMetadata,
 } from "@/lib/mining-jobs";
@@ -277,7 +276,6 @@ export function MiningWizard({
           </div>
         </fieldset>
 
-        {(true || wantsSpeakerNames(state.videoContext)) && (
           <label className="mt-4 block">
             <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{t.speaker}</span>
             <input
@@ -288,7 +286,6 @@ export function MiningWizard({
             />
             <span className="mt-1 block text-xs text-muted-foreground">{t.speakerHint}</span>
           </label>
-        )}
 
         <label className="mt-4 block">
           <span className="text-xs font-medium uppercase tracking-widest text-muted-foreground">{t.custom}</span>

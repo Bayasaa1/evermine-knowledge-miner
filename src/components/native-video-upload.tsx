@@ -7,11 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Camera, CheckCircle2, Film, Loader2, Square, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { apiFetch } from "@/lib/api-fetch";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { reportUploadMiningError, startUploadMining } from "@/lib/native-mining.functions";
-import { extractParts, readDuration, type ExtractProgress } from "@/lib/video-extract";
-import { uploadNativeVideoToStorage } from "@/lib/mine-file";
+import { readDuration } from "@/lib/video-extract";
+import { AUDIO_SKIPPED_WARNING, runNativeUpload } from "@/lib/native-upload-flow";
+import { getCreationCategory } from "@/lib/creation-category";
 
 const copy = {
   en: {
@@ -62,6 +62,7 @@ export function NativeVideoUpload({ lang }: { lang: Lang }) {
   const [stage, setStage] = useState("");
   const [pct, setPct] = useState(0);
   const [error, setError] = useState("");
+  const [audioSkipped, setAudioSkipped] = useState(false);
   const [finished, setFinished] = useState(false);
   const [recording, setRecording] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
@@ -89,6 +90,7 @@ export function NativeVideoUpload({ lang }: { lang: Lang }) {
   const chooseFile = (f: File | null) => {
     if (!f) return;
     setFile(f);
+    setAudioSkipped(false);
     setSourceType("native_upload");
     setFinished(false);
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, "").slice(0, 200));
@@ -129,46 +131,28 @@ export function NativeVideoUpload({ lang }: { lang: Lang }) {
     if (!userId) { setError(t.signIn); return; }
     if (!file || !personaId || !projectId || !title.trim()) { setError(t.needPick); return; }
     setBusy(true); setError(""); setFinished(false); setPct(0);
-    let jobId: string | null = null;
+    setAudioSkipped(false);
     try {
       setStage(t.uploading);
       const durationSec = await readDuration(file);
-      const { storagePath } = await uploadNativeVideoToStorage(file, null, userId, projectId);
-
-      const job = await startMining({
-        data: { personaId, projectId, storagePath, thumbnailPath: null, title: title.trim(), durationSec, sourceType, category: "knowledge", language: lang },
+      await runNativeUpload({
+        file, userId, personaId, projectId, title: title.trim(), durationSec, sourceType,
+        category: getCreationCategory(), language: lang, thumbnail: null,
+        startMining, reportError,
+        onUploadProgress: setPct,
+        onExtractProgress: (progress) => {
+          if (progress.audioSkipped) setAudioSkipped(true);
+          setStage(progress.stage === "audio" ? t.sound : t.frames);
+          if (progress.stage === "audio") setPct(0);
+        },
+        onMinePart: (index, total) => setStage(`${t.mining} ${index + 1}/${total}`),
+        onMineProgress: setPct,
+        onAudioSkipped: () => setAudioSkipped(true),
       });
-      jobId = job.jobId;
-
-      let thumbnailPath: string | null = null;
-
-      const total = job.plan.length;
-      const onProgress = (p: ExtractProgress) => {
-        if (p.stage === "audio") { setStage(t.sound); return; }
-        setStage(t.frames);
-      };
-      for await (const part of extractParts(file, onProgress, job.plan)) {
-        setStage(`${t.mining} ${part.index + 1}/${total}`);
-        let attempt = 0;
-        for (;;) {
-          const res = await apiFetch("/api/native-mine", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jobId: job.jobId, index: part.index, frames: part.frames, audioWav: part.audioWav, thumbnailPath, durationSec, sourceType }),
-          });
-          const out = (await res.json().catch(() => ({}))) as { error?: string };
-          if (res.ok) break;
-          attempt += 1;
-          if (attempt >= 3 || res.status === 404 || res.status === 409) throw new Error(out.error ?? `HTTP ${res.status}`);
-          await new Promise((r) => setTimeout(r, 15_000 * attempt));
-        }
-        setPct(Math.round(((part.index + 1) / total) * 100));
-      }
       setFinished(true);
       setStage(t.done);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      if (jobId) await reportError({ data: { jobId, message: (e instanceof Error ? e.message : String(e)).slice(0, 500) } }).catch(() => {});
     } finally {
       setBusy(false);
     }
@@ -240,6 +224,7 @@ export function NativeVideoUpload({ lang }: { lang: Lang }) {
           {busy && <p className="mt-2 text-xs text-muted-foreground">{t.keep}</p>}
         </div>
       )}
+      {audioSkipped && <p role="alert" className="mt-3 text-sm text-warn">{pickCopy(AUDIO_SKIPPED_WARNING, lang)}</p>}
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
     </section>
   );
