@@ -87,8 +87,10 @@ export async function extractVoiceSample(
   video.preload = "auto";
 
   let audioCtx: AudioContext | null = null;
+  let tick: ReturnType<typeof setInterval> | null = null;
 
   const cleanup = () => {
+    if (tick !== null) clearInterval(tick);
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -154,11 +156,11 @@ export async function extractVoiceSample(
       if (recorder.state !== "inactive") recorder.stop();
       video.pause();
     };
-    const tick = setInterval(() => {
+    tick = setInterval(() => {
       const elapsed = video.currentTime - begin;
-      opts.onProgress?.(Math.max(0, Math.min(dur, elapsed)));
+      if (document.visibilityState === "visible") opts.onProgress?.(Math.max(0, Math.min(dur, elapsed)));
       if (opts.signal?.aborted || elapsed >= dur || video.ended) {
-        clearInterval(tick);
+        if (tick !== null) clearInterval(tick);
         stop();
       }
     }, 250);

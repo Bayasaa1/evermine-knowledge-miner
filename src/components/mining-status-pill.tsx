@@ -30,6 +30,7 @@ export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
     enabled: isAuthenticated && Boolean(userId),
     // Poll only while something is mining; idle accounts refresh on focus.
     refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE.includes(j.status)) ? 8_000 : false),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     // Keep the last known jobs on screen while a refetch is in flight, so the
     // pill never blinks away between polls of the SAME account's list.

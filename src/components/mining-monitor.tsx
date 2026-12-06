@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pause, Play, Square, CheckCircle2, AlertTriangle, Clock, Trash2, Zap, ArrowUpToLine } from "lucide-react";
@@ -127,8 +128,9 @@ export function MiningMonitor({ lang = "en", embedded = false }: { lang?: Lang; 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["mining-jobs", userId],
     queryFn: () => fetchJobs(),
-    // Poll while the tab is open; the worker keeps going when it is not.
-    refetchInterval: 4_000,
+    // Poll only live work in a visible tab; the worker continues independently.
+    refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000),
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     enabled: isAuthenticated && Boolean(userId),
   });

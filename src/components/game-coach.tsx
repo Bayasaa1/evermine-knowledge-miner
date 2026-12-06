@@ -1,6 +1,7 @@
 import { MindDownloadButtons } from "@/components/mind-download-buttons";
 import { MasteryChallengeButton } from "@/components/mastery-challenge-panel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { Eye, Loader2, Mic, Square, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,7 +76,8 @@ export function GameCoach({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<(() => void) | null>(null);
+  const flightRef = useRef(false);
   const heardRef = useRef("");
   const recRef = useRef<{ stop: () => void } | null>(null);
 
@@ -86,10 +88,11 @@ export function GameCoach({
   const genRef = useRef(0);
   const stop = useCallback(() => {
     genRef.current += 1;
-    timerRef.current && clearInterval(timerRef.current);
+    timerRef.current?.();
     timerRef.current = null;
     recRef.current?.stop();
     recRef.current = null;
+    streamRef.current?.getVideoTracks().forEach((tr) => tr.removeEventListener("ended", stop));
     streamRef.current?.getTracks().forEach((tr) => tr.stop());
     streamRef.current = null;
     setRunning(false);
@@ -103,7 +106,7 @@ export function GameCoach({
 
   const snapshot = useCallback(async () => {
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || !streamRef.current) return;
+    if (flightRef.current || document.visibilityState !== "visible" || !video || video.videoWidth === 0 || !streamRef.current) return;
     const gen = genRef.current;
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 960 / video.videoWidth);
@@ -115,6 +118,7 @@ export function GameCoach({
     const image = canvas.toDataURL("image/jpeg", 0.6);
     const heard = heardRef.current;
     heardRef.current = "";
+    flightRef.current = true;
     setBusy(true);
     try {
       const res = await apiFetch("/api/mind-coach", {
@@ -151,7 +155,8 @@ export function GameCoach({
     } catch {
       setError("Could not reach the coach.");
     } finally {
-      setBusy(false);
+      flightRef.current = false;
+      if (gen === genRef.current) setBusy(false);
     }
   }, [brain, lang, mindName, playbook, stop]);
 
@@ -171,12 +176,13 @@ export function GameCoach({
         video.srcObject = display;
         await video.play().catch(() => undefined);
       }
+      if (gen !== genRef.current) return;
       display.getVideoTracks()[0]?.addEventListener("ended", stop);
 
       // Mic: local speech-to-text so the coach can react to what you said.
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!streamRef.current) {
+        if (gen !== genRef.current || !streamRef.current) {
           mic.getTracks().forEach((tr) => tr.stop());
           return;
         }
@@ -205,9 +211,10 @@ export function GameCoach({
         setMicOn(false);
       }
 
+      if (gen !== genRef.current) return;
       setRunning(true);
       void snapshot();
-      timerRef.current = setInterval(() => void snapshot(), 5000);
+      timerRef.current = startVisibleInterval(() => void snapshot(), 5000);
     } catch {
       setError("Screen share was cancelled or blocked.");
     }

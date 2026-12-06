@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import { Camera, Link2, Loader2, Monitor, Square, Upload } from "lucide-react";
@@ -177,8 +178,8 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
 
   useEffect(() => {
     if (!recording) return;
-    const id = setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => clearInterval(id);
+    const began = Date.now();
+    return startVisibleInterval(() => setElapsed(Math.floor((Date.now() - began) / 1000)), 1000);
   }, [recording]);
 
   useEffect(() => () => { if (replay) URL.revokeObjectURL(replay); }, [replay]);

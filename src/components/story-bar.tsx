@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { toast } from "sonner";
 
 import { createStory, deleteStory, listStories, type UserStory } from "@/lib/community";
@@ -55,8 +56,7 @@ export function StoryBar() {
   useEffect(() => {
     refresh();
     // Story links last 2 minutes; re-sign them before they expire.
-    const t = setInterval(refresh, 90_000);
-    return () => clearInterval(t);
+    return startVisibleInterval(refresh, 90_000);
   }, [refresh]);
 
   const pick = () => {

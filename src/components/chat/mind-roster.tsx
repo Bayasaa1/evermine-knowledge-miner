@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { Brain, Loader2, Plus, RefreshCw, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,12 +39,16 @@ export function MindRoster({ ids, onChange, refreshToken = 0, onResult, rosterOn
     const token = ++generation.current; setDirectives([]); setError(""); setConfirming(null);
     if (!userId || rosterOnly) return;
     let cancelled = false;
+    let checking = false;
     const check = async () => {
+      if (cancelled || checking || document.visibilityState !== "visible") return;
+      checking = true;
       try { const data = await request("mind_roster"); if (!cancelled && generation.current === token) { setChoices(data.minds ?? []); setDirectives(data.directives ?? []); setError(""); } }
       catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : String(e)); }
+      finally { checking = false; }
     };
-    void check(); const timer = window.setInterval(() => void check(), 60_000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    void check(); const stopTimer = startVisibleInterval(() => void check(), 60_000);
+    return () => { cancelled = true; stopTimer(); };
   }, [userId, rosterKey, lang, refreshToken, rosterOnly, operatorMindId]);
   async function execute(list: MindDirective[]) {
     setConfirming(null); setBusy(true); setError("");

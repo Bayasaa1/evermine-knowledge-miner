@@ -3,6 +3,7 @@
  * was closed) shown right inside My Vaults, with its parts and controls.
  */
 import { useState } from "react";
+import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, ChevronUp, Loader2, Pause, Play, Square } from "lucide-react";
@@ -25,7 +26,8 @@ export function VaultMiningQueue({ lang = "en", personaId }: { lang?: Lang; pers
     queryKey: ["mining-jobs", user?.id ?? "anon"],
     enabled: !!user,
     queryFn: () => fetchJobs(),
-    refetchInterval: 5_000,
+    refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 5_000),
+    refetchIntervalInBackground: false,
   });
   const c = (en: string, mn: string, ko: string) => pickCopy({ en, mn, ko }, lang);
   const list = jobs.filter(

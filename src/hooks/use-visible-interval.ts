@@ -1,5 +1,29 @@
 import { useEffect, useRef } from "react";
 
+export function activeMiningInterval(jobs: readonly { status: string }[], delayMs: number): number | false {
+  return jobs.some((job) => ["queued", "running", "paused_quota"].includes(job.status)) ? delayMs : false;
+}
+
+/** Imperative counterpart for media sessions; disposing removes both timer and listener. */
+export function startVisibleInterval(callback: () => void, delayMs: number, target = document): () => void {
+  let id: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+  const stop = () => { if (id !== null) clearInterval(id); id = null; };
+  const start = () => {
+    if (!disposed && id === null) id = setInterval(() => {
+      if (!disposed && target.visibilityState === "visible") callback();
+    }, delayMs);
+  };
+  const onVisibility = () => {
+    if (disposed) return;
+    if (target.visibilityState === "visible") { callback(); start(); }
+    else stop();
+  };
+  if (target.visibilityState === "visible") start();
+  target.addEventListener("visibilitychange", onVisibility);
+  return () => { if (disposed) return; disposed = true; stop(); target.removeEventListener("visibilitychange", onVisibility); };
+}
+
 /**
  * setInterval that only runs while the tab is actually visible.
  *
@@ -13,30 +37,6 @@ export function useVisibleInterval(callback: () => void, delayMs: number, enable
 
   useEffect(() => {
     if (!enabled || delayMs <= 0 || typeof document === "undefined") return;
-    let id: ReturnType<typeof setInterval> | null = null;
-
-    const stop = () => {
-      if (id !== null) clearInterval(id);
-      id = null;
-    };
-    const start = () => {
-      if (id !== null) return;
-      id = setInterval(() => cb.current(), delayMs);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        cb.current();
-        start();
-      } else {
-        stop();
-      }
-    };
-
-    if (document.visibilityState === "visible") start();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      stop();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    return startVisibleInterval(() => cb.current(), delayMs);
   }, [delayMs, enabled]);
 }

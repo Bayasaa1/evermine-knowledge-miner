@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { ExternalLink, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from "lucide-react";
 
 /**
@@ -227,11 +228,10 @@ function YouTubeStageImpl({
 
   useEffect(() => {
     if (!ready || !active || !onTime) return;
-    const id = window.setInterval(() => {
+    return startVisibleInterval(() => {
       const p = player.current;
       if (p) onTime(p.getCurrentTime(), typeof p.getDuration === "function" ? p.getDuration() : 0);
     }, 500);
-    return () => window.clearInterval(id);
   }, [ready, active, onTime]);
 
   useEffect(() => {

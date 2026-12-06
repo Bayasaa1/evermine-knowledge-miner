@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { scopedKey } from "@/lib/user-scope";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { toast } from "sonner";
 import { AccountMenu } from "@/components/account-menu";
 import { ShareTrigger } from "@/components/share-trigger";
@@ -1019,12 +1020,14 @@ function Index() {
   const [source, setSource] = useState<{ name: string; size: number } | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
   const [voiceSample, setVoiceSample] = useState<VoiceSample | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceProgress, setVoiceProgress] = useState(0);
+  const voiceAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => voiceAbortRef.current?.abort(), []);
   const [ownership, setOwnership] = useState<Ownership>(() => ({ ...createOwnership(), mindId: "" }));
   const [keys, setKeys] = useState<ApiKeyEntry[]>([]);
   const keysRef = useRef<ApiKeyEntry[]>([]);
@@ -1054,7 +1057,7 @@ function Index() {
 
   const stopTimer = useCallback(() => {
     if (timerRef.current) {
-      clearInterval(timerRef.current);
+      timerRef.current();
       timerRef.current = null;
     }
   }, []);
@@ -1388,7 +1391,7 @@ function Index() {
       setCurrentPiece(startIndex + 1);
       setElapsed(0);
       startedAtRef.current = Date.now();
-      timerRef.current = setInterval(() => setElapsed((Date.now() - startedAtRef.current) / 1000), 250);
+      timerRef.current = startVisibleInterval(() => setElapsed((Date.now() - startedAtRef.current) / 1000), 250);
       addLog(
         "info",
         startIndex > 0
@@ -1663,9 +1666,13 @@ function Index() {
     const start = best ? (parseTimestamp(best.start) ?? 0) : 0;
     setVoiceBusy(true);
     setVoiceProgress(0);
+    const controller = new AbortController();
+    voiceAbortRef.current?.abort();
+    voiceAbortRef.current = controller;
     addLog("info", `Extracting a 60s voice sample from ${formatDuration(start)} with background music filtered out (local, no upload)...`);
     try {
-      const sample = await extractVoiceSample(file, start, 60, { onProgress: setVoiceProgress });
+      const sample = await extractVoiceSample(file, start, 60, { signal: controller.signal, onProgress: (seconds) => { if (!controller.signal.aborted) setVoiceProgress(seconds); } });
+      if (controller.signal.aborted) { URL.revokeObjectURL(sample.url); return; }
       setVoiceSample((prev) => {
         if (prev) URL.revokeObjectURL(prev.url);
         return sample;
@@ -1673,10 +1680,12 @@ function Index() {
       setStatusNote("noteSampleReady");
       addLog("info", `Voice sample ready (${(sample.size / 1024).toFixed(0)} KB, ${sample.mimeType}${sample.speechFiltered ? ", music filtered" : ""}).`);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setStatusNote("noteSampleFailed");
       addLog("error", `Voice sample failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
-      setVoiceBusy(false);
+      if (voiceAbortRef.current === controller) voiceAbortRef.current = null;
+      if (!controller.signal.aborted) setVoiceBusy(false);
     }
   }, [file, voiceBusy, results, addLog]);
 

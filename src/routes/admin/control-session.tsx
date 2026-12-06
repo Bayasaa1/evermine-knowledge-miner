@@ -33,6 +33,7 @@ function ControlSession() {
     queryKey: ["admin-control-session"],
     queryFn: () => fetchData(),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     retry: false,
   });
 

@@ -144,6 +144,7 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
     queryFn: () => fetchJobs(),
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false),
+    refetchIntervalInBackground: false,
     staleTime: 30_000,
   });
 
@@ -153,6 +154,7 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
     queryFn: () => fetchUpdates(),
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     staleTime: 60_000,
   });
 

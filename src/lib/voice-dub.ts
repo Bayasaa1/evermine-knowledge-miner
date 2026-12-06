@@ -32,6 +32,7 @@ export function startDub(opts: {
   let stopped = false;
   let ctx: AudioContext | null = null;
   let raf = 0;
+  let finishSpeech: (() => void) | null = null;
 
   const done = (async () => {
     try {
@@ -70,8 +71,9 @@ export function startDub(opts: {
           if (voices.length === 0) {
             // Voices load lazily on first use, especially on phones.
             await new Promise<void>((resolve) => {
-              const t = setTimeout(resolve, 1200);
-              window.speechSynthesis.onvoiceschanged = () => { clearTimeout(t); resolve(); };
+              const finish = () => { clearTimeout(t); window.speechSynthesis.removeEventListener("voiceschanged", finish); resolve(); };
+              const t = setTimeout(finish, 1200);
+              window.speechSynthesis.addEventListener("voiceschanged", finish);
             });
             voices = window.speechSynthesis.getVoices();
           }
@@ -101,21 +103,11 @@ export function startDub(opts: {
           };
           animate();
           await new Promise<void>((resolve) => {
-            utter.onend = () => resolve();
-            utter.onerror = () => { clearInterval(watch); resolve(); };
+            const finish = () => { utter.onend = null; utter.onerror = null; finishSpeech = null; resolve(); };
+            finishSpeech = finish;
+            utter.onend = finish;
+            utter.onerror = finish;
             window.speechSynthesis.speak(utter);
-            // A stop() during speech cancels the utterance.
-            const watch = setInterval(() => {
-              if (stopped) {
-                window.speechSynthesis.cancel();
-                clearInterval(watch);
-                resolve();
-              }
-            }, 150);
-            utter.onend = () => {
-              clearInterval(watch);
-              resolve();
-            };
           });
           window.clearTimeout(raf);
           opts.onViseme?.(0);
@@ -235,6 +227,7 @@ export function startDub(opts: {
       window.clearTimeout(raf);
       cancelAnimationFrame(raf);
       window.speechSynthesis?.cancel();
+      finishSpeech?.();
       void ctx?.close().catch(() => {});
       ctx = null;
       opts.onViseme?.(0);

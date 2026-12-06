@@ -1,5 +1,10 @@
 # Roadmap
 
+## Encoding and timer integrity — December 6
+- [x] Confirm the three named files are valid UTF-8 with no NUL or replacement characters; leave encoding unchanged.
+- [x] Gate recurring browser work with the existing visibility helper, stop idle mining queries, explicitly disable hidden query polling, and remove speech cancellation polling/listener retention. Preserve active media stop checks; cancel local voice extraction on creator-page unmount. Exported standalone HTML/bot template timers are not active app timers and remain unchanged.
+- [x] 345 tests pass, 0 fail; automatic compilation OK. Real signed-in mining monitor: idle has no timer, live has one 4-second timer, hidden tab makes zero new polling requests for 16 seconds, returning refreshes, navigating away removes the monitor timer. Test records removed; no AI calls. Manual tsgo not run under platform rules. Two encoding-only files are untouched; use-mind-call.ts remains clean UTF-8 with surgical camera-timer changes. Architecture-note save skipped because protected AGENTS.md is already over its size budget.
+
 ## Upload consolidation and neutral recall — December 6
 - [x] Share upload/mining retries, retain the selected category, and show audio decode warnings after a 45-second timeout.
 - [x] Remove creator-specific recall terms, key mapped tree fragments, and remove the specified dead paths.

@@ -5,6 +5,7 @@ import { apiFetch } from "@/lib/api-fetch";
 import type { Lang } from "@/lib/i18n";
 import { toast } from "sonner";
 import { createCallLifecycle } from "@/lib/call-lifecycle";
+import { startVisibleInterval } from "./use-visible-interval";
 
 const HEAR_ERR = {
   en: { mic: "Microphone access was blocked. Allow the microphone and try again.", fail: "Couldn't understand the recording. Check your Gemini key in API Manager, or type instead.", busy: "Too many voice turns this minute. Wait a moment and try again.", auth: "Sign in to use voice calls." },
@@ -59,7 +60,7 @@ export function useMindCall(
   const dubRef = useRef<DubHandle | null>(null);
   const queueRef = useRef<string[]>([]);
   const drainingRef = useRef(false);
-  const camRef = useRef<{ stream: MediaStream; timer: number; video: HTMLVideoElement } | null>(null);
+  const camRef = useRef<{ stream: MediaStream; stopTimer: () => void; video: HTMLVideoElement } | null>(null);
   const lifecycle = useRef(createCallLifecycle());
   const cameraLifecycle = useRef(createCallLifecycle());
   const requestsRef = useRef(new Set<AbortController>());
@@ -79,7 +80,7 @@ export function useMindCall(
     cameraRequestRef.current?.abort();
     cameraRequestRef.current = null;
     if (!camRef.current) return;
-    window.clearInterval(camRef.current.timer);
+    camRef.current.stopTimer();
     camRef.current.stream.getTracks().forEach((t) => t.stop());
     camRef.current.video.srcObject = null;
     camRef.current = null;
@@ -295,12 +296,12 @@ export function useMindCall(
     if (!cameraLifecycle.current.accept(token, stream)) return;
     video.srcObject = stream;
     // Register before play() awaits, so ending the call releases it immediately.
-    camRef.current = { stream, timer: 0, video };
+    camRef.current = { stream, stopTimer: () => {}, video };
     await video.play().catch(() => {});
     if (!cameraLifecycle.current.current(token)) return;
     const canvas = document.createElement("canvas");
     const look = async () => {
-      if (!cameraLifecycle.current.current(token) || !video.videoWidth || cameraRequestRef.current) return;
+      if (!activeRef.current || document.visibilityState !== "visible" || !cameraLifecycle.current.current(token) || !video.videoWidth || cameraRequestRef.current) return;
       const controller = new AbortController();
       cameraRequestRef.current = controller;
       canvas.width = 320;
@@ -322,8 +323,8 @@ export function useMindCall(
         if (cameraRequestRef.current === controller) cameraRequestRef.current = null;
       }
     };
-    const timer = window.setInterval(() => void look(), 6000);
-    camRef.current = { stream, timer, video };
+    const stopTimer = startVisibleInterval(() => void look(), 6000);
+    camRef.current = { stream, stopTimer, video };
     void look();
   }, [lang]);
 

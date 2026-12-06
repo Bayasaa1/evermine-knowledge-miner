@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { Bot, Camera, Copy, Download, Lock, MonitorDown, Play, Smartphone, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
@@ -135,15 +136,19 @@ export function RobotSyncModal({
   // ---- Tab 1: live camera + voice -----------------------------------------
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const timerRef = useRef<(() => void) | null>(null);
+  const initialTickRef = useRef<number | null>(null);
+  const flightRef = useRef(false);
   const runRef = useRef(0);
   const [running, setRunning] = useState(false);
   const [decision, setDecision] = useState<Decision | null>(null);
 
   const stopLive = () => {
     runRef.current += 1;
-    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current?.();
     timerRef.current = null;
+    if (initialTickRef.current !== null) window.clearTimeout(initialTickRef.current);
+    initialTickRef.current = null;
     streamRef.current?.getTracks().forEach((tr) => tr.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -152,17 +157,18 @@ export function RobotSyncModal({
   };
 
   useEffect(() => () => stopLive(), []);
-  useEffect(() => { if (!open) stopLive(); }, [open]);
+  useEffect(() => { if (!open || tab !== "browser") stopLive(); }, [open, tab]);
 
   const tick = async (run: number) => {
     const v = videoRef.current;
-    if (!v || !v.videoWidth || run !== runRef.current) return;
+    if (flightRef.current || document.visibilityState !== "visible" || !v || !v.videoWidth || run !== runRef.current) return;
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 640 / v.videoWidth);
     canvas.width = Math.round(v.videoWidth * scale);
     canvas.height = Math.round(v.videoHeight * scale);
     canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
     const image = canvas.toDataURL("image/jpeg", 0.7);
+    flightRef.current = true;
     try {
       const res = await apiFetch("/api/mind-vision", {
         method: "POST",
@@ -180,6 +186,8 @@ if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
       }
     } catch (e) {
       if (run === runRef.current) toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      flightRef.current = false;
     }
   };
 
@@ -194,10 +202,11 @@ if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => undefined);
       }
+      if (run !== runRef.current) return;
       setRunning(true);
       setDecision(null);
-      window.setTimeout(() => void tick(run), 800);
-      timerRef.current = window.setInterval(() => void tick(run), 5000);
+      initialTickRef.current = window.setTimeout(() => { initialTickRef.current = null; void tick(run); }, 800);
+      timerRef.current = startVisibleInterval(() => void tick(run), 5000);
     } catch {
       toast.error(t.camFail);
     }

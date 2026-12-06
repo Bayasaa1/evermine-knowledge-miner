@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { roomMediaUrl, type RoomAttachment } from "@/lib/chat-rooms";
 import { SharedContentCard } from "@/components/chat/shared-content-card";
 import type { ShareContent } from "@/lib/share-content";
@@ -12,17 +13,18 @@ export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment
   const path = attachment.kind === "mind" ? "" : attachment.path;
   useEffect(() => {
     let live = true;
+    let refreshing = false;
     setUrl(""); setError(false);
-    const refresh = () => { if (path) void roomMediaUrl(path).then((u) => {
+    const refresh = () => { if (path && !refreshing) { refreshing = true; void roomMediaUrl(path).then((u) => {
       if (!live) return;
       // The signed URL rotates every 50s; remember playback position so the video does not restart.
       const v = videoRef.current;
       if (v && v.currentTime > 0) resumeRef.current = { t: v.currentTime, playing: !v.paused };
       setUrl(u);
-    }).catch(() => { if (live) setError(true); }); };
+    }).catch(() => { if (live) setError(true); }).finally(() => { refreshing = false; }); } };
     refresh();
-    const timer = window.setInterval(refresh, 50 * 1000);
-    return () => { live = false; window.clearInterval(timer); };
+    const stopTimer = path ? startVisibleInterval(refresh, 50 * 1000) : () => {};
+    return () => { live = false; stopTimer(); };
   }, [path]);
   if (attachment.kind === "mind" && attachment.share) return <div className="my-2"><SharedContentCard content={attachment.share} onMind={onMind} {...(onAdd ? { onAdd } : {})} /></div>;
   if (attachment.kind === "mind") return <div className="my-2"><SharedContentCard content={{ kind: attachment.mindId.startsWith("project:") ? "project" : "mind", id: attachment.mindId, mindId: attachment.mindId, title: attachment.name, url: `https://ever-mind.dev/search?q=${encodeURIComponent(attachment.name)}` }} onMind={onMind} {...(onAdd ? { onAdd } : {})} /></div>;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, Brain, Film, Play, ShieldCheck, Target, Undo2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -71,8 +72,8 @@ export function ArchitectOperator({ ids, onResult, proposal, operatorMindId }: {
       catch (error) { if (!controller.signal.aborted && generation.current === token) append(`${t.failed}: ${error instanceof Error ? error.message : String(error)}`); }
       finally { flight.current = false; if (generation.current === token) setBusy(false); }
     };
-    void tick(); const timer = window.setInterval(() => void tick(), 60_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    void tick(); const stopTimer = startVisibleInterval(() => void tick(), 60_000);
+    return () => { controller.abort(); stopTimer(); };
   }, [pilot, userId, rosterKey, lang]);
   async function execute(skill: OperatorSkill | "publish") {
     if (flight.current || !projectId) return;

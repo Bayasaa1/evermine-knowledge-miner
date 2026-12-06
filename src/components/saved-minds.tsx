@@ -7,6 +7,7 @@
  * re-assign it, and delete it together with its version history.
  */
 import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { ShareTrigger } from "@/components/share-trigger";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -224,7 +225,8 @@ export function SavedMinds({
     queryKey: ["mining-jobs", userId, "saved-minds"],
     queryFn: () => fetchJobs({}),
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: 8000,
+    refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 8000),
+    refetchIntervalInBackground: false,
     staleTime: 4000,
   });
 
