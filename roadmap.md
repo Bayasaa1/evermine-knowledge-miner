@@ -1,5 +1,11 @@
 # Roadmap
 
+## Mind chat latency and minor logic fixes — December 6
+- [x] Cache the deterministic project persona/Core Brain with owner-scoped source freshness checks; refresh after full video finalization and preserve existing context.
+- [x] Correct Mongolian word-bridge regexes and require a 600-second session for longest_talk.
+- [x] 315 unit tests pass, 0 fail; cold/warm/stale, 701-video coverage, concurrent rebuilds and owner isolation verified with the real loader against a database contract. Automatic compilation reports build OK; manual typecheck omitted under platform rules. No AI calls added or run.
+- [ ] Verify live cache persistence and warm latency — real 1,082-video project probes hit database statement timeouts, then the database connection pool became unavailable; no live speed improvement is claimed.
+
 ## Remaining critical security fixes — December 6
 - [x] Apply the seven uploaded QR, payout, confirmation, cron, sequence, audit and health fixes with surgical diffs; migration applied and generated types refreshed.
 - [x] 306 tests pass, 0 fail; automated compilation OK. Real test-account requests reject all four unconfirmed writes; atomic/inverse/concurrent sequence swaps persist correctly and fixtures were removed. Local QR renders without external QR requests using a browser-only checkout fixture. No AI calls or funds transfers performed; manual typecheck omitted because platform compilation is automatic.

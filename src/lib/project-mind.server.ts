@@ -1,5 +1,5 @@
 import { isValidUuid } from "./mind-id";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 export type MindPhrase = {
@@ -160,7 +160,7 @@ function phrases(value: unknown, limit: number): MindPhrase[] {
  * style and real phrases. Without this the chat can only recite transcript
  * lines, which is what makes a Mind sound like a robot.
  */
-async function loadMinedPersona(projectId: string) {
+export async function loadMinedPersona(projectId: string, ownerId: string, admin?: SupabaseClient<Database>) {
   const empty = {
     beliefs: [] as string[],
     decisionLogic: [] as string[],
@@ -172,21 +172,69 @@ async function loadMinedPersona(projectId: string) {
     facts: [] as string[],
     coreBrain: undefined as CoreBrain | undefined,
   };
+  let stage = "cache-read";
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin
-      .from("mind_vaults")
-      .select("payload,updated_at")
-      .eq("project_id", projectId)
-      .eq("kind", "mine")
-      .order("updated_at", { ascending: false })
-      .limit(400);
+    const supabaseAdmin = admin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+    const { data: cached, error: cacheReadError } = await supabaseAdmin
+      .from("mind_vaults").select("id,payload")
+      .eq("user_id", ownerId).eq("kind", "core_brain")
+      .eq("title", `core_brain:${projectId}`).eq("project_id", projectId)
+      .limit(1).maybeSingle();
+    if (cacheReadError) throw cacheReadError;
+    // Metadata only. Topic rows historically have no project_id, so check
+    // their indexed title separately; never let the cache invalidate itself.
+    const [source, topic] = await Promise.all([
+      supabaseAdmin.from("mind_vaults").select("id,updated_at")
+        .eq("user_id", ownerId).eq("project_id", projectId).neq("kind", "core_brain")
+        .order("updated_at", { ascending: false }).order("id", { ascending: false })
+        .limit(1).maybeSingle(),
+      supabaseAdmin.from("mind_vaults").select("id,updated_at")
+        .eq("user_id", ownerId).eq("kind", "topics").eq("title", `topics:${projectId}`)
+        .maybeSingle(),
+    ]);
+    if (source.error || topic.error) throw source.error ?? topic.error;
+    const revision = (row: { id: string; updated_at: string } | null) => row ? `${row.id}:${row.updated_at}` : "empty";
+    const sourceRevision = `${revision(source.data)}|${revision(topic.data)}`;
+    const snapshot = (cached?.payload ?? {}) as Record<string, unknown>;
+    if (snapshot["version"] === 1 && snapshot["sourceRevision"] === sourceRevision && snapshot["persona"]) {
+      return snapshot["persona"] as typeof empty;
+    }
+    stage = "source-read";
+    // Cold/stale cache only: page through all videos, including projects with
+    // 700+ videos, while retaining the existing deterministic synthesis.
+    const data: { payload: Database["public"]["Tables"]["mind_vaults"]["Row"]["payload"]; updated_at: string }[] = [];
+    for (let offset = 0; ; offset += 25) {
+      stage = `source-ids:${offset}`;
+      // Sort small metadata only; fetching sorted full JSON made PostgreSQL
+      // time out even with a LIMIT on large projects.
+      const { data: ids, error: idsError } = await supabaseAdmin
+        .from("mind_vaults")
+        .select("id,updated_at")
+        .eq("user_id", ownerId)
+        .eq("project_id", projectId)
+        .eq("kind", "mine")
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + 24);
+      if (idsError) throw idsError;
+      if (!ids?.length) break;
+      stage = `source-payloads:${offset}`;
+      const { data: page, error } = await supabaseAdmin.from("mind_vaults")
+        .select("id,payload,updated_at").eq("user_id", ownerId).eq("project_id", projectId).eq("kind", "mine")
+        .in("id", ids.map((row) => row.id));
+      if (error) throw error;
+      const byId = new Map((page ?? []).map((row) => [row.id, row]));
+      for (const row of ids) { const full = byId.get(row.id); if (full) data.push(full); }
+      if (ids.length < 25) break;
+    }
     if (!data?.length) return empty;
+    stage = "synthesis";
     const merged = { ...empty };
     // The topic map (built after mining) gives the chat an index of what this person talks about.
     const { data: topicRow } = await supabaseAdmin
       .from("mind_vaults")
       .select("payload")
+      .eq("user_id", ownerId)
       .eq("kind", "topics")
       .eq("title", `topics:${projectId}`)
       .maybeSingle();
@@ -259,7 +307,7 @@ async function loadMinedPersona(projectId: string) {
     const deepModels = (coreBrain?.core_mental_models ?? []).map((m) => `${m.name}: ${m.principle}${m.cause_effect ? ` (${m.cause_effect})` : ""}`);
     const deepPlays = (coreBrain?.decision_playbooks ?? []).map((p) => p.rule);
     const voice = coreBrain?.identity_and_voice_dna;
-    return {
+    const persona = {
       beliefs: strings([...deepModels.slice(0, 10), ...(voice?.contrarian_beliefs ?? []), ...merged.beliefs], 45),
       decisionLogic: strings([...deepPlays, ...merged.decisionLogic], 30),
       expressiveStyle: strings([...(voice?.tone ?? []).map((t) => `Tone: ${t}`), ...(voice?.metaphors ?? []).slice(0, 5).map((t) => `Metaphor I use: ${t}`), ...merged.expressiveStyle], 20),
@@ -276,7 +324,30 @@ async function loadMinedPersona(projectId: string) {
         return [...core, ...speech];
       })(),
     };
-  } catch {
+    // Store the revision observed BEFORE reading sources, not our write time:
+    // a concurrent mining/topic update must still make this snapshot stale.
+    const payload = JSON.parse(JSON.stringify({ version: 1, sourceRevision, core_brain: coreBrain, persona }));
+    stage = "cache-write";
+    if (cached) {
+      const { error } = await supabaseAdmin.from("mind_vaults").update({ payload })
+        .eq("id", cached.id).eq("user_id", ownerId).eq("project_id", projectId).eq("kind", "core_brain");
+      if (error) console.warn("[project-mind] snapshot write failed");
+    } else {
+      // Stable primary key makes simultaneous cold-cache inserts converge on
+      // one row without adding a schema change or a second key store.
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`core_brain:${ownerId}:${projectId}`)));
+      const bytes = digest.slice(0, 16);
+      bytes[6] = ((bytes[6] ?? 0) & 15) | 80;
+      bytes[8] = ((bytes[8] ?? 0) & 63) | 128;
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+      const { error } = await supabaseAdmin.from("mind_vaults").upsert({ id, user_id: ownerId, project_id: projectId, kind: "core_brain", title: `core_brain:${projectId}`, payload }, { onConflict: "id" });
+      if (error) console.warn("[project-mind] snapshot write failed");
+    }
+    return persona;
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error ? String(error.code) : "unknown";
+    console.warn("[project-mind] snapshot unavailable at", stage, /^[A-Z0-9_]{1,20}$/.test(code) ? code : "unknown");
     return empty;
   }
 }
@@ -294,7 +365,7 @@ export async function getPublicProjectMind(mindId: string): Promise<PublicProjec
   });
   const { data, error } = await client
     .from("projects")
-    .select("id,title,description,creator_name,project_content!inner(title,description,tags,transcript,kind,created_at)")
+    .select("id,user_id,title,description,creator_name,project_content!inner(title,description,tags,transcript,kind,created_at)")
     .eq("id", projectId)
     .eq("published", true)
     .eq("project_content.kind", "VISUAL_CONTENT")
@@ -333,7 +404,7 @@ export async function getPublicProjectMind(mindId: string): Promise<PublicProjec
     const commentary = cues.filter((cue) => COMMENTARY.has(cue.speaker.toLowerCase()));
     return [...named, ...commentary].map((cue) => cue.speech);
   });
-  const { facts, ...persona } = await loadMinedPersona(projectId);
+  const { facts, ...persona } = await loadMinedPersona(projectId, data.user_id);
   // Newest videos first, each with spread-out real lines, so "what did you do
   // lately?" can be answered with concrete events instead of filler.
   const episodes = [...content]

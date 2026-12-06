@@ -255,7 +255,7 @@ export function mergeSessionIntoBrain(
   if (!achievements.has("talks_100") && next.stats.sessions >= 100) {
     achievements.set("talks_100", { id: newId(), kind: "talks_100", title: "100 talks together", unlockedAt: session.endedAt });
   }
-  if (!achievements.has("longest_talk")) {
+  if (!achievements.has("longest_talk") && session.seconds >= 600) {
     achievements.set("longest_talk", { id: newId(), kind: "longest_talk", title: "Longest conversation", unlockedAt: session.endedAt });
   }
   if (session.latestUpdateTitle && !achievements.has("early_supporter")) {

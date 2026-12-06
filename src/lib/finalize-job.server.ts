@@ -366,6 +366,11 @@ export async function finalizeMiningJob(
     await growProjectTopics(admin, job.user_id, projectId).catch(() => 0);
   }
 
+  // Await the deterministic chat snapshot after a full video finishes; partial
+  // saves never rebuild it, and no extra AI calls are made.
+  const { loadMinedPersona } = await import("@/lib/project-mind.server");
+  await loadMinedPersona(projectId, job.user_id, admin);
+
   return savedVault.id as string;
 }
 

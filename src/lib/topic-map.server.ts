@@ -141,7 +141,7 @@ export function factsOfVault(vaultId: string, payload: Record<string, unknown>):
  */
 const BRIDGE: [RegExp, string][] = [
   [/^(пуужин|puujin|пуужн)/, "rocket starship spacex launch"],
-  [/^(сансар|sansar|ангарag)/, "space starship mars colonization"],
+  [/^(сансар|sansar|ангараг)/, "space starship mars colonization"],
   [/^(ангараг|angarag)/, "mars colonization"],
   [/^(хөдөлгүүр|hudulgu|khudulgu)/, "engine raptor propulsion"],
   [/^(нислэг|nisleg)/, "flight launch"],
@@ -161,7 +161,7 @@ const BRIDGE: [RegExp, string][] = [
   [/^(улс төр|улстөр|ulstur|засгийн|zasgiin|төр)/, "political government policy"],
   [/^(эдийн|ediin|эдийн засаг|ажлын|ajliin)/, "economy work economic"],
   [/^(крипто|kripto|биткойн|bitcoin|доге|doge)/, "cryptocurrency"],
-  [/^(хүн төрөлхтөн|хүн|hun|ирээдүй|irээдүй|irеedui)/, "humanity civilization future"],
+  [/^(хүн төрөлхтөн|хүн|hun|ирээдүй|ireedui)/, "humanity civilization future"],
   [/^(орчлон|orchlon|ертөнц|yertunts)/, "cosmic cosmology philosophy"],
   [/^(хиймэл дагуул|дагуул|daguul|интернет|internet)/, "starlink satellite"],
   [/^(тулаан|tulaan|бокс|boks|бөх)/, "martial arts combat"],
