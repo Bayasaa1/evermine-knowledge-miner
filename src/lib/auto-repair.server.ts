@@ -6,6 +6,7 @@
  * the mining record) so a truly quiet part never loops or burns quota.
  */
 import { findMineProblems, stampToSeconds, type PartPlan, type TranscriptLine } from "@/lib/subtitle-health";
+import { loadMiningCheckpoints } from "./mining-checkpoints.server";
 
 const PARTS_PER_RUN = 2;
 const VIDEOS_SCANNED = 40;
@@ -18,7 +19,7 @@ function videoIdOf(url: string): string {
 export async function autoRepairFinishedVideos(admin: any, deadline: number, selectedJobId?: string): Promise<number> {
   let query = admin
     .from("mining_jobs")
-    .select("id, user_id, source_url, chunks, next_index, results")
+    .select("id, user_id, source_url, chunks, next_index, results, vault_id")
     .eq("status", "done")
     .not("vault_id", "is", null);
   if (selectedJobId) query = query.eq("id", selectedJobId);
@@ -31,7 +32,6 @@ export async function autoRepairFinishedVideos(admin: any, deadline: number, sel
     const plan = (Array.isArray(lite.chunks) ? lite.chunks : []).filter(
       (c: PartPlan) => typeof c?.start === "number" && typeof c?.end === "number",
     ) as PartPlan[];
-    const results = (Array.isArray(lite.results) ? [...lite.results] : []) as Record<string, unknown>[];
     if (!plan.length || lite.next_index < plan.length) continue;
     const vid = videoIdOf(lite.source_url);
     if (!vid) continue;
@@ -54,6 +54,8 @@ export async function autoRepairFinishedVideos(admin: any, deadline: number, sel
       if (p.kind === "empty_part") return (perPart[p.part - 1] ?? 0) > 0 && (perPart[p.part + 1] ?? 0) > 0;
       return true;
     });
+    if (!problems.length) continue;
+    const results = await loadMiningCheckpoints(admin, lite);
     const todo = [...new Set(problems.map((p) => p.part))]
       .filter((i) => i < results.length && !results[i]?.["autoRepaired"])
       .slice(0, selectedJobId ? 1 : PARTS_PER_RUN - fixedParts);

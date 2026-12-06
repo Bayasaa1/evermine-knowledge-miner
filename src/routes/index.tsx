@@ -1163,7 +1163,7 @@ function FeedCard({
               className="absolute inset-0 h-full w-full border-0 bg-black"
             />
           ) : (
-            <div className="h-full w-full bg-black" />
+            <img src={item.poster} alt={item.title} loading="lazy" className="h-full w-full object-cover md:object-contain" />
           )
         ) : item.youtubeId && isActive && inView ? (
           <YouTubeStage
@@ -1196,7 +1196,7 @@ function FeedCard({
               </span>
             </div>
           </div>
-        ) : item.src ? (
+        ) : item.src && near ? (
 
           <video
             ref={videoRef}

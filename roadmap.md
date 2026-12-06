@@ -1,5 +1,13 @@
 # Roadmap
 
+## Database indexing and multi-user mining — December 6
+- [x] Add three hot-path indexes and service-only, atomic, distinct-user job claims preserving creator overrides and upload exclusion.
+- [x] Run up to five independently leased checkpoints concurrently; retain independent single-flight maintenance turns and quota isolation.
+- [x] Clear duplicate job results only after a durable completed vault link; preserve partial/restarted work.
+- [x] Keep native players within the active card's immediate neighbours; preserve the existing stricter active-only YouTube safety.
+- [x] 325 tests pass, 0 fail; real claim function verified on isolated temporary database rows (five distinct oldest users, lease safety, upload/pause/stop/quota exclusion, service-only access). Cleanup and lossless archive tests pass; signed-in desktop/mobile feed windowing verified and fixtures removed. Automatic compilation OK; manual typecheck omitted under platform rules.
+- [ ] Validate 1,000 concurrent users and five real AI-key calls — requires an approved load-test environment and working test keys; no customer data, AI quota or Lovable AI credits used for testing.
+
 ## Selected security findings — December 6
 - [x] Protect accuracy and video views against creator-written inflation; preserve legacy data without presenting unverified scores.
 - [x] Guard mining project/persona references and privileged persona binding by owner.

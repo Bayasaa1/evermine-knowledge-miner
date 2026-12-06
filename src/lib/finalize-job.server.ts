@@ -14,6 +14,8 @@ import { unpackInstructions } from "@/lib/mining-jobs";
 import { extractConcepts } from "@/lib/concepts";
 import { ownerBrainFromJournal, subtitlesFromJournal, type OwnerBrain } from "@/lib/journal-build.server";
 import { repairTimingsLocal } from "@/lib/repair-timings";
+import { clearFinalizedJobResults } from "./finalized-job-cleanup.server";
+import { packMiningCheckpoints } from "./mining-checkpoint-archive";
 
 type JobRow = {
   id: string;
@@ -98,6 +100,7 @@ export async function finalizeMiningJob(
     minedAt: new Date().toISOString(),
     status: partial ? "partial" : "mined",
     ...(partial ? { progress: partial } : {}),
+    ...(!partial ? { checkpointArchive: packMiningCheckpoints(results) } : {}),
     result: mined,
   };
 
@@ -200,7 +203,7 @@ export async function finalizeMiningJob(
       existingVault = data ?? null;
     }
     if (existingVault) {
-      const { data: updated } = await admin
+      const { data: updated, error: updateError } = await admin
         .from("mind_vaults")
         .update({
           title,
@@ -212,7 +215,8 @@ export async function finalizeMiningJob(
         .eq("user_id", job.user_id)
         .select("id")
         .single();
-      vault = updated ?? existingVault;
+      if (updateError || !updated) return null;
+      vault = updated;
     }
   }
   if (!vault) {
@@ -355,10 +359,17 @@ export async function finalizeMiningJob(
 
   await upsertContent(true);
 
-  await admin
+  const { data: completed, error: completionError } = await admin
     .from("mining_jobs")
     .update({ vault_id: savedVault.id, status: "done" })
-    .eq("id", job.id);
+    .eq("id", job.id)
+    .eq("user_id", job.user_id)
+    .eq("status", "done")
+    .select("id")
+    .maybeSingle();
+  if (completionError) throw completionError;
+  if (!completed) return savedVault.id as string;
+  await clearFinalizedJobResults(admin, job.id, job.user_id, savedVault.id);
 
   // Roots grow by themselves once a video is fully mined; never blocks the save.
   if (!partial && projectId && !opts.deferTopics) {

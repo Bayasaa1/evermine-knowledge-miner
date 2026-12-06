@@ -239,7 +239,8 @@ export const fixMinedVideo = createServerFn({ method: "POST" })
     const parts = [...new Set(problems.filter((p) => p.part >= 0 && p.kind !== "unfinished").map((p) => p.part))].sort((a, b) => a - b);
     const todo = parts.slice(0, PARTS_PER_FIX);
 
-    const results = (Array.isArray(job.results) ? [...(job.results as unknown[])] : []) as Record<string, unknown>[];
+    const { loadMiningCheckpoints } = await import("./mining-checkpoints.server");
+    const results = await loadMiningCheckpoints(context.supabase, job);
     const { unpackInstructions } = await import("@/lib/mining-jobs");
     const meta = unpackInstructions(job.custom_instructions ?? "");
     const assessment = { videoContext: job.video_context ?? undefined, primaryFocus: job.primary_focus ?? undefined, ...meta };

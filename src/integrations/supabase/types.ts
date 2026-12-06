@@ -1992,6 +1992,13 @@ export type Database = {
         Returns: undefined
       }
       block_user: { Args: { _other: string }; Returns: boolean }
+      claim_mining_jobs_batch: {
+        Args: { p_limit?: number; p_stale_minutes?: number }
+        Returns: {
+          id: string
+          updated_at: string
+        }[]
+      }
       claim_mining_worker: {
         Args: { p_token: string }
         Returns: {

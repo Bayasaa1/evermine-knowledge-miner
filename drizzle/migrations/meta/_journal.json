@@ -400,6 +400,13 @@
       "when": 1796565513481,
       "tag": "0056_protect_creator_metrics_and_mining_references",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796565810344,
+      "tag": "0057_index_hot_paths_and_claim_fair_mining_batches",
+      "breakpoints": true
     }
   ]
 }
