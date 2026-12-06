@@ -58,16 +58,30 @@ async function withLinks<T extends { media_path: string | null }>(rows: T[], sec
   return Promise.all(rows.map(async (row) => ({ row, url: await mediaLink(row.media_path, seconds) })));
 }
 
+/** Storage path inside the user-media bucket for a signed link the user owns, else null. */
+function ownMediaPath(url: string | null, userId: string): string | null {
+  const m = url?.match(/\/object\/sign\/user-media\/([^?]+)/);
+  if (!m?.[1]) return null;
+  const path = decodeURIComponent(m[1]);
+  return path.startsWith(`${userId}/`) ? path : null;
+}
+
 /** Replace the signed-in person's profile picture. */
 export async function setProfilePicture(file: File): Promise<string> {
   const path = await uploadUserMedia(file);
   const url = await mediaLink(path);
   if (!url) throw new Error("Could not read the uploaded picture");
+  const { data: auth } = await supabase.auth.getUser();
+  const { data: prev } = auth.user
+    ? await supabase.from("profiles").select("avatar_url").eq("id", auth.user.id).maybeSingle()
+    : { data: null };
   const { error } = await supabase.auth.updateUser({ data: { avatar_url: url, picture: url } });
   if (error) throw new Error(error.message);
-  const { data: auth } = await supabase.auth.getUser();
   if (auth.user) {
     await supabase.from("profiles").update({ avatar_url: url }).eq("id", auth.user.id);
+    // Delete the replaced picture so any old link to it stops working at once.
+    const old = ownMediaPath(prev?.avatar_url ?? null, auth.user.id);
+    if (old && old !== path) await supabase.storage.from(BUCKET).remove([old]);
   }
   return url;
 }

@@ -58,7 +58,7 @@ export const Route = createFileRoute("/api/public/v1/mind/$token/package.json")(
             .eq("id", projectId)
             .maybeSingle();
           const tiers = (p?.plan_tiers ?? null) as Record<string, unknown> | null;
-          if (tiers?.["enabled"] === true) price = Number(p?.price ?? 0) || 1;
+          if (tiers?.["enabled"] === true || Number(p?.price ?? 0) > 0) price = Number(p?.price ?? 0) || 1;
         }
         if (price > 0) {
           const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();

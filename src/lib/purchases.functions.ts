@@ -38,7 +38,8 @@ async function projectPrice(
   if (!data || !data.published) return null;
   const raw = (data.plan_tiers ?? null) as Record<string, unknown> | null;
   const currency = (raw?.['currency'] as string | undefined) || data.currency || "USD";
-  if (raw?.['enabled'] !== true) return { price: 0, currency };
+  // Without plan tiers the project's base price still applies; it is never free by default.
+  if (raw?.['enabled'] !== true) return { price: Math.max(0, Number(data.price ?? 0) || 0), currency };
   const tiers = normalizeTiers(raw);
   const tier = tiers[plan];
   // A length the creator does not sell cannot be claimed for free.
@@ -356,6 +357,9 @@ export const decideOrder = createServerFn({ method: "POST" })
     // Chain-verified USDT sales are final (no-refund agreement); revoking would also cancel queued payouts.
     if (order.paid_at && order.status === "approved") return { ok: false, error: "Verified crypto payments are final and cannot be revoked." };
     if (order.status === "approved") {
+      // Taking away paid access needs a platform admin, same as granting it by hand.
+      const { data: isAdmin } = await supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+      if (isAdmin !== true) return { ok: false, error: "Only a platform admin can revoke an approved purchase." };
       await supabaseAdmin.from("mind_purchases").delete().eq("user_id", order.buyer_id).eq("mind_id", order.mind_id);
     }
     await supabaseAdmin.from("mind_payment_orders")

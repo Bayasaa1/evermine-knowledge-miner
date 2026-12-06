@@ -50,13 +50,13 @@ export async function loadCreatorExtras(mindId: string): Promise<CreatorExtras |
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data: project } = await supabaseAdmin
     .from("projects")
-    .select("id, persona_id, creator_name, published")
+    .select("id, user_id, persona_id, creator_name, published")
     .eq("id", projectId)
     .maybeSingle();
   if (!project || !project.published) return null;
   const [persona, qa, concepts, map, content] = await Promise.all([
     project.persona_id
-      ? supabaseAdmin.from("creator_personas").select("name, bio, greeting, tags").eq("id", project.persona_id).maybeSingle()
+      ? supabaseAdmin.from("creator_personas").select("name, bio, greeting, tags").eq("id", project.persona_id).eq("user_id", project.user_id).maybeSingle()
       : Promise.resolve({ data: null }),
     supabaseAdmin.from("mind_qa").select("question, answer, suggest").eq("project_id", projectId).order("sort").limit(50),
     supabaseAdmin.from("project_concepts").select("label, count").eq("project_id", projectId).order("count", { ascending: false }).limit(8),
