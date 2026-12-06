@@ -138,7 +138,7 @@ export async function findContentByVideo(
 export async function updateProject(id: string, patch: Partial<Project>): Promise<string | null> {
   const owner = await currentOwnerId();
   if (!owner) return NOT_SIGNED_IN;
-  const { error } = await supabase.from("projects").update(patch).eq("id", id).eq("user_id", owner);
+  const { error } = await supabase.from("projects").update(patch as never).eq("id", id).eq("user_id", owner);
   return error?.message ?? null;
 }
 
@@ -216,8 +216,8 @@ export async function updateProjectContent(
     .from("project_content")
     .update({
       ...rest,
-      ...(patch.transcript ? { transcript: patch.transcript as unknown as Json } : {}),
-      ...(emotionTimeline ? { emotion_timeline: emotionTimeline } : {}),
+      ...(patch.transcript ? { transcript: patch.transcript as unknown as NonNullable<Json> } : {}),
+      ...(emotionTimeline ? { emotion_timeline: emotionTimeline as NonNullable<Json> } : {}),
     })
     .eq("id", id)
     .eq("user_id", owner);
