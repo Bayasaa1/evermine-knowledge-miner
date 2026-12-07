@@ -70,14 +70,14 @@ export function AccountProfileEditor({ userId, open, onClose, fallbackName, fall
     } finally { setBusy(false); }
   };
 
-  const input = "mt-1.5 h-10 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none focus:border-primary";
+  const input = "mt-1.5 h-10 w-full rounded-lg border border-border bg-background px-3 text-base outline-none focus:border-primary";
   return <Dialog open={open} onOpenChange={(value) => { if (!value) onClose(); }}>
-    <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-md">
+    <DialogContent closeLabel={pickCopy({ en: "Close", mn: "Хаах", ko: "닫기" }, lang)} className="max-h-[88dvh] overflow-y-auto sm:max-w-md">
       <DialogHeader><DialogTitle>{t.title}</DialogTitle><DialogDescription>{t.description}</DialogDescription></DialogHeader>
       <div className="flex justify-center py-2"><PhotoPicker target={{ kind: "user", id: userId }} name={name} src={avatarUrl} lang={lang} className="size-24" onChanged={(url) => { setAvatarUrl(url); onSaved({ ...result(), avatarUrl: url }); }} /></div>
       <label className="block text-xs font-medium text-muted-foreground">{t.name}<input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} className={input} /></label>
       <label className="block text-xs font-medium text-muted-foreground">{t.handle}<div className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">@</span><input value={username} maxLength={24} onChange={(event) => setUsername(event.target.value)} className={`${input} pl-7`} autoCapitalize="none" autoCorrect="off" /></div></label>
-      <label className="block text-xs font-medium text-muted-foreground">{t.bio}<textarea value={bio} maxLength={600} rows={4} onChange={(event) => setBio(event.target.value)} className="mt-1.5 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" /></label>
+      <label className="block text-xs font-medium text-muted-foreground">{t.bio}<textarea value={bio} maxLength={600} rows={4} onChange={(event) => setBio(event.target.value)} className="mt-1.5 w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-base outline-none focus:border-primary" /></label>
       <Button onClick={() => void save()} disabled={busy} className="w-full">{busy ? <Loader2 className="animate-spin" /> : <Save />}{busy ? t.saving : t.save}</Button>
     </DialogContent>
   </Dialog>;

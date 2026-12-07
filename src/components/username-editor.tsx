@@ -30,10 +30,10 @@ export function UsernameEditor({ onSaved }: { onSaved?: (username: string) => vo
   }
   const clean = value.trim().replace(/^@/, "").toLowerCase();
   return (
-    <div className="mt-1 flex items-center gap-1">
+    <div className="mt-1 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1">
       <span className="text-xs text-muted-foreground">@</span>
       <input autoFocus value={value} onChange={(e) => setValue(e.target.value.toLowerCase())} placeholder={t.rule}
-        className="w-36 rounded-full border border-border bg-background px-2 py-1 text-xs" />
+        className="min-w-0 w-full rounded-full border border-border bg-background px-2 py-1 text-base" />
       <button disabled={busy || !USERNAME_RE.test(clean)}
         onClick={async () => {
           setBusy(true);

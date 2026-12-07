@@ -2,8 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { SocialPageError, SocialPageNotFound, SocialPageView } from "@/components/social/social-page-view";
 import { socialPageDescription, socialPageImage, socialPageQuery, socialPageTitle } from "@/lib/social-page";
+import { SocialLoading } from "@/components/social/social-loading";
+import { socialTabSearch } from "@/lib/social-navigation";
 
 export const Route = createFileRoute("/persona/$id")({
+  validateSearch: socialTabSearch,
   loader: ({ params, context }) => context.queryClient.ensureQueryData(socialPageQuery("persona", params.id)),
   head: ({ loaderData }) => {
     const title = socialPageTitle(loaderData);
@@ -17,12 +20,15 @@ export const Route = createFileRoute("/persona/$id")({
     ] };
   },
   component: PersonaProfileRoute,
+  pendingComponent: SocialLoading,
   errorComponent: SocialPageError,
   notFoundComponent: SocialPageNotFound,
 });
 
 function PersonaProfileRoute() {
   const { id } = Route.useParams();
+  const { tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(socialPageQuery("persona", id));
-  return <SocialPageView page={data} />;
+  return <SocialPageView key={id} page={data} selectedTab={tab} onTabChange={(next) => { void navigate({ search: { tab: next }, replace: true, resetScroll: false }); }} />;
 }

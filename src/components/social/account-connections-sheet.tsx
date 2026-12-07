@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { EntityImage } from "@/components/entity-image";
+import { SocialLoading } from "@/components/social/social-loading";
 import { useAuth } from "@/hooks/use-auth";
 import { subscribe, unsubscribe } from "@/lib/friends";
 import { pickCopy, useLang } from "@/lib/i18n";
@@ -75,7 +76,7 @@ export function AccountConnectionsSheet({ accountId, accountName, open, initialT
 
   const visible = filterSocialConnections(collections?.[tab] ?? [], query);
   return <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetContent side="bottom" className="mx-auto max-h-[82dvh] w-full max-w-xl rounded-t-3xl border-border p-0" aria-describedby="connection-sheet-description">
+    <SheetContent side="bottom" closeLabel={pickCopy({ en: "Close", mn: "Хаах", ko: "닫기" }, lang)} className="mx-auto flex max-h-[82dvh] w-full max-w-xl flex-col rounded-t-3xl border-border p-0" aria-describedby="connection-sheet-description">
       <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-muted-foreground/30" aria-hidden="true" />
       <SheetHeader className="px-5 pb-0 pt-2 text-left">
         <SheetTitle className="pr-8 text-base">{accountName}</SheetTitle>
@@ -87,18 +88,18 @@ export function AccountConnectionsSheet({ accountId, accountName, open, initialT
         </button>)}
       </div>
       <div className="px-5 pt-4">
-        <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t.search} placeholder={t.search} className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-4 text-sm outline-none focus:border-primary" /></div>
+        <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t.search} placeholder={t.search} className="h-10 w-full rounded-full border border-border bg-card pl-9 pr-4 text-base outline-none focus:border-primary" /></div>
       </div>
-      <div className="min-h-40 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-2">
         {failed ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{t.failed}</p><Button variant="ghost" size="sm" onClick={() => setReload((value) => value + 1)}>{t.retry}</Button></div>
-          : !collections ? <Loader2 className="mx-auto my-10 size-5 animate-spin text-muted-foreground" />
-            : visible.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">{t.empty}</p>
-              : <ul className="divide-y divide-border">{visible.map((person) => <li key={person.id} className="flex items-center gap-3 py-3">
+          : !collections ? <SocialLoading variant="connections" />
+            : visible.length === 0 ? <div className="py-10 text-center text-sm text-muted-foreground"><p>{query ? t.empty : pickCopy(tab === "followers" ? { en: "No followers yet.", mn: "Одоогоор дагагч алга.", ko: "아직 팔로워가 없습니다." } : { en: "Not following anyone yet.", mn: "Одоогоор хэнийг ч дагаагүй.", ko: "아직 팔로우한 사람이 없습니다." }, lang)}</p><Button variant="ghost" size="sm" asChild><Link to="/search" search={{ q: "" }} onClick={() => onOpenChange(false)}>{t.search}</Link></Button></div>
+              : <ul className="divide-y divide-border">{visible.map((person) => <li key={person.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3 sm:flex">
                 <Link to="/u/$handle" params={{ handle: person.username }} onClick={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-3">
-                  <EntityImage kind="user" entityId={person.id} src={person.avatarUrl} name={person.name} className="size-11 rounded-full text-xs font-semibold" />
+                  <EntityImage kind="user" entityId={person.id} src={person.avatarUrl} name={person.name} className="size-11 shrink-0 rounded-full text-xs font-semibold" />
                   <span className="min-w-0"><span className="block truncate text-sm font-medium">{person.name}</span><span className="block truncate text-xs text-muted-foreground">@{person.username}</span></span>
                 </Link>
-                {person.id !== userId && <Button type="button" size="sm" variant={person.isFollowing ? "secondary" : "default"} disabled={busy === person.id} onClick={() => void toggle(person)} className="min-w-24 rounded-full">
+                {person.id !== userId && <Button type="button" size="sm" variant={person.isFollowing ? "secondary" : "default"} disabled={busy === person.id} onClick={() => void toggle(person)} className="min-w-24 shrink-0 rounded-full">
                   {busy === person.id ? <Loader2 className="animate-spin" /> : person.isFollowing ? <UserCheck /> : <UserPlus />}{person.isFollowing ? t.followed : t.follow}
                 </Button>}
               </li>)}</ul>}

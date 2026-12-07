@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pin } from "lucide-react";
+import { Pin } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { SocialLoading } from "@/components/social/social-loading";
 import { StoryViewer } from "@/components/story-viewer";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { listStoryArchive } from "@/lib/community";
@@ -18,21 +20,21 @@ export function StoryArchive({ open, onOpenChange }: { open: boolean; onOpenChan
   const t = pickCopy(COPY, lang);
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-  const { data: stories = [], isLoading, error } = useQuery({
+  const { data: stories = [], isLoading, error, refetch } = useQuery({
     queryKey: ["stories", "archive"],
     queryFn: listStoryArchive,
     enabled: open,
     retry: false,
   });
   return <>
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="inset-x-0 mx-auto flex h-[88dvh] w-full max-w-3xl flex-col rounded-t-3xl p-0">
+    <Sheet open={open} onOpenChange={(value) => { if (!value) setSelected(null); onOpenChange(value); }}>
+      <SheetContent side="bottom" closeLabel={pickCopy({ en: "Close", mn: "Хаах", ko: "닫기" }, lang)} className="inset-x-0 mx-auto flex h-[88dvh] w-full max-w-3xl flex-col rounded-t-3xl p-0">
         <SheetHeader className="border-b border-border px-5 py-5 pr-14 text-left">
           <SheetTitle>{t.title}</SheetTitle>
           <SheetDescription className="max-w-xl leading-5">{t.description}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-[calc(env(safe-area-inset-bottom)+24px)]">
-          {isLoading ? <div className="flex justify-center py-16"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div> : error ? <p role="alert" className="py-16 text-center text-sm text-muted-foreground">{t.failed}</p> : stories.length === 0 ? <p className="py-16 text-center text-sm text-muted-foreground">{t.empty}</p> : <div className="grid grid-cols-3 gap-1.5">{stories.map((story) => {
+          {isLoading ? <SocialLoading variant="archive" /> : error ? <div className="py-16 text-center text-sm text-muted-foreground"><p role="alert">{t.failed}</p><Button variant="ghost" onClick={() => void refetch()}>{pickCopy({ en: "Try again", mn: "Дахин оролдох", ko: "다시 시도" }, lang)}</Button></div> : stories.length === 0 ? <div className="py-16 text-center text-sm text-muted-foreground"><p>{t.empty}</p><Button variant="ghost" onClick={() => onOpenChange(false)}>{pickCopy({ en: "Back to profile", mn: "Профайл руу буцах", ko: "프로필로 돌아가기" }, lang)}</Button></div> : <div className="grid grid-cols-3 gap-1.5">{stories.map((story) => {
             const active = isStoryActive(story.expiresAt);
             return <button key={story.id} type="button" onClick={() => setSelected(story.id)} className="group relative aspect-[3/4] min-w-0 overflow-hidden rounded-lg border border-border bg-card text-left">
               {story.mediaKind === "video" ? <video src={story.mediaUrl ?? undefined} muted playsInline className="h-full w-full object-cover" /> : <img src={story.mediaUrl ?? undefined} alt={story.caption} loading="lazy" className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]" />}
@@ -43,6 +45,6 @@ export function StoryArchive({ open, onOpenChange }: { open: boolean; onOpenChan
         </div>
       </SheetContent>
     </Sheet>
-    {selected && <StoryViewer stories={stories} initialStoryId={selected} onClose={() => setSelected(null)} onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} onDeleted={() => setSelected(null)} />}
+    {open && selected && <StoryViewer stories={stories} initialStoryId={selected} onClose={() => setSelected(null)} onNavigate={() => { setSelected(null); onOpenChange(false); }} onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} onDeleted={() => setSelected(null)} />}
   </>;
 }

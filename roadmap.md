@@ -1,3 +1,8 @@
+# Social architecture — Step 4
+- [x] Harden hierarchical Back navigation and preserve URL tabs.
+- [x] Add localized loading, empty, retry and missing-page states; polish mobile sheets and story cleanup.
+- [x] 389 unit tests pass; automatic compilation/type verification is clean. Real checks verified external-history Project → Persona → Account → Home, in-app Back, retained tabs, owner archive reads, follower sheets, close/scroll cleanup, 16px edit/search inputs, EN/MN/KO on all three pages, 320px/1280px layouts and missing-page returns. No data or RLS changes; manual tsgo omitted under platform rules.
+
 # Social architecture — Step 3
 - [x] Preserve expired stories in an owner-only archive; allow owner-controlled featured stories and explicit deletion.
 - [x] Connect active-story rings and fullscreen viewing across Profile, public Account pages, Chats, and Community.

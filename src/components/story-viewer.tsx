@@ -17,10 +17,11 @@ const COPY = {
   ko: { close: "스토리 닫기", previous: "이전 스토리", next: "다음 스토리", delete: "스토리 삭제", confirmDelete: "이 스토리를 영구적으로 삭제할까요? 되돌릴 수 없습니다.", deleted: "스토리를 삭제했습니다", pin: "프로필에 고정", unpin: "고정 해제", failed: "스토리를 업데이트하지 못했습니다", profile: "크리에이터 프로필 열기" },
 } as const;
 
-export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDeleted }: {
+export function StoryViewer({ stories, initialStoryId, onClose, onNavigate, onChanged, onDeleted }: {
   stories: UserStory[];
   initialStoryId: string;
   onClose: () => void;
+  onNavigate?: () => void;
   onChanged?: () => void;
   onDeleted?: (id: string) => void;
 }) {
@@ -47,8 +48,6 @@ export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDel
   }, [stories.length, index, safeIndex, onClose]);
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowLeft") setIndex((current) => adjacentStoryIndex(current, -1, stories.length));
@@ -56,7 +55,6 @@ export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDel
     };
     window.addEventListener("keydown", keydown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", keydown);
     };
   }, [onClose, stories.length]);
@@ -75,7 +73,7 @@ export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDel
       onDeleted?.(story.id);
       onChanged?.();
       onClose();
-    } catch (error) { toast.error(error instanceof Error ? error.message : t.failed); }
+    } catch { toast.error(t.failed); }
     finally { setBusy(false); }
   };
   const toggleFeatured = async () => {
@@ -85,7 +83,7 @@ export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDel
       await setStoryFeatured(story.id, !isFeatured);
       setFeatured((current) => ({ ...current, [story.id]: !isFeatured }));
       onChanged?.();
-    } catch (error) { toast.error(error instanceof Error ? error.message : t.failed); }
+    } catch { toast.error(t.failed); }
     finally { setBusy(false); }
   };
   const creator = <span className="flex min-w-0 items-center gap-2">
@@ -102,7 +100,7 @@ export function StoryViewer({ stories, initialStoryId, onClose, onChanged, onDel
     <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-[calc(env(safe-area-inset-top)+12px)]">
       <div className="flex gap-1" aria-hidden="true">{stories.map((item, itemIndex) => <span key={item.id} className="h-0.5 flex-1 overflow-hidden rounded-full bg-muted"><span className={`block h-full ${itemIndex <= safeIndex ? "w-full bg-primary" : "w-0"}`} /></span>)}</div>
       <header className="flex min-h-16 items-center gap-2 py-2">
-        {handle ? <Link to="/u/$handle" params={{ handle }} aria-label={t.profile} className="min-w-0 flex-1 rounded-lg hover:bg-muted/60">{creator}</Link> : <div className="min-w-0 flex-1">{creator}</div>}
+        {handle ? <Link to="/u/$handle" params={{ handle }} onClick={onNavigate ?? onClose} aria-label={t.profile} className="min-w-0 flex-1 rounded-lg hover:bg-muted/60">{creator}</Link> : <div className="min-w-0 flex-1">{creator}</div>}
         {isOwner && <button type="button" disabled={busy} onClick={() => void toggleFeatured()} aria-label={isFeatured ? t.unpin : t.pin} title={isFeatured ? t.unpin : t.pin} className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50">{busy ? <Loader2 className="size-4 animate-spin" /> : isFeatured ? <PinOff className="size-4" /> : <Pin className="size-4" />}</button>}
         {isOwner && <button type="button" disabled={busy} onClick={() => void remove()} aria-label={t.delete} title={t.delete} className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"><Trash2 className="size-4" /></button>}
         <button type="button" autoFocus onClick={onClose} aria-label={t.close} className="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-muted"><X className="size-5" /></button>

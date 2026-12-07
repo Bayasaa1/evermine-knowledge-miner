@@ -22,13 +22,14 @@ import { evermindShareUrl, type ShareContent } from "@/lib/share-content";
 import { videoThumbnail } from "@/lib/avatar-image";
 import { withAccountFollow, withAccountFollowingDelta, type SocialPage, type SocialProject, type SocialVideo } from "@/lib/social-page";
 import type { ConnectionDirection } from "@/lib/social-connections";
+import { hasInAppBack, socialParent, type SocialTab } from "@/lib/social-navigation";
 
 const COPY = {
   en: {
     back: "Back", share: "Share", copy: "Copy link", copied: "Link copied", projects: "Projects", videos: "Videos",
     followers: "Followers", following: "Following", follow: "Follow", followed: "Following", subscribe: "Subscribe",
     chat: "Chat", edit: "Edit Profile", talkPersona: "Talk to Mind", talkProject: "Ask Project Mind",
-    personas: "AI Personas", draft: "Draft", emptyProjects: "No projects here yet.", emptyVideos: "No videos here yet.",
+    personas: "AI Personas", draft: "Draft", emptyProjects: "No projects here yet.", emptyVideos: "No videos here yet.", explore: "Explore creators", create: "Create a project",
     signin: "Sign in to continue.", notMutual: "Chat opens when you both follow each other.", failed: "That action could not be completed.",
     account: "Account", persona: "Persona", project: "Project", views: "views",
     shareProfile: "Share Profile", reportBlock: "Report / Block", confirmBlock: "Block this account? Follows and direct chat access both ways are removed.", blocked: "Account blocked",
@@ -39,7 +40,7 @@ const COPY = {
     back: "Буцах", share: "Хуваалцах", copy: "Холбоос хуулах", copied: "Холбоос хуулагдлаа", projects: "Төслүүд", videos: "Бичлэгүүд",
     followers: "Дагагчид", following: "Дагасан", follow: "Дагах", followed: "Дагасан", subscribe: "Захиалах",
     chat: "Чат", edit: "Профайл засах", talkPersona: "Mind-тай ярих", talkProject: "Төслийн Mind-ээс асуух",
-    personas: "AI Персонууд", draft: "Ноорог", emptyProjects: "Энд одоогоор төсөл алга.", emptyVideos: "Энд одоогоор бичлэг алга.",
+    personas: "AI Персонууд", draft: "Ноорог", emptyProjects: "Энд одоогоор төсөл алга.", emptyVideos: "Энд одоогоор бичлэг алга.", explore: "Бүтээгчид хайх", create: "Төсөл үүсгэх",
     signin: "Үргэлжлүүлэхийн тулд нэвтрэнэ үү.", notMutual: "Та хоёр бие биеэ дагахад чат нээгдэнэ.", failed: "Үйлдэл хийгдсэнгүй.",
     account: "Бүртгэл", persona: "Персона", project: "Төсөл", views: "үзэлт",
     shareProfile: "Профайл хуваалцах", reportBlock: "Мэдэгдэх / Блоклох", confirmBlock: "Энэ бүртгэлийг блоклох уу? Хоёр талын дагалт ба шууд чат хаагдана.", blocked: "Бүртгэл блоклогдлоо",
@@ -50,7 +51,7 @@ const COPY = {
     back: "뒤로", share: "공유", copy: "링크 복사", copied: "링크가 복사되었습니다", projects: "프로젝트", videos: "영상",
     followers: "팔로워", following: "팔로잉", follow: "팔로우", followed: "팔로잉", subscribe: "구독",
     chat: "채팅", edit: "프로필 편집", talkPersona: "마인드와 대화", talkProject: "프로젝트 마인드에게 질문",
-    personas: "AI 페르소나", draft: "초안", emptyProjects: "아직 프로젝트가 없습니다.", emptyVideos: "아직 영상이 없습니다.",
+    personas: "AI 페르소나", draft: "초안", emptyProjects: "아직 프로젝트가 없습니다.", emptyVideos: "아직 영상이 없습니다.", explore: "크리에이터 탐색", create: "프로젝트 만들기",
     signin: "계속하려면 로그인하세요.", notMutual: "서로 팔로우하면 채팅이 열립니다.", failed: "작업을 완료하지 못했습니다.",
     account: "계정", persona: "페르소나", project: "프로젝트", views: "조회",
     shareProfile: "프로필 공유", reportBlock: "신고 / 차단", confirmBlock: "이 계정을 차단할까요? 양방향 팔로우와 다이렉트 채팅이 해제됩니다.", blocked: "계정을 차단했습니다",
@@ -59,14 +60,15 @@ const COPY = {
   },
 } as const;
 
-export function SocialPageView({ page }: { page: SocialPage }) {
+export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { page: SocialPage; selectedTab?: SocialTab; onTabChange?: (tab: SocialTab) => void }) {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
   const { userId } = useAuth();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"projects" | "videos" | "saved">(page.kind === "project" ? "videos" : "projects");
+  const tab = selectedTab === "saved" && !page.account.isOwner ? "projects" : selectedTab;
+  const setTab = (value: SocialTab) => onTabChange?.(value);
   const [sharing, setSharing] = useState(false);
   const [talk, setTalk] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -75,7 +77,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
   const [busy, setBusy] = useState(false);
   const { account } = page;
   const imageKind = page.kind === "account" ? "user" : page.kind;
-  const name = page.kind === "account" ? account.name : page.kind === "persona" ? page.persona?.name ?? "Persona" : page.project?.title ?? "Project";
+  const name = page.kind === "account" ? account.name : page.kind === "persona" ? page.persona?.name ?? t.persona : page.project?.title ?? t.project;
   const image = page.kind === "account" ? account.avatarUrl : page.kind === "persona" ? page.persona?.avatarUrl : page.project?.coverUrl;
   const bio = page.kind === "account" ? account.bio : page.kind === "persona" ? page.persona?.bio ?? "" : page.project?.description ?? "";
   const mindId = page.kind === "persona" ? `persona:${page.persona?.id ?? ""}` : page.kind === "project" ? `project:${page.project?.id ?? ""}` : null;
@@ -104,7 +106,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
     try {
       if (next) await subscribe(account.id); else await unsubscribe(account.id);
       await refresh();
-    } catch (error) { queryClient.setQueryData(queryKey, previous); toast.error(error instanceof Error ? error.message : t.failed); }
+    } catch { queryClient.setQueryData(queryKey, previous); toast.error(t.failed); }
     finally { setBusy(false); }
   };
   const subscribeToPaid = async () => {
@@ -115,7 +117,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
       const result = await purchaseMind({ mindId: `project:${paidProject.id}`, category: "knowledge", plan: "lifetime" });
       if (result.error) throw new Error(result.error);
       toast.success(`${t.subscribe} — ${paidProject.title}`);
-    } catch (error) { toast.error(error instanceof Error ? error.message : t.failed); }
+    } catch { toast.error(t.failed); }
     finally { setBusy(false); }
   };
   const blockAccount = async () => {
@@ -123,7 +125,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
     if (busy || !window.confirm(t.confirmBlock)) return;
     setBusy(true);
     try { await block(account.id); toast.success(t.blocked); await refresh(); }
-    catch (error) { toast.error(error instanceof Error ? error.message : t.failed); }
+    catch { toast.error(t.failed); }
     finally { setBusy(false); }
   };
   const accountEdited = (value: AccountEditResult) => {
@@ -136,18 +138,18 @@ export function SocialPageView({ page }: { page: SocialPage }) {
     if (busy) return;
     setBusy(true);
     try { const roomId = await openDm(account.id); await navigate({ to: "/chats/$roomId", params: { roomId } }); }
-    catch (error) { toast.error(error instanceof Error && error.message === "not_mutual" ? t.notMutual : error instanceof Error ? error.message : t.failed); }
+    catch (error) { toast.error(error instanceof Error && error.message === "not_mutual" ? t.notMutual : t.failed); }
     finally { setBusy(false); }
   };
   const copyLink = () => {
     const url = evermindShareUrl(content, window.location.origin);
-    void navigator.clipboard.writeText(url).then(() => toast.success(t.copied));
+    void navigator.clipboard.writeText(url).then(() => toast.success(t.copied)).catch(() => toast.error(t.failed));
   };
 
-  return <main className="min-h-screen bg-background pb-28 text-foreground">
+  return <main className="min-h-screen bg-background pb-[calc(env(safe-area-inset-bottom)+112px)] text-foreground">
     <div className="mx-auto max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
       <header className="sticky top-0 z-30 -mx-4 flex min-h-14 items-center gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
-        <Button variant="ghost" size="icon" aria-label={t.back} onClick={() => { if (window.history.length > 1) router.history.back(); else void navigate({ to: "/" }); }}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label={t.back} onClick={() => { if (hasInAppBack(window.history.length, router.state.location.state.__TSR_index)) router.history.back(); else void navigate({ ...socialParent(page), replace: true }); }}><ArrowLeft /></Button>
         <div className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{page.kind === "account" ? `@${account.username}` : name}</div>
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t.share}><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -166,7 +168,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
           {page.kind === "account" ? <StoryAvatar userId={account.id} name={name} src={image} owner={account.isOwner} className="size-20 text-xl font-semibold sm:size-24" onChanged={refresh} /> : <EntityImage kind={imageKind} entityId={page.kind === "persona" ? page.persona?.id : page.project?.id} src={image} thumbnail={videoThumbnail(page.videos[0]?.youtubeId, page.videos[0]?.thumbnailUrl)} ownerAvatar={account.avatarUrl} name={name} className={`size-20 text-xl font-semibold sm:size-24 ${page.kind === "project" ? "rounded-2xl" : "rounded-full"}`} />}
           <div className="min-w-0 flex-1 pt-1">
             <h1 className="break-words text-2xl font-bold tracking-tight"><Localized text={name} /></h1>
-            <p className="mt-1 text-sm text-muted-foreground">{page.kind === "account" ? `@${account.username}` : page.kind === "persona" ? page.persona?.handle : page.project?.creatorName}</p>
+            <p className="mt-1 break-words text-sm text-muted-foreground">{page.kind === "account" ? `@${account.username}` : page.kind === "persona" ? page.persona?.handle : page.project?.creatorName}</p>
             {page.kind === "account" && <div className="mt-4 grid grid-cols-3 gap-1.5">
               <button type="button" onClick={() => setTab("projects")} className="rounded-xl border border-border bg-card px-1 py-2 text-center transition-colors hover:border-primary/60"><strong className="block text-sm">{account.projects}</strong><span className="block text-[10px] leading-4 text-muted-foreground">{t.projects}</span></button>
               {(["followers", "following"] as const).map((item) => <button type="button" key={item} disabled={busy} onClick={() => setConnectionTab(item)} className="rounded-xl border border-border bg-card px-1 py-2 text-center transition-colors hover:border-primary/60 disabled:opacity-60"><strong className="block text-sm">{account[item]}</strong><span className="block text-[10px] leading-4 text-muted-foreground">{t[item]}</span></button>)}
@@ -178,7 +180,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
           {page.project?.personaId && <Link to="/persona/$id" params={{ id: page.project.personaId }} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs"><Bot className="size-3.5" />{page.project.creatorName}</Link>}
           {account.username && <Link to="/u/$handle" params={{ handle: account.username }} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs"><EntityImage kind="user" entityId={account.id} src={account.avatarUrl} name={account.name} className="size-5 rounded-full text-[8px]" />{account.name}</Link>}
         </div>}
-        <div className="mt-5 flex gap-2">
+        <div className="mt-5 grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex [&>button]:min-w-0 [&>button]:h-auto [&>button]:min-h-10 [&>button]:whitespace-normal">
           {page.kind === "account" ? account.isOwner ? <>
             <Button variant="secondary" className="flex-1" onClick={() => setEditing(true)}>{t.edit}</Button>
             <Button className="flex-1" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>
@@ -208,7 +210,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
         {(["projects", "videos"] as const).map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`border-b-2 py-3 text-sm font-semibold ${tab === item ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{t[item]} · {item === "projects" ? page.projects.length : page.videos.length}</button>)}
         {page.kind === "account" && account.isOwner && <button role="tab" aria-selected={tab === "saved"} onClick={() => setTab("saved")} className={`border-b-2 px-1 py-3 text-xs font-semibold ${tab === "saved" ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{t.saved}</button>}
       </div>}
-      <section className="pt-4">{tab === "saved" && page.kind === "account" && account.isOwner ? <OwnerSavedPanel savedMinds={t.savedMinds} savedDesc={t.savedDesc} reviews={t.reviews} reviewsDesc={t.reviewsDesc} /> : tab === "projects" && page.kind !== "project" ? <ProjectGrid projects={page.projects} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <VideoGrid videos={page.videos} empty={t.emptyVideos} views={t.views} />}</section>
+      <section className="pt-4">{tab === "saved" && page.kind === "account" && account.isOwner ? <OwnerSavedPanel savedMinds={t.savedMinds} savedDesc={t.savedDesc} reviews={t.reviews} reviewsDesc={t.reviewsDesc} /> : tab === "projects" && page.kind !== "project" ? <ProjectGrid projects={page.projects} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <VideoGrid videos={page.videos} empty={t.emptyVideos} views={t.views} />}{((tab === "projects" && !page.projects.length) || (tab === "videos" && !page.videos.length)) && <div className="-mt-10 pb-8 text-center"><Button variant="outline" asChild>{account.isOwner ? <Link to="/profile">{t.create}</Link> : <Link to="/search" search={{ q: "" }}>{t.explore}</Link>}</Button></div>}</section>
     </div>
     {sharing && <ShareModal open onClose={() => setSharing(false)} content={content} />}
     {mindId && <TalkToMindModal open={talk} onClose={() => setTalk(false)} mindId={mindId} mindName={name} />}
@@ -249,11 +251,11 @@ function OwnerSavedPanel({ savedMinds, savedDesc, reviews, reviewsDesc }: { save
 
 export function SocialPageNotFound() {
   const { lang } = useLang();
-  return <main className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center text-foreground"><Bot className="size-8 text-muted-foreground" /><h1 className="mt-4 text-xl font-semibold">{pickCopy({ en: "This profile is unavailable", mn: "Энэ профайл олдсонгүй", ko: "이 프로필을 찾을 수 없습니다" }, lang)}</h1><Link to="/search" search={{ q: "" }} className="mt-5"><Button>{pickCopy({ en: "Back to Search", mn: "Хайлт руу буцах", ko: "검색으로 돌아가기" }, lang)}</Button></Link></main>;
+  return <main className="flex min-h-screen flex-col items-center justify-center bg-background px-6 pb-28 text-center text-foreground"><Bot className="size-8 text-muted-foreground" /><h1 className="mt-4 text-xl font-semibold">{pickCopy({ en: "This page is unavailable", mn: "Энэ хуудас олдсонгүй", ko: "이 페이지를 찾을 수 없습니다" }, lang)}</h1><p className="mt-2 text-sm text-muted-foreground">{pickCopy({ en: "It may have been removed or is not public.", mn: "Устгасан эсвэл нийтэд нээлттэй биш байж болно.", ko: "삭제되었거나 공개되지 않은 페이지일 수 있습니다." }, lang)}</p><Button asChild className="mt-5"><Link to="/search" search={{ q: "" }}>{pickCopy({ en: "Back to Search", mn: "Хайлт руу буцах", ko: "검색으로 돌아가기" }, lang)}</Link></Button></main>;
 }
 
-export function SocialPageError({ error, reset }: ErrorComponentProps) {
+export function SocialPageError({ reset }: ErrorComponentProps) {
   const router = useRouter();
   const { lang } = useLang();
-  return <main className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center text-foreground"><p role="alert" className="text-sm text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p><Button className="mt-5" onClick={() => { void router.invalidate(); reset(); }}>{pickCopy({ en: "Try again", mn: "Дахин оролдох", ko: "다시 시도" }, lang)}</Button></main>;
+  return <main className="flex min-h-screen flex-col items-center justify-center bg-background px-6 pb-28 text-center text-foreground"><p role="alert" className="text-sm text-muted-foreground">{pickCopy({ en: "Could not load this page. Please try again.", mn: "Хуудсыг ачаалж чадсангүй. Дахин оролдоно уу.", ko: "페이지를 불러오지 못했습니다. 다시 시도하세요." }, lang)}</p><Button className="mt-5" onClick={() => { void router.invalidate({ sync: true }).then(reset); }}>{pickCopy({ en: "Try again", mn: "Дахин оролдох", ko: "다시 시도" }, lang)}</Button></main>;
 }
