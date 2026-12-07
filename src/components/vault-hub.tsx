@@ -92,7 +92,6 @@ const C = {
     mn: "Нэг бүртгэлээс олон биет ажиллуулна — тус бүр өөрийн төсөл, тархи, фийдтэй.",
     ko: "하나의 계정으로 여러 정체성을 운영하세요 — 각각 자체 프로젝트, 브레인, 피드를 가집니다.",
   },
-  master: { en: "Master account", mn: "Үндсэн бүртгэл", ko: "마스터 계정" },
   newPersona: { en: "Persona name (e.g. Finance Persona)", mn: "Персоны нэр", ko: "페르소나 이름" },
   avatarUrl: { en: "Avatar image URL (optional)", mn: "Зургийн холбоос (заавал биш)", ko: "아바타 이미지 URL (선택)" },
   create: { en: "Create persona", mn: "Персон үүсгэх", ko: "페르소나 만들기" },
@@ -283,16 +282,6 @@ export function VaultHub({
 
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <PersonaCard
-          lang={lang}
-          name={t("master")}
-          handle="@master"
-          isActive={personas.every((p) => !p.is_active)}
-          projects={projectsOf(null)}
-          onOpenProject={(id) => setSelected({ id: null, name: t("master"), projectId: id })}
-          onOpen={() => setSelected({ id: null, name: t("master") })}
-          onActivate={async () => { await switchPersona(user.id, null); await loadPersonas(); }}
-        />
         {personas.map((p) => (
           <div key={p.id} className="min-w-0">
           <PersonaCard
