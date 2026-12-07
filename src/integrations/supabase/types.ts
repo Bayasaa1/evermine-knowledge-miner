@@ -2036,6 +2036,7 @@ export type Database = {
         Args: { _id: string; _kind: string }
         Returns: string[]
       }
+      get_public_account_handles: { Args: { _ids: string[] }; Returns: Json }
       get_published_mind_package: {
         Args: { _token: string }
         Returns: {
@@ -2045,6 +2046,7 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_social_page: { Args: { _key: string; _kind: string }; Returns: Json }
       get_valid_room_mind_ids: {
         Args: { _room_ids: string[] }
         Returns: {

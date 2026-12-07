@@ -1,5 +1,5 @@
 import { useScreenTranslations } from "@/hooks/use-screen-translations";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
@@ -20,7 +20,6 @@ import { toast } from "sonner";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { EntityImage } from "@/components/entity-image";
 import { ShareSheet } from "@/components/share-sheet";
-import { ShareTrigger } from "@/components/share-trigger";
 import { matchesSharedVideo } from "@/lib/share-content";
 import { RobotSyncModal } from "@/components/robot-sync-modal";
 import { MindFeedback } from "@/components/mind-feedback";
@@ -542,17 +541,11 @@ function HomeFeed() {
   const [owned, setOwned] = useState<Record<string, boolean>>({});
   const [buying, setBuying] = useState<string | null>(null);
   const [planPicker, setPlanPicker] = useState<FeedItem | null>(null);
-  // Tapping a creator opens their profile with every video of theirs in the feed.
-  const [creator, setCreator] = useState<FeedItem | null>(null);
-  const creatorVideos = creator
-    ? items.filter((it) => (it.mindId ?? it.creator) === (creator.mindId ?? creator.creator))
-    : [];
-  const jumpTo = (id: string) => {
-    setCreator(null);
-    requestAnimationFrame(() => {
-      const idx = items.findIndex((it) => it.id === id);
-      if (idx >= 0) document.getElementById(`feed-card-${idx}`)?.scrollIntoView({ behavior: "smooth" });
-    });
+  // Creator identity opens its dedicated public page instead of a temporary feed popup.
+  const openCreator = (item: FeedItem) => {
+    if (item.accountHandle) void navigate({ to: "/u/$handle", params: { handle: item.accountHandle } });
+    else if (item.projectId) void navigate({ to: "/project/$id", params: { id: item.projectId } });
+    else if (item.personaId) void navigate({ to: "/persona/$id", params: { id: item.personaId } });
   };
   const [swapped, setSwapped] = useState<Record<string, FeedItem>>({});
   // Full episode lists per project, loaded straight from the database so a
@@ -711,7 +704,7 @@ function HomeFeed() {
             onRobot={() => setRobot(item)}
             onBlocked={() => setUnplayable((s) => ({ ...s, [item.id]: true }))}
             onFeedback={() => setFeedback(item)}
-            onCreator={() => setCreator(item)}
+            onCreator={() => openCreator(item)}
             onProjectSwipe={(direction) => void swipeProject(item, direction)}
             onSelectEpisode={(targetIndex) => {
               const list = item.projectId ? episodes[item.projectId] : undefined;
@@ -729,54 +722,6 @@ function HomeFeed() {
         ); })}
 
       </main>
-
-      {creator && (
-        <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
-          <div className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
-            <div className="mb-4 flex items-center gap-3">
-              <EntityImage kind={creator.personaId ? "persona" : "user"} entityId={creator.personaId || creator.ownerId} src={creator.avatarUrl} name={creator.creator} className="h-12 w-12 rounded-full text-sm font-semibold" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-foreground">{creator.creator}</p>
-                <p className="truncate text-xs text-muted-foreground">{creator.handle}</p>
-              </div>
-              <button type="button" aria-label="Close" onClick={() => setCreator(null)}>
-                <X className="h-5 w-5 text-foreground" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {creator.mindId && <ShareTrigger content={{ kind: creator.mindId.startsWith("persona:") ? "mind" : "project", id: creator.mindId, mindId: creator.mindId, title: creator.creator, creator: creator.creator, handle: creator.handle, image: creator.avatarUrl, topics: creator.tags, url: `https://ever-mind.dev/search?q=${encodeURIComponent(creator.creator)}` }} />}
-              {creatorVideos.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => jumpTo(v.id)}
-                  className="overflow-hidden rounded-xl border border-border bg-card text-left"
-                >
-                  {v.poster ? (
-                    <EntityImage kind="video" src={v.poster} name={v.title} className="h-24 w-full" />
-                  ) : (
-                    <div className="h-24 w-full bg-muted" />
-                  )}
-                  <span className="block px-2 py-2 text-[11px] leading-snug text-foreground line-clamp-2">
-                    {v.title}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const target = creator;
-                setCreator(null);
-                setTalk(target);
-              }}
-              className="mt-4 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
-            >
-              {c.previewChat}
-            </button>
-          </div>
-        </div>
-      )}
 
 
       <ShareSheet
@@ -1408,6 +1353,7 @@ function FeedCard({
         style={{ bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }}
       >
         <div className="feed-text-contrast">
+        {item.projectId && item.projectTitle && <Link to="/project/$id" params={{ id: item.projectId }} className="pointer-events-auto mb-2 inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/35 px-2.5 py-1 text-[11px] font-semibold text-feed-ink">#{item.projectTitle}</Link>}
         <div className="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
           <Button variant="ghost"
             type="button"

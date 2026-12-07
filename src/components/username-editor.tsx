@@ -9,7 +9,7 @@ const COPY = {
   ko: { set: "@사용자명 설정", save: "저장", rule: "3–24자 영문 소문자, 숫자, _", taken: "이미 사용 중인 @사용자명입니다", invalid: "영문 소문자, 숫자, _ 3–24자", ok: "저장됨" },
 };
 
-export function UsernameEditor() {
+export function UsernameEditor({ onSaved }: { onSaved?: (username: string) => void }) {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
   const [current, setCurrent] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function UsernameEditor() {
           setBusy(true);
           try {
             const u = await setMyUsername(clean);
-            setCurrent(u); setEditing(false); toast.success(t.ok);
+            setCurrent(u); setEditing(false); onSaved?.(u); toast.success(t.ok);
           } catch (e) {
             const m = (e as Error).message;
             toast.error(m === "taken" ? t.taken : m === "invalid" ? t.invalid : m);

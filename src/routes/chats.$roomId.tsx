@@ -28,6 +28,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { WebBuildPreview } from "@/components/chat/web-task-card";
 import { squadReplies } from "@/lib/web-build";
 import { selectRoomSpeakers } from "@/lib/room-speakers";
+import { loadAccountHandles } from "@/lib/account-handles";
 import { wantsCode } from "@/lib/chat-deliverable";
 import {
   addRoomFriend, claimRoomTurn, finishRoomTurn, completeRoomQuestion, uploadRoomMedia,
@@ -84,6 +85,7 @@ function RoomPage() {
   const [showSettings, setShowSettings] = useState(false);
   const [invitable, setInvitable] = useState<{ mindId: string; name: string; kind: "persona" | "project" }[]>([]);
   const [friends, setFriends] = useState<Person[]>([]);
+  const [accountHandles, setAccountHandles] = useState<Map<string, string>>(new Map());
   const [name, setName] = useState("");
   const [attachment, setAttachment] = useState<RoomAttachment | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -105,6 +107,7 @@ function RoomPage() {
     const r = await loadRoom(roomId);
     setRoom(r.room);
     setMembers(r.members);
+    void loadAccountHandles(r.members.map((member) => member.user_id)).then(setAccountHandles).catch(() => {});
     setMinds(r.minds);
     setQueue((current) => current.filter((queued) => r.minds.some((mind) => mind.id === queued.id)));
     setMessages(r.messages);
@@ -301,15 +304,20 @@ function RoomPage() {
     );
   }
 
+  const otherMember = room.kind === "dm" ? members.find((member) => member.user_id !== userId) : undefined;
+  const headerHandle = otherMember ? accountHandles.get(otherMember.user_id) : undefined;
+  const selectedMind = minds.find((mind) => mind.mind_id === room.active_mind_id) ?? (minds.length === 1 ? minds[0] : undefined);
+  const headerMindId = selectedMind && /^(persona|project):[\da-f-]{36}$/i.test(selectedMind.mind_id) ? selectedMind.mind_id : null;
+  const headerIdentity = <><RoomAvatar path={room.avatar_path} title={room.title} participants={avatarParticipants} /><div className="min-w-0 flex-1 text-left"><div className="truncate font-semibold">{room.title}</div><div className="text-xs text-muted-foreground">👥 {members.length} · 🤖 {minds.length}</div></div></>;
+
   return (
     <main className="flex h-[100dvh] flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link to="/chats" aria-label="Back" className="p-2"><ArrowLeft className="h-5 w-5" /></Link>
-        <RoomAvatar path={room.avatar_path} title={room.title} participants={avatarParticipants} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold">{room.title}</div>
-          <div className="text-xs text-muted-foreground">👥 {members.length} · 🤖 {minds.length}</div>
-        </div>
+        {headerHandle ? <Link to="/u/$handle" params={{ handle: headerHandle }} aria-label={room.title} className="flex min-w-0 flex-1 items-center gap-2">{headerIdentity}</Link>
+          : headerMindId?.startsWith("persona:") ? <Link to="/persona/$id" params={{ id: headerMindId.slice(8) }} aria-label={room.title} className="flex min-w-0 flex-1 items-center gap-2">{headerIdentity}</Link>
+            : headerMindId ? <Link to="/project/$id" params={{ id: headerMindId.slice(8) }} aria-label={room.title} className="flex min-w-0 flex-1 items-center gap-2">{headerIdentity}</Link>
+              : <div className="flex min-w-0 flex-1 items-center gap-2">{headerIdentity}</div>}
         <Button variant="ghost" size="icon" aria-label={t.settings} onClick={() => { setShowSettings(true); setName(room.title); void listInvitableMinds().then(setInvitable); void loadGraph().then((g) => setFriends(g.friends)).catch((e) => toast.error(e.message)); }}><Settings className="h-5 w-5" /></Button>
       </header>
 

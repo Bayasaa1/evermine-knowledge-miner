@@ -21,14 +21,21 @@ describe("content sharing rules", () => {
     assert.equal(url.searchParams.get("video"), "clip-42");
     assert.equal(url.searchParams.get("project"), "project-7");
   });
-  it("project targets open their exact Mind identity on the current origin", () => {
+  it("project targets open their dedicated Project Hub on the current origin", () => {
     const url = new URL(evermindShareUrl({ kind: "project", id: "project:p7", title: "Project", url: "https://youtube.com" }, "https://www.ever-mind.dev"));
     assert.equal(url.origin, "https://www.ever-mind.dev");
-    assert.equal(url.searchParams.get("mind"), "project:p7");
+    assert.equal(url.pathname, "/project/p7");
+    assert.equal(url.search, "");
   });
-  it("creator targets open their persona rather than a name search", () => {
+  it("persona targets open their dedicated Persona Profile", () => {
     const url = new URL(evermindShareUrl({ kind: "mind", id: "persona:c7", title: "Creator", url: "/search" }, "https://ever-mind.dev"));
-    assert.equal(url.searchParams.get("mind"), "persona:c7");
+    assert.equal(url.pathname, "/persona/c7");
+  });
+  it("account targets use their real handle and never become AI participants", () => {
+    const content = { kind: "mind" as const, id: "user-7", title: "Creator", handle: "@creator", url: "/" };
+    const url = new URL(evermindShareUrl(content, "https://ever-mind.dev"));
+    assert.equal(url.pathname, "/u/creator");
+    assert.equal(participantId(content), null);
   });
   it("only available video, project and creator targets are offered", () => {
     const content = { kind: "video" as const, id: "v7", title: "Video", url: "/", projectId: "p7", mindId: "persona:c7", creator: "Creator" };

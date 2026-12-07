@@ -30,6 +30,8 @@ export type FeedItem = {
   mindId: string | null;
   creator: string;
   handle: string;
+  /** Real public account username, when the owner has chosen one. */
+  accountHandle?: string;
   /** Persona / creator avatar shown on the feed card. */
   avatarUrl?: string | null;
   title: string;
@@ -139,8 +141,9 @@ function rowsToFeedItems(rows: PublicFeedRow[]): FeedItem[] {
       mindId: `project:${row.project_id}`,
       creator: (row.project?.creator_name || "").trim() || "Creator",
       avatarUrl: row.project?.creator_avatar_url ?? null,
-      // Handle comes only from the creator's name, never from a video/project title.
-      handle: cleanHandle(row.project?.creator_name),
+      ...(row.project?.account_handle ? { accountHandle: row.project.account_handle } : {}),
+      // Use the public account username for profile links; older rows retain a readable label.
+      handle: row.project?.account_handle ? `@${row.project.account_handle}` : cleanHandle(row.project?.creator_name),
       title: row.title,
       description: row.description,
       category: (row.category ?? "knowledge") as CreationCategory,

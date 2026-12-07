@@ -21,7 +21,7 @@ export function shareUrl(raw: string): string {
 }
 
 export function participantId(content: ShareContent): string | null {
-  if (content.kind === "video") return null;
+  if (content.kind === "video" || (content.kind === "mind" && !content.mindId && content.handle)) return null;
   return content.mindId || `${content.kind === "mind" ? "persona" : "project"}:${content.id}`;
 }
 
@@ -29,16 +29,19 @@ const bareId = (id: string) => id.replace(/^(video|project|persona|mind):/, "");
 
 /** Share destinations never depend on the source video's external URL. */
 export function evermindShareUrl(content: ShareContent, origin: string): string {
-  const url = new URL("/", origin);
   if (content.kind === "video") {
+    const url = new URL("/", origin);
     url.searchParams.set("video", bareId(content.id));
     const project = content.projectId || (content.mindId?.startsWith("project:") ? bareId(content.mindId) : null);
     if (project) url.searchParams.set("project", bareId(project));
-  } else {
-    url.searchParams.set("mind", content.mindId || `${content.kind === "project" ? "project" : "persona"}:${bareId(content.id)}`);
-    url.searchParams.set("name", content.title);
+    return url.href;
   }
-  return url.href;
+  if (content.kind === "project") return new URL(`/project/${encodeURIComponent(bareId(content.id))}`, origin).href;
+  const persona = content.personaId || (content.mindId?.startsWith("persona:") ? bareId(content.mindId) : null);
+  if (persona) return new URL(`/persona/${encodeURIComponent(bareId(persona))}`, origin).href;
+  const handle = content.handle?.replace(/^@/, "").trim();
+  if (handle) return new URL(`/u/${encodeURIComponent(handle)}`, origin).href;
+  return new URL(`/persona/${encodeURIComponent(bareId(content.id))}`, origin).href;
 }
 
 export function shareTargets(content: ShareContent): ShareContent[] {

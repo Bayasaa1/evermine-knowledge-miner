@@ -37,6 +37,9 @@ import { Route as ApiUserMineRouteImport } from './routes/api/user-mine'
 import { Route as ApiVoiceCloneRouteImport } from './routes/api/voice-clone'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsRoomIdRouteImport } from './routes/chats.$roomId'
+import { Route as PersonaIdRouteImport } from './routes/persona.$id'
+import { Route as ProjectIdRouteImport } from './routes/project.$id'
+import { Route as UHandleRouteImport } from './routes/u.$handle'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as ApiPublicPingRouteImport } from './routes/api/public/ping'
 import { Route as ApiPublicCronCryptoPayoutsRouteImport } from './routes/api/public/cron/crypto-payouts'
@@ -184,6 +187,21 @@ const ChatsRoomIdRoute = ChatsRoomIdRouteImport.update({
   path: '/chats/$roomId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PersonaIdRoute = PersonaIdRouteImport.update({
+  id: '/persona/$id',
+  path: '/persona/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectIdRoute = ProjectIdRouteImport.update({
+  id: '/project/$id',
+  path: '/project/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleRoute = UHandleRouteImport.update({
+  id: '/u/$handle',
+  path: '/u/$handle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   id: '/.lovable/oauth/consent',
   path: '/.lovable/oauth/consent',
@@ -241,6 +259,9 @@ export interface FileRoutesByFullPath {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/persona/$id': typeof PersonaIdRoute
+  '/project/$id': typeof ProjectIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/ping': typeof ApiPublicPingRoute
@@ -276,6 +297,9 @@ export interface FileRoutesByTo {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/persona/$id': typeof PersonaIdRoute
+  '/project/$id': typeof ProjectIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/chats': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/ping': typeof ApiPublicPingRoute
@@ -312,6 +336,9 @@ export interface FileRoutesById {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/persona/$id': typeof PersonaIdRoute
+  '/project/$id': typeof ProjectIdRoute
+  '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/ping': typeof ApiPublicPingRoute
@@ -349,6 +376,9 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/persona/$id'
+    | '/project/$id'
+    | '/u/$handle'
     | '/chats/'
     | '/.lovable/oauth/consent'
     | '/api/public/ping'
@@ -384,6 +414,9 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/persona/$id'
+    | '/project/$id'
+    | '/u/$handle'
     | '/chats'
     | '/.lovable/oauth/consent'
     | '/api/public/ping'
@@ -419,6 +452,9 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/persona/$id'
+    | '/project/$id'
+    | '/u/$handle'
     | '/chats/'
     | '/.lovable/oauth/consent'
     | '/api/public/ping'
@@ -455,6 +491,9 @@ export interface RootRouteChildren {
   ApiUserMineRoute: typeof ApiUserMineRoute
   ApiVoiceCloneRoute: typeof ApiVoiceCloneRoute
   ChatsRoomIdRoute: typeof ChatsRoomIdRoute
+  PersonaIdRoute: typeof PersonaIdRoute
+  ProjectIdRoute: typeof ProjectIdRoute
+  UHandleRoute: typeof UHandleRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   ApiPublicPingRoute: typeof ApiPublicPingRoute
@@ -661,6 +700,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatsRoomIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/persona/$id': {
+      id: '/persona/$id'
+      path: '/persona/$id'
+      fullPath: '/persona/$id'
+      preLoaderRoute: typeof PersonaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/project/$id': {
+      id: '/project/$id'
+      path: '/project/$id'
+      fullPath: '/project/$id'
+      preLoaderRoute: typeof ProjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle': {
+      id: '/u/$handle'
+      path: '/u/$handle'
+      fullPath: '/u/$handle'
+      preLoaderRoute: typeof UHandleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.lovable/oauth/consent': {
       id: '/.lovable/oauth/consent'
       path: '/.lovable/oauth/consent'
@@ -728,6 +788,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiUserMineRoute: ApiUserMineRoute,
   ApiVoiceCloneRoute: ApiVoiceCloneRoute,
   ChatsRoomIdRoute: ChatsRoomIdRoute,
+  PersonaIdRoute: PersonaIdRoute,
+  ProjectIdRoute: ProjectIdRoute,
+  UHandleRoute: UHandleRoute,
   ChatsIndexRoute: ChatsIndexRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   ApiPublicPingRoute: ApiPublicPingRoute,

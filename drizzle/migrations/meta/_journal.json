@@ -428,6 +428,20 @@
       "when": 1796619599241,
       "tag": "0060_filter_missing_room_minds",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796620491333,
+      "tag": "0061_public_social_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796620539605,
+      "tag": "0062_public_account_handles",
+      "breakpoints": true
     }
   ]
 }

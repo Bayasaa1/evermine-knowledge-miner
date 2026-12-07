@@ -1,3 +1,9 @@
+# Social architecture — Step 1
+- [x] Add safe public Account, Persona, and Project lookups with published-content and owner-only visibility.
+- [x] Build dedicated `/u/$handle`, `/persona/$id`, and `/project/$id` pages with localized navigation, stats, sharing, and existing Follow/Chat/Mind actions.
+- [x] Connect Search, Home, Chats, and Share links to the dedicated pages and exact videos without changing playback or mined data.
+- [x] 376 unit tests pass and automatic compilation is clean. Mobile/desktop checks verified canonical copy links, Search/Feed/Chat navigation, exact-video playback, both Mind dialogs, Follow/Unfollow cleanup, one-way Chat denial, anonymous public access, private-draft denial, and safe not-found states. No AI calls or mined-data changes; manual tsgo omitted under platform rules.
+
 # Shared photos
 - [x] Unify profile, feed, search, chats, sharing, and comment/review images.
 - [x] Add compressed photo controls with owner-scoped writes, confirmation, and conditional Undo.

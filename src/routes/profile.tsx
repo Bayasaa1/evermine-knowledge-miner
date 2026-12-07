@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
 import { readLocalInterests, writeLocalInterests } from "@/lib/feed-interests";
-import { ArrowRight, Boxes, KeyRound, PenSquare, Settings, Users, Wallet } from "lucide-react";
+import { ArrowRight, Boxes, ExternalLink, KeyRound, PenSquare, Settings, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountMenu } from "@/components/account-menu";
@@ -25,17 +25,18 @@ import { PhotoPicker } from "@/components/photo-picker";
 import { EntityImage } from "@/components/entity-image";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
+import { getMyUsername } from "@/lib/friends";
 
 const copy = {
-  en: { people: "People", subscribers: "Subscribers", following: "Following", vault: "Vault", api: "API", more: "More",
+  en: { people: "People", subscribers: "Subscribers", following: "Following", vault: "Vault", api: "API", more: "More", publicProfile: "View public profile",
     openApi: "Roles, history and full API Manager", apiHint: "Your own keys — never shared, never Evermind credits.",
     posts: "Posts & stories", earnings: "Earnings & unclaimed balance", language: "Language",
     roles: "Who runs what", usage: "Tokens & spend", history: "History", priceTitle: "What $10 gets you", priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
-  mn: { people: "Хүмүүс", subscribers: "Дагагчид", following: "Дагасан", vault: "Vault", api: "API", more: "Бусад",
+  mn: { people: "Хүмүүс", subscribers: "Дагагчид", following: "Дагасан", vault: "Vault", api: "API", more: "Бусад", publicProfile: "Олон нийтийн профайл харах",
     openApi: "Үүрэг, түүх, бүтэн API удирдлага", apiHint: "Таны өөрийн түлхүүр — хэзээ ч хуваалцахгүй.",
     posts: "Пост & стори", earnings: "Орлого & үлдэгдэл", language: "Хэл",
     roles: "Хэн юу ажиллуулах", usage: "Токен ба зардал", history: "Түүх", priceTitle: "$10-аар юу амжуулах вэ", priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
-  ko: { people: "사람들", subscribers: "구독자", following: "구독 중", vault: "볼트", api: "API", more: "더보기",
+  ko: { people: "사람들", subscribers: "구독자", following: "구독 중", vault: "볼트", api: "API", more: "더보기", publicProfile: "공개 프로필 보기",
     openApi: "역할, 기록, 전체 API 관리", apiHint: "내 키만 사용 — 공유되지 않습니다.",
     posts: "게시물 & 스토리", earnings: "수익 & 미청구 잔액", language: "언어",
     roles: "누가 무엇을 실행", usage: "토큰과 비용", history: "기록", priceTitle: "$10로 할 수 있는 것", priceRows: [["Gemini (무료)", "가벼운 일상 사용, 카드 불필요"], ["Gemini (유료)", "60–70시간 영상 마이닝"], ["DeepSeek", "채팅 + 번역 몇 달"], ["OpenAI", "가장 안정적, 약간 비쌈"], ["Claude", "최고의 글, 가장 빨리 소진"], ["ElevenLabs", "약 60–70분 음성"]] },
@@ -56,7 +57,7 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfilePage() {
-  const { profile, isAuthenticated } = useAuth();
+  const { profile, isAuthenticated, userId } = useAuth();
   const { lang } = useLang();
   const t = pickCopy(copy, lang);
   const [tab, setTab] = useState<"people" | "vault" | "api" | "more">("vault");
@@ -68,6 +69,12 @@ function ProfilePage() {
   const [walletOpen, setWalletOpen] = useState(false);
   const [priceInfo, setPriceInfo] = useState(false);
   const [myInterests, setMyInterests] = useState<string[]>([]);
+  const [publicHandle, setPublicHandle] = useState<string | null>(null);
+  useEffect(() => {
+    setPublicHandle(null);
+    if (!userId) return;
+    void getMyUsername().then(setPublicHandle).catch(() => {});
+  }, [userId]);
   useEffect(() => {
     setMyInterests(readLocalInterests()?.tags ?? []);
     if (!isAuthenticated) return;
@@ -85,7 +92,8 @@ function ProfilePage() {
               {pickCopy({ en: "Profile", mn: "Профайл", ko: "프로필" }, lang)} — {" "}
               {isAuthenticated && profile ? profile.displayName : "Guest"}
             </h1>
-            {isAuthenticated ? <UsernameEditor /> : <p className="text-xs text-muted-foreground">A life becomes a mind.</p>}
+            {isAuthenticated ? <UsernameEditor onSaved={setPublicHandle} /> : <p className="text-xs text-muted-foreground">A life becomes a mind.</p>}
+            {publicHandle && <Link to="/u/$handle" params={{ handle: publicHandle }} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"><ExternalLink className="size-3.5" />{t.publicProfile}</Link>}
           </div>
           <AccountMenu compact />
         </div>

@@ -238,7 +238,8 @@ function SearchPage() {
         <SearchResults hits={results} discover={discover} onTopic={chooseTopic} onOpen={(hit) => {
           remember(q);
           if (hit.kind === "videos") void navigate({ to: "/", search: { video: hit.id.replace(/^video:/, ""), project: hit.projectId ?? "" } });
-          else void navigate({ to: hit.kind === "personas" ? "/vaults" : "/" });
+          else if (hit.kind === "personas") void navigate({ to: "/persona/$id", params: { id: hit.id.replace(/^persona:/, "") } });
+          else if (hit.kind === "projects") void navigate({ to: "/project/$id", params: { id: hit.id.replace(/^project:/, "") } });
         }} />
       </div>
     </div>
