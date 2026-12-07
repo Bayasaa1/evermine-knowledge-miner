@@ -197,10 +197,12 @@ export function VaultHub({
   lang = "en",
   selected: controlled,
   onSelect,
+  startCreating = false,
 }: {
   lang?: Lang;
   selected?: VaultPersonaSelection;
   onSelect?: (sel: VaultPersonaSelection) => void;
+  startCreating?: boolean;
 }) {
   const t = (k: keyof typeof C) => pickCopy(C[k], lang);
   const { user, userId, isAuthenticated } = useAuth();
@@ -212,7 +214,7 @@ export function VaultHub({
     onSelect?.(sel);
   };
   const [draft, setDraft] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(startCreating);
   const [avatar, setAvatar] = useState("");
   const [busy, setBusy] = useState(false);
 

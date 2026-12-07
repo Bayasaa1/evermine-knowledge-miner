@@ -1279,6 +1279,7 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          bio: string | null
           created_at: string
           display_name: string | null
           email: string | null
@@ -1289,6 +1290,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           avatar_url?: string | null
+          bio?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
@@ -1298,6 +1300,7 @@ export type Database = {
         }
         Update: {
           avatar_url?: string | null
+          bio?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
@@ -2045,6 +2048,10 @@ export type Database = {
           title: string
           updated_at: string
         }[]
+      }
+      get_social_connections: {
+        Args: { _account_id: string; _direction: string; _search?: string }
+        Returns: Json
       }
       get_social_page: { Args: { _key: string; _kind: string }; Returns: Json }
       get_valid_room_mind_ids: {

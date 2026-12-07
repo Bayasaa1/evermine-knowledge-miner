@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { socialPageDescription, socialPageImage, socialPageTitle, type SocialPage } from "./social-page";
+import { socialPageDescription, socialPageImage, socialPageTitle, withAccountFollow, withAccountFollowingDelta, type SocialPage } from "./social-page";
 
 function page(kind: SocialPage["kind"]): SocialPage {
   return {
@@ -25,5 +25,20 @@ describe("social page presentation", () => {
   });
   it("does not create an absolute social image for an empty page", () => {
     assert.equal(socialPageImage(undefined), null);
+  });
+  it("updates Follow state and follower counts optimistically without double counting", () => {
+    const original = page("account");
+    const followed = withAccountFollow(original, true);
+    assert.equal(followed.account.isFollowing, true);
+    assert.equal(followed.account.followers, 3);
+    assert.equal(withAccountFollow(followed, true).account.followers, 3);
+    assert.equal(withAccountFollow(followed, false).account.followers, 2);
+    assert.equal(original.account.followers, 2);
+  });
+  it("updates an owner's Following count without changing followers", () => {
+    const next = withAccountFollowingDelta(page("account"), 1);
+    assert.equal(next.account.following, 4);
+    assert.equal(next.account.followers, 2);
+    assert.equal(withAccountFollowingDelta(next, -4).account.following, 0);
   });
 });

@@ -78,6 +78,16 @@ export function socialPageQuery(kind: SocialKind, key: string) {
   });
 }
 
+export function withAccountFollow(page: SocialPage, isFollowing: boolean): SocialPage {
+  const previous = page.account.isFollowing;
+  const delta = previous === isFollowing ? 0 : isFollowing ? 1 : -1;
+  return { ...page, account: { ...page.account, isFollowing, followers: Math.max(0, page.account.followers + delta) } };
+}
+
+export function withAccountFollowingDelta(page: SocialPage, delta: number): SocialPage {
+  return { ...page, account: { ...page.account, following: Math.max(0, page.account.following + delta) } };
+}
+
 export function socialPageTitle(page: SocialPage | undefined): string {
   if (!page) return "Profile — Evermind";
   if (page.kind === "persona") return `${page.persona?.name ?? "Persona"} — Evermind`;

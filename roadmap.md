@@ -377,7 +377,7 @@
 - [ ] Fresh four-video footage validation after these changes; blocked on a new mining run and footage audit, not satisfied by old saved output. No re-mining or saved-Mind rewrites performed in this implementation.
 
 ## Social architecture — Step 2
-- [ ] Complete account profiles with interactive follower/following sheets and optimistic follow controls
-- [ ] Add visitor/owner action bars, account editing, sharing, block/report and Story Archive access
-- [ ] Polish Personas, Projects, Videos and owner-only Saved/Reviews tabs in EN/MN/KO
-- [ ] Verify privacy, persistence, tests and mobile/desktop layouts
+- [x] Complete account profiles with interactive follower/following sheets and optimistic follow controls
+- [x] Add visitor/owner action bars, account editing, sharing, block/report and Story Archive access
+- [x] Polish Personas, Projects, Videos and owner-only Saved/Reviews tabs in EN/MN/KO
+- [x] Verify privacy, persistence, tests and mobile/desktop layouts; 381 tests pass and signed-in browser flows completed without leftover Follow records

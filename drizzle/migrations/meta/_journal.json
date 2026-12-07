@@ -442,6 +442,13 @@
       "when": 1796620539605,
       "tag": "0062_public_account_handles",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796621943201,
+      "tag": "0063_account_bios_and_connection_lists",
+      "breakpoints": true
     }
   ]
 }
