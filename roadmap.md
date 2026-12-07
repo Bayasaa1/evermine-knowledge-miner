@@ -375,3 +375,9 @@
 - [x] Safe REPL cleaning, retained descriptive evidence, and metadata/steps propagation through outlines.
 - [x] Regression tests for subtitle-to-transcript preservation and the full normalize → merge → outline → chat flow; 287 tests pass and signed-in read-only processing of all four saved benchmark jobs succeeds.
 - [ ] Fresh four-video footage validation after these changes; blocked on a new mining run and footage audit, not satisfied by old saved output. No re-mining or saved-Mind rewrites performed in this implementation.
+
+## Social architecture — Step 2
+- [ ] Complete account profiles with interactive follower/following sheets and optimistic follow controls
+- [ ] Add visitor/owner action bars, account editing, sharing, block/report and Story Archive access
+- [ ] Polish Personas, Projects, Videos and owner-only Saved/Reviews tabs in EN/MN/KO
+- [ ] Verify privacy, persistence, tests and mobile/desktop layouts
