@@ -488,7 +488,7 @@ export function ProjectContentTable({
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
-                    <ShareTrigger content={{ kind: "video", id: row.id, title: row.title, creator: project.creator_name, topics: row.tags, mindId: `project:${project.id}`, image: row.youtubeId ? `https://i.ytimg.com/vi/${row.youtubeId}/hqdefault.jpg` : null, url: row.sourceUrl || (row.youtubeId ? `https://www.youtube.com/watch?v=${row.youtubeId}` : `https://ever-mind.dev/search?q=${encodeURIComponent(row.title)}`) }} />
+                    <ShareTrigger content={{ kind: "video", id: row.id, title: row.title, creator: project.creator_name, topics: row.tags, mindId: `project:${project.id}`, projectId: project.id, projectTitle: project.title, personaId: project.persona_id, image: row.youtubeId ? `https://i.ytimg.com/vi/${row.youtubeId}/hqdefault.jpg` : null, url: "/" }} />
                   </td>
                 </tr>
               ))}

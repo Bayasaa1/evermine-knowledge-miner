@@ -1,5 +1,10 @@
 # Roadmap
 
+## Compact Share experience
+- [x] Compact bottom sheet with localized target switching, chat chips, and external actions.
+- [x] Canonical Evermind video/project/creator links and secondary Tune feed access.
+- [x] Verify real chat delivery, deep links, 320/440px mobile and desktop layout, external payloads, and 352 unit tests; automatic compilation clean.
+
 ## Mobile Home Feed refinement — December 6
 - [x] Uniform 24px action icons, 48px targets and 16px spacing; retain existing actions without inventing unavailable engagement counts.
 - [x] Reserve bottom-left creator/chip/caption space with right clearance, dynamic subtitle clearance and a subtle contrast scrim; move the live mining indicator above feed content. The assistant launcher is already hidden on Home.

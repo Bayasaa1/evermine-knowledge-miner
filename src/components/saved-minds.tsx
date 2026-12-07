@@ -838,7 +838,7 @@ export function SavedMinds({
 
                         {/* Actions live on their own wrapped row so nothing overflows on phones. */}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <ShareTrigger content={{ kind: "video", id: v.id, title: g.title, image: g.thumb, creator: video?.channel, mindId: v.projectId ? `project:${v.projectId}` : null, url: g.sourceUrl || `https://ever-mind.dev/search?q=${encodeURIComponent(g.title)}` }} />
+                          <ShareTrigger content={{ kind: "video", id: g.youtubeId || v.id, title: g.title, image: g.thumb, creator: video?.channel, projectId: v.projectId, mindId: v.projectId ? `project:${v.projectId}` : null, url: "/" }} />
                           {busy ? (
                             <Link
                               to="/mining"

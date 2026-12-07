@@ -60,6 +60,8 @@ export type FeedItem = {
   /** Account that owns the clip — used only to mix creators in the feed. */
   ownerId?: string | null;
   projectId?: string;
+  projectTitle?: string;
+  personaId?: string | null;
   /** 'youtube' | 'native_upload' | 'camera_record'. Native clips get a small ranking boost. */
   sourceType?: string | null;
   sequenceIndex?: number;
@@ -154,6 +156,8 @@ function rowsToFeedItems(rows: PublicFeedRow[]): FeedItem[] {
       publishedAt: row.created_at,
       ownerId: (row.project as { user_id?: string } | null)?.user_id ?? null,
       projectId: row.project_id,
+      projectTitle: row.project?.title || row.title,
+      personaId: row.project?.persona_id ?? null,
       sequenceIndex: row.sequence_index,
       viewCount: row.view_count,
       };

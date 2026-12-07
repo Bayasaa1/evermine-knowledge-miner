@@ -286,7 +286,7 @@ const CONTENT_LIGHT_COLS =
   "id,project_id,user_id,kind,category,youtube_id,source_url,title,description,tags,mind_id,view_count,sequence_index,created_at,updated_at";
 
 export type PublicFeedRow = Omit<ProjectContent, "timeline" | "emotion_timeline" | "transcript"> & {
-  project: Pick<Project, "id" | "title" | "creator_name" | "creator_avatar_url" | "price" | "currency" | "plan_tiers"> | null;
+  project: Pick<Project, "id" | "title" | "creator_name" | "creator_avatar_url" | "price" | "currency" | "plan_tiers" | "persona_id"> | null;
 };
 
 export async function listPublicVisualContentLight(limit = 200): Promise<PublicFeedRow[]> {
@@ -299,7 +299,7 @@ export async function listPublicVisualContentLight(limit = 200): Promise<PublicF
 async function fetchFeedRows(orderBy: "created_at" | "view_count", limit: number): Promise<PublicFeedRow[]> {
   const { data, error } = await supabase
     .from("project_content")
-    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers)`)
+    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`)
     .eq("kind", "VISUAL_CONTENT")
     .eq("projects.published", true)
     .order(orderBy, { ascending: false, nullsFirst: false })
@@ -317,7 +317,7 @@ async function fetchFeedRows(orderBy: "created_at" | "view_count", limit: number
 export async function listProjectEpisodesLight(projectId: string): Promise<PublicFeedRow[]> {
   const { data, error } = await supabase
     .from("project_content")
-    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers)`)
+    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`)
     .eq("kind", "VISUAL_CONTENT")
     .eq("project_id", projectId)
     .eq("projects.published", true)

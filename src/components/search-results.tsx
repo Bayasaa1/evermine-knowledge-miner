@@ -39,6 +39,7 @@ function HitShare({ hit }: { hit: SearchHit }) {
     title: hit.title, creator: hit.kind === "personas" ? hit.title : hit.subtitle,
     ...(hit.kind === "personas" ? { handle: hit.subtitle } : {}),
     image: hit.avatar, topics: hit.tags.slice(0, 4),
+    projectId: hit.projectId,
     url: hit.url || `https://ever-mind.dev/search?q=${encodeURIComponent(hit.title)}`,
   }} />;
 }

@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { ShareSheet } from "@/components/share-sheet";
 import { ShareTrigger } from "@/components/share-trigger";
+import { matchesSharedVideo } from "@/lib/share-content";
 import { RobotSyncModal } from "@/components/robot-sync-modal";
 import { MindFeedback } from "@/components/mind-feedback";
 import { YouTubeStage } from "@/components/youtube-stage";
@@ -394,9 +395,11 @@ const FEED_COPY = {
 };
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { video?: string; project?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { video?: string; project?: string; mind?: string; name?: string } => ({
     ...(typeof search['video'] === "string" ? { video: search['video'] } : {}),
     ...(typeof search['project'] === "string" ? { project: search['project'] } : {}),
+    ...(typeof search['mind'] === "string" ? { mind: search['mind'] } : {}),
+    ...(typeof search['name'] === "string" ? { name: search['name'] } : {}),
   }),
   head: () => ({
     meta: [
@@ -471,7 +474,7 @@ function HomeFeed() {
   };
   const items = useMemo(
     () => {
-      const selected = allItems.find((item) => item.contentId === selectedVideo.video) ?? selectedEpisodes.find((item) => item.contentId === selectedVideo.video);
+      const selected = allItems.find((item) => matchesSharedVideo(item, selectedVideo.video)) ?? selectedEpisodes.find((item) => matchesSharedVideo(item, selectedVideo.video));
       const pool = selected && !allItems.some((item) => item.id === selected.id) ? [...allItems, selected] : allItems;
       const ranked = rankFeedForViewer(pool.filter((i) => !unplayable[i.id]), { interests, signals: signalsSnap });
       // An explicit Search choice stays visible while account interests load;
@@ -510,7 +513,7 @@ function HomeFeed() {
     if (!video) { openedSearchVideo.current = ""; return; }
     if (isLoading) return;
     if (openedSearchVideo.current === video) return;
-    const index = items.findIndex((item) => item.contentId === video);
+    const index = items.findIndex((item) => matchesSharedVideo(item, video));
     if (index < 0) return;
     const frame = requestAnimationFrame(() => {
       const card = document.getElementById(`feed-card-${index}`);
@@ -529,6 +532,8 @@ function HomeFeed() {
     return () => recordWatch(it.id, it.mindId ?? it.handle ?? it.creator, Date.now() - started);
   }, [active, items]);
   const [talk, setTalk] = useState<FeedItem | null>(null);
+  const [linkedMind, setLinkedMind] = useState<string | null>(selectedVideo.mind ?? null);
+  useEffect(() => { setLinkedMind(selectedVideo.mind ?? null); }, [selectedVideo.mind]);
   const [sharing, setSharing] = useState<FeedItem | null>(null);
   const [robot, setRobot] = useState<FeedItem | null>(null);
   const [feedback, setFeedback] = useState<FeedItem | null>(null);
@@ -667,14 +672,6 @@ function HomeFeed() {
   return (
     <div className="dark min-h-screen bg-black pb-28 text-white">
       {/* No app label over the video — the feed stays clean. */}
-      {/* Sits below the language selector so it is never covered by it */}
-      <button
-        type="button"
-        onClick={() => setShowInterests(true)}
-        className="fixed left-3 top-3 z-[60] rounded-full bg-black/50 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur"
-      >
-        ✨ {lang === "mn" ? "Сонирхол" : lang === "ko" ? "관심사" : "Tune feed"}
-      </button>
       {showInterests && (
         <InterestOnboardingModal
           initial={interests?.tags ?? []}
@@ -697,7 +694,7 @@ function HomeFeed() {
             index={i}
             onVisible={setActive}
             // The Mind chat can play its own source clips, so the feed pauses while it is open.
-            isActive={active === i && !talk}
+            isActive={active === i && !talk && !linkedMind}
             // Only the current clip and its immediate neighbours load a player;
             // mounting every video at once is what made the feed stutter.
             near={Math.abs(active - i) <= 1}
@@ -790,16 +787,17 @@ function HomeFeed() {
       <ShareSheet
         open={!!sharing}
         onClose={() => setSharing(null)}
+        onTuneFeed={() => setShowInterests(true)}
         title={sharing ? `${sharing.creator} — ${sharing.title}` : ""}
-        content={sharing ? { kind: "video", id: sharing.contentId || sharing.id, title: sharing.title, creator: sharing.creator, image: sharing.poster, handle: sharing.handle, topics: sharing.tags, mindId: sharing.mindId, url: sharing.youtubeId ? `https://www.youtube.com/watch?v=${sharing.youtubeId}` : sharing.src || "https://ever-mind.dev" } : undefined}
-        url={sharing ? (sharing.youtubeId ? `https://www.youtube.com/watch?v=${sharing.youtubeId}` : typeof window !== "undefined" ? window.location.origin : "") : ""}
+        content={sharing ? { kind: "video", id: sharing.contentId || sharing.id, title: sharing.title, creator: sharing.creator, image: sharing.poster, handle: sharing.handle, topics: sharing.tags, mindId: sharing.mindId, projectId: sharing.projectId, projectTitle: sharing.projectTitle, personaId: sharing.personaId, url: "/" } : undefined}
+        url="/"
       />
 
       <TalkToMindModal
-        open={!!talk}
-        onClose={() => setTalk(null)}
-        mindId={talk?.mindId ?? null}
-        mindName={talk?.creator ?? ""}
+        open={!!talk || !!linkedMind}
+        onClose={() => { setTalk(null); setLinkedMind(null); }}
+        mindId={talk?.mindId ?? linkedMind}
+        mindName={talk?.creator ?? selectedVideo.name ?? ""}
         onReview={talk ? () => { const t = talk; setTalk(null); setFeedback(t); } : undefined}
       />
       {planPicker && (

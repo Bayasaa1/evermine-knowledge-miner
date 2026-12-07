@@ -215,3 +215,8 @@ html, body {
 @utility feed-bottom-scrim {
   background: linear-gradient(to top, color-mix(in oklab, var(--color-feed-shade) 80%, transparent), color-mix(in oklab, var(--color-feed-shade) 30%, transparent) 55%, transparent);
 }
+
+@utility share-bottom-sheet {
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
