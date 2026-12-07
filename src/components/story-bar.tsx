@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { toast } from "sonner";
 
-import { createStory, deleteStory, listStories, type UserStory } from "@/lib/community";
+import { StoryViewer } from "@/components/story-viewer";
+import { createStory, listActiveStories, type UserStory } from "@/lib/community";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 
@@ -11,29 +12,23 @@ const copy = {
   en: {
     yourStory: "Your story",
     signIn: "Sign in to post a story",
-    posted: "Story posted — it disappears in 24 hours",
+    posted: "Story posted — it stays active for 24 hours",
     failed: "Could not post your story",
-    empty: "No stories yet. Be the first.",
-    remove: "Delete",
-    removed: "Story deleted",
+    addStory: "Add story",
   },
   mn: {
     yourStory: "Таны story",
     signIn: "Story тавихын тулд нэвтэрнэ үү",
-    posted: "Story нийтлэгдлээ — 24 цагийн дараа алга болно",
+    posted: "Story нийтлэгдлээ — 24 цаг идэвхтэй байна",
     failed: "Story нийтэлж чадсангүй",
-    empty: "Одоогоор story алга. Та эхлүүлээрэй.",
-    remove: "Устгах",
-    removed: "Story устгагдлаа",
+    addStory: "Story нэмэх",
   },
   ko: {
     yourStory: "내 스토리",
     signIn: "스토리를 올리려면 로그인하세요",
-    posted: "스토리가 올라갔습니다 — 24시간 후 사라집니다",
+    posted: "스토리가 올라갔습니다 — 24시간 동안 활성 상태입니다",
     failed: "스토리를 올리지 못했습니다",
-    empty: "아직 스토리가 없습니다. 먼저 올려보세요.",
-    remove: "삭제",
-    removed: "스토리가 삭제되었습니다",
+    addStory: "스토리 추가",
   },
 } as const;
 
@@ -43,12 +38,12 @@ export function StoryBar() {
   const c = pickCopy(copy, lang);
   const { profile, userId } = useAuth();
   const [stories, setStories] = useState<UserStory[]>([]);
-  const [open, setOpen] = useState<UserStory | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
-    void listStories()
+    void listActiveStories()
       .then(setStories)
       .catch(() => setStories([]));
   }, []);
@@ -92,18 +87,18 @@ export function StoryBar() {
         onChange={(e) => void upload(e.target.files?.[0])}
       />
       <div className="flex gap-3 overflow-x-auto pb-2">
-        <button type="button" onClick={pick} disabled={busy} className="flex w-16 shrink-0 flex-col items-center gap-1">
-          <span className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-foreground/40 bg-card">
+        <button type="button" onClick={pick} disabled={busy} className={stories.length === 0 ? "flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-border bg-card px-4 text-xs font-medium text-muted-foreground" : "flex w-16 shrink-0 flex-col items-center gap-1"}>
+          <span className={stories.length === 0 ? "flex items-center" : "flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-foreground/40 bg-card"}>
             <Plus className="h-5 w-5" />
           </span>
-          <span className="w-16 truncate text-center text-[10px] text-muted-foreground">{c.yourStory}</span>
+          <span className={stories.length === 0 ? "" : "w-16 truncate text-center text-[10px] text-muted-foreground"}>{stories.length === 0 ? c.addStory : c.yourStory}</span>
         </button>
 
         {stories.map((s) => (
           <button
             key={s.id}
             type="button"
-            onClick={() => setOpen(s)}
+            onClick={() => setOpen(s.id)}
             className="flex w-16 shrink-0 flex-col items-center gap-1"
           >
             <span className="rounded-full bg-gradient-to-tr from-foreground/70 to-foreground/20 p-[2px]">
@@ -118,45 +113,7 @@ export function StoryBar() {
         ))}
       </div>
 
-      {stories.length === 0 && <p className="text-xs text-muted-foreground">{c.empty}</p>}
-
-      {open && (
-        <div className="fixed inset-0 z-[95] flex flex-col bg-black">
-          <div
-            className="flex items-center justify-between px-4 pb-3"
-            style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 1rem)" }}
-          >
-            <p className="text-sm font-semibold text-white">{open.authorName}</p>
-            <div className="flex items-center gap-3">
-              {open.userId === userId && (
-                <button
-                  type="button"
-                  className="text-xs text-white/70"
-                  onClick={async () => {
-                    await deleteStory(open.id).catch(() => undefined);
-                    toast.success(c.removed);
-                    setOpen(null);
-                    refresh();
-                  }}
-                >
-                  {c.remove}
-                </button>
-              )}
-              <button type="button" aria-label="Close" onClick={() => setOpen(null)} className="p-2">
-                <X className="h-6 w-6 text-white" />
-              </button>
-            </div>
-          </div>
-          <div className="flex flex-1 items-center justify-center px-2 pb-8">
-            {open.mediaKind === "video" ? (
-              <video src={open.mediaUrl ?? undefined} controls autoPlay className="max-h-full w-full rounded-xl" />
-            ) : (
-              <img src={open.mediaUrl ?? undefined} alt="" className="max-h-full w-full rounded-xl object-contain" />
-            )}
-          </div>
-          {open.caption && <p className="px-4 pb-8 text-center text-sm text-white">{open.caption}</p>}
-        </div>
-      )}
+      {open && <StoryViewer stories={stories} initialStoryId={open} onClose={() => setOpen(null)} onChanged={refresh} onDeleted={() => setOpen(null)} />}
     </div>
   );
 }

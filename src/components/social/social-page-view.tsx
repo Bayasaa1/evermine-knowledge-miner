@@ -11,6 +11,9 @@ import { ShareModal } from "@/components/share-modal";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { AccountConnectionsSheet } from "@/components/social/account-connections-sheet";
 import { AccountProfileEditor, type AccountEditResult } from "@/components/social/account-profile-editor";
+import { StoryArchive } from "@/components/story-archive";
+import { StoryAvatar } from "@/components/story-avatar";
+import { StoryHighlights } from "@/components/story-highlights";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { block, openDm, subscribe, unsubscribe } from "@/lib/friends";
@@ -67,6 +70,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
   const [sharing, setSharing] = useState(false);
   const [talk, setTalk] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [connectionTab, setConnectionTab] = useState<ConnectionDirection | null>(null);
   const [busy, setBusy] = useState(false);
   const { account } = page;
@@ -151,7 +155,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
             <DropdownMenuItem onSelect={copyLink}><Copy />{t.copy}</DropdownMenuItem>
             {page.kind === "account" && (account.isOwner ? <>
               <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}><Settings />{t.settings}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => toast.info(t.storySoon)}><Bookmark />{t.storyArchive}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setArchiveOpen(true)}><Bookmark />{t.storyArchive}</DropdownMenuItem>
             </> : <DropdownMenuItem onSelect={() => void blockAccount()}><Flag />{t.reportBlock}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -159,7 +163,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
 
       <section className="py-6">
         <div className="flex items-start gap-4">
-          <EntityImage kind={imageKind} entityId={page.kind === "account" ? account.id : page.kind === "persona" ? page.persona?.id : page.project?.id} src={image} thumbnail={videoThumbnail(page.videos[0]?.youtubeId, page.videos[0]?.thumbnailUrl)} ownerAvatar={account.avatarUrl} name={name} className={`size-20 text-xl font-semibold sm:size-24 ${page.kind === "project" ? "rounded-2xl" : "rounded-full"}`} />
+          {page.kind === "account" ? <StoryAvatar userId={account.id} name={name} src={image} owner={account.isOwner} className="size-20 text-xl font-semibold sm:size-24" onChanged={refresh} /> : <EntityImage kind={imageKind} entityId={page.kind === "persona" ? page.persona?.id : page.project?.id} src={image} thumbnail={videoThumbnail(page.videos[0]?.youtubeId, page.videos[0]?.thumbnailUrl)} ownerAvatar={account.avatarUrl} name={name} className={`size-20 text-xl font-semibold sm:size-24 ${page.kind === "project" ? "rounded-2xl" : "rounded-full"}`} />}
           <div className="min-w-0 flex-1 pt-1">
             <h1 className="break-words text-2xl font-bold tracking-tight"><Localized text={name} /></h1>
             <p className="mt-1 text-sm text-muted-foreground">{page.kind === "account" ? `@${account.username}` : page.kind === "persona" ? page.persona?.handle : page.project?.creatorName}</p>
@@ -187,6 +191,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
             <Button variant="secondary" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>
           </>}
         </div>
+        {page.kind === "account" && <StoryHighlights userId={account.id} />}
       </section>
 
       {page.kind === "account" && (page.personas.length > 0 || account.isOwner) && <section aria-label={t.personas} className="pb-6">
@@ -210,6 +215,7 @@ export function SocialPageView({ page }: { page: SocialPage }) {
     {page.kind === "account" && <AccountConnectionsSheet accountId={account.id} accountName={account.name} open={connectionTab !== null} initialTab={connectionTab ?? "followers"} onOpenChange={(open) => { if (!open) setConnectionTab(null); }} onFollowChange={(_id, following) => {
       if (account.isOwner) patchPage((current) => withAccountFollowingDelta(current, following ? 1 : -1));
     }} />}
+    {page.kind === "account" && account.isOwner && userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
     {page.kind === "account" && account.isOwner && userId && <AccountProfileEditor userId={userId} open={editing} onClose={() => setEditing(false)} fallbackName={account.name} fallbackHandle={account.username} fallbackAvatar={account.avatarUrl} fallbackBio={account.bio} onSaved={accountEdited} />}
   </main>;
 }

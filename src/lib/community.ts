@@ -29,7 +29,42 @@ export type UserStory = {
   mediaUrl: string | null;
   mediaKind: string;
   createdAt: string;
+  expiresAt: string;
+  isFeatured: boolean;
 };
+
+type StoryRow = {
+  id: string;
+  user_id: string;
+  author_name: string;
+  author_avatar: string | null;
+  caption: string;
+  media_path: string;
+  media_kind: string;
+  created_at: string;
+  expires_at: string;
+  is_featured: boolean;
+};
+
+function toStory(row: StoryRow, mediaUrl: string | null): UserStory {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    authorName: row.author_name,
+    authorAvatar: row.author_avatar,
+    caption: row.caption,
+    mediaUrl,
+    mediaKind: row.media_kind,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+    isFeatured: row.is_featured,
+  };
+}
+
+async function linkedStories(rows: StoryRow[]): Promise<UserStory[]> {
+  const linked = await withLinks(rows, STORY_LINK_SECONDS);
+  return linked.map(({ row, url }) => toStory(row, url));
+}
 
 /** Upload a picture or clip into the signed-in person's own folder. */
 export async function uploadUserMedia(file: File): Promise<string> {
@@ -46,7 +81,7 @@ export async function uploadUserMedia(file: File): Promise<string> {
   return path;
 }
 
-/** Story links last two minutes, so expired or deleted stories stop being viewable almost immediately. */
+/** Short-lived media links are refreshed while active bars and archives are open. */
 const STORY_LINK_SECONDS = 2 * 60;
 
 export async function mediaLink(path: string | null, seconds = LINK_SECONDS): Promise<string | null> {
@@ -139,29 +174,72 @@ export async function createStory(input: {
   if (error) throw new Error(error.message);
 }
 
-/** Stories still inside their 24 hours, newest first. */
-export async function listStories(): Promise<UserStory[]> {
-  const { data, error } = await supabase
+/** One active-story query shared by Profile, Chats and Community. */
+export async function listActiveStories(userId?: string): Promise<UserStory[]> {
+  let query = supabase
     .from("user_stories")
     .select("*")
     .gt("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false })
     .limit(60);
+  if (userId) query = query.eq("user_id", userId);
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
-  const linked = await withLinks(data ?? [], STORY_LINK_SECONDS);
-  return linked.map(({ row, url }) => ({
-    id: row.id,
-    userId: row.user_id,
-    authorName: row.author_name,
-    authorAvatar: row.author_avatar,
-    caption: row.caption,
-    mediaUrl: url,
-    mediaKind: row.media_kind,
-    createdAt: row.created_at,
-  }));
+  return linkedStories(data ?? []);
+}
+
+/** Backward-compatible Community caller; all surfaces use this same active query. */
+export async function listStories(): Promise<UserStory[]> {
+  return listActiveStories();
+}
+
+/** The signed-in owner's complete history, including expired stories. */
+export async function listStoryArchive(): Promise<UserStory[]> {
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) throw new Error("Sign in first");
+  const { data, error } = await supabase
+    .from("user_stories")
+    .select("*")
+    .eq("user_id", uid)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return linkedStories(data ?? []);
+}
+
+/** Owner-pinned stories remain available after their active 24 hours. */
+export async function listFeaturedStories(userId: string): Promise<UserStory[]> {
+  const { data, error } = await supabase
+    .from("user_stories")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("is_featured", true)
+    .order("created_at", { ascending: false })
+    .limit(12);
+  if (error) throw new Error(error.message);
+  return linkedStories(data ?? []);
+}
+
+export async function setStoryFeatured(id: string, featured: boolean): Promise<void> {
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) throw new Error("Sign in first");
+  const { data, error } = await supabase
+    .from("user_stories")
+    .update({ is_featured: featured })
+    .eq("id", id)
+    .eq("user_id", uid)
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("Story not found");
 }
 
 export async function deleteStory(id: string): Promise<void> {
-  const { error } = await supabase.from("user_stories").delete().eq("id", id);
+  const { data: auth } = await supabase.auth.getUser();
+  const uid = auth.user?.id;
+  if (!uid) throw new Error("Sign in first");
+  const { data, error } = await supabase.from("user_stories").delete().eq("id", id).eq("user_id", uid).select("id,media_path").single();
   if (error) throw new Error(error.message);
+  if (!data) throw new Error("Story not found");
+  await supabase.storage.from(BUCKET).remove([data.media_path]);
 }

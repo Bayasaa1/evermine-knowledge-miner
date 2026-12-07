@@ -22,8 +22,10 @@ import { TokenUsagePanel } from "@/components/token-usage-panel";
 import { TokenHistory } from "@/components/token-history";
 import { AiRolesCard } from "@/components/ai-roles-card";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
-import { PhotoPicker } from "@/components/photo-picker";
 import { EntityImage } from "@/components/entity-image";
+import { StoryArchive } from "@/components/story-archive";
+import { StoryAvatar } from "@/components/story-avatar";
+import { StoryHighlights } from "@/components/story-highlights";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { getMyUsername } from "@/lib/friends";
@@ -82,6 +84,7 @@ function ProfilePage() {
   const [myInterests, setMyInterests] = useState<string[]>([]);
   const [publicHandle, setPublicHandle] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [connectionTab, setConnectionTab] = useState<ConnectionDirection | null>(null);
   const [ownerDetails, setOwnerDetails] = useState<AccountEditResult | null>(null);
@@ -111,7 +114,7 @@ function ProfilePage() {
     <div className="min-h-screen bg-background pb-36 text-foreground">
       <div className="mx-auto max-w-2xl px-4 py-8">
         <div className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5">
-          {isAuthenticated && profile ? <PhotoPicker target={{ kind: "user", id: profile.id }} name={ownerName} src={ownerAvatar} lang={lang} onChanged={(url) => { if (publicHandle) accountEdited({ name: ownerName, username: publicHandle, bio: ownerBio, avatarUrl: url }); }} />
+          {isAuthenticated && profile ? <StoryAvatar userId={profile.id} name={ownerName} src={ownerAvatar} owner className="h-14 w-14 text-lg font-semibold" onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} />
             : <EntityImage name="Evermind" className="h-14 w-14 rounded-full text-lg font-semibold" />}
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-lg font-semibold">
@@ -124,7 +127,7 @@ function ProfilePage() {
           </div>
           <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t.more}><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setTab("more")}><Settings />{t.settings}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => toast.info(t.storySoon)}><Bookmark />{t.storyArchive}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setArchiveOpen(true)}><Bookmark />{t.storyArchive}</DropdownMenuItem>
           </DropdownMenuContent></DropdownMenu>
           <AccountMenu compact />
         </div>
@@ -140,6 +143,7 @@ function ProfilePage() {
             ))}
           </div>
           <div className="mt-2 flex gap-2"><Button variant="secondary" className="flex-1" onClick={() => setEditing(true)}>{t.edit}</Button>{publicHandle && <Button className="flex-1" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>}</div>
+          <StoryHighlights userId={userId!} />
         </>}
 
         <div className="sticky top-0 z-10 -mx-4 mt-4 flex gap-1 bg-background/95 px-4 py-2 backdrop-blur">
@@ -232,6 +236,7 @@ function ProfilePage() {
           )}
         </div>
       </div>
+      {userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
       {userId && <AccountProfileEditor userId={userId} open={editing} onClose={() => setEditing(false)} fallbackName={ownerName} fallbackHandle={publicHandle ?? ""} fallbackAvatar={ownerAvatar} fallbackBio={ownerBio} onSaved={accountEdited} />}
       {userId && publicHandle && <AccountConnectionsSheet accountId={userId} accountName={ownerName} open={connectionTab !== null} initialTab={connectionTab ?? "followers"} onOpenChange={(open) => { if (!open) setConnectionTab(null); }} onFollowChange={(_id, following) => { if (publicHandle) queryClient.setQueryData<SocialPage>(["social-page", "account", publicHandle], (current) => current ? withAccountFollowingDelta(current, following ? 1 : -1) : current); }} />}
       {publicHandle && sharing && <ShareModal open onClose={() => setSharing(false)} content={{ kind: "mind", id: userId ?? "", title: ownerName, handle: publicHandle, image: ownerAvatar, url: `/u/${publicHandle}` }} />}

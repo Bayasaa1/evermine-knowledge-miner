@@ -1,3 +1,9 @@
+# Social architecture — Step 3
+- [x] Preserve expired stories in an owner-only archive; allow owner-controlled featured stories and explicit deletion.
+- [x] Connect active-story rings and fullscreen viewing across Profile, public Account pages, Chats, and Community.
+- [x] Add localized archive grid, Pin/Unpin, creator navigation, story progress, tap/swipe controls, and compact empty Chat story action.
+- [x] 383 unit tests pass; automatic compilation is clean. Real mobile/desktop checks verified upload, active rings, loaded viewer/archive media, expired-story retention, Pin/Unpin, creator links, tap and real swipe-down navigation, signed-out public viewing without owner controls, explicit deletion, and the 320px compact Chat action. All temporary story rows and media were removed; manual tsgo omitted under platform rules.
+
 # Social architecture — Step 1
 - [x] Add safe public Account, Persona, and Project lookups with published-content and owner-only visibility.
 - [x] Build dedicated `/u/$handle`, `/persona/$id`, and `/project/$id` pages with localized navigation, stats, sharing, and existing Follow/Chat/Mind actions.

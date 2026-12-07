@@ -1834,6 +1834,7 @@ export type Database = {
           created_at: string
           expires_at: string
           id: string
+          is_featured: boolean
           media_kind: string
           media_path: string
           user_id: string
@@ -1846,6 +1847,7 @@ export type Database = {
           created_at?: string
           expires_at?: string
           id?: string
+          is_featured?: boolean
           media_kind?: string
           media_path: string
           user_id: string
@@ -1857,6 +1859,7 @@ export type Database = {
           created_at?: string
           expires_at?: string
           id?: string
+          is_featured?: boolean
           media_kind?: string
           media_path?: string
           user_id?: string
