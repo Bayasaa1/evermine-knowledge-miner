@@ -384,20 +384,27 @@ export async function resolveMindNames(ids: string[]): Promise<Map<string, strin
   return out;
 }
 
-/** For DM rooms: the other person's display name and @username. */
-export async function dmPartnerNames(roomIds: string[], uid: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+export type DmPartner = { name: string; avatar: string | null };
+
+/** For DM rooms: the other person's display name, @username and profile image. */
+export async function dmPartnerDetails(roomIds: string[], uid: string): Promise<Map<string, DmPartner>> {
+  const out = new Map<string, DmPartner>();
   if (!roomIds.length) return out;
   const { data: mems } = await supabase.from("chat_room_members").select("room_id,user_id,display_name").in("room_id", roomIds).neq("user_id", uid);
   const userIds = [...new Set((mems ?? []).map((m) => m.user_id))];
   const { data: profs } = userIds.length
-    ? await supabase.from("profiles").select("id,display_name,username").in("id", userIds)
-    : { data: [] as { id: string; display_name: string | null; username: string | null }[] };
+    ? await supabase.from("profiles").select("id,display_name,username,avatar_url").in("id", userIds)
+    : { data: [] as { id: string; display_name: string | null; username: string | null; avatar_url: string | null }[] };
   const pm = new Map((profs ?? []).map((p) => [p.id, p]));
   for (const m of mems ?? []) {
     const p = pm.get(m.user_id);
     const n = p?.display_name || m.display_name || "User";
-    out.set(m.room_id, p?.username ? `${n} (@${p.username})` : n);
+    out.set(m.room_id, { name: p?.username ? `${n} (@${p.username})` : n, avatar: p?.avatar_url ?? null });
   }
   return out;
+}
+
+export async function dmPartnerNames(roomIds: string[], uid: string): Promise<Map<string, string>> {
+  const details = await dmPartnerDetails(roomIds, uid);
+  return new Map([...details].map(([roomId, partner]) => [roomId, partner.name]));
 }

@@ -8,8 +8,9 @@ import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang, pickCopy } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
-import { createRoom, deleteRoom, dmPartnerNames, joinByCode, leaveRoom, listMyRooms, mindLabel, resolveMindNames, type Room } from "@/lib/chat-rooms";
-import { openDm, searchPeople, type Person } from "@/lib/friends";
+import { createRoom, deleteRoom, dmPartnerDetails, joinByCode, leaveRoom, listMyRooms, mindLabel, resolveMindNames, roomMediaUrl, type DmPartner, type Room } from "@/lib/chat-rooms";
+import { openDm } from "@/lib/friends";
+import { filterChatDirectory, loadChatDirectory, loadMindImages, mergeChatDirectory, type ChatDirectoryItem } from "@/lib/chat-search";
 
 export const Route = createFileRoute("/chats/")({
   head: () => ({
@@ -26,9 +27,9 @@ export const Route = createFileRoute("/chats/")({
 });
 
 const COPY = {
-  en: { title: "Chats", edit: "Edit", done: "Done", newRoom: "New group", name: "Group name", create: "Create", join: "Invite code", joinBtn: "Join", empty: "No chats yet. Talk to a Mind under any video or start a new chat.", signIn: "Sign in to use chats", write: "New message", search: "Search by name or @username", notMutual: "You can only message people who subscribe to each other.", del: "Delete", confirm: "Delete or leave the selected chats?", noMsg: "No messages yet", mindChat: "Mind chat", messages: "messages" },
-  mn: { title: "Чат", edit: "Засах", done: "Болсон", newRoom: "Шинэ бүлэг", name: "Бүлгийн нэр", create: "Үүсгэх", join: "Урилгын код", joinBtn: "Нэгдэх", empty: "Одоогоор чат алга. Бичлэг дээр Mind-тай ярилцах эсвэл шинэ чат эхлүүлээрэй.", signIn: "Чат ашиглахын тулд нэвтэрнэ үү", write: "Шинэ мессеж", search: "Нэр эсвэл @username-ээр хайх", notMutual: "Зөвхөн бие биеэ дагасан хүмүүстэй мессеж бичих боломжтой.", del: "Устгах", confirm: "Сонгосон чатуудыг устгах/гарах уу?", noMsg: "Мессеж алга", mindChat: "Mind чат", messages: "мессеж" },
-  ko: { title: "채팅", edit: "편집", done: "완료", newRoom: "새 그룹", name: "그룹 이름", create: "만들기", join: "초대 코드", joinBtn: "참여", empty: "아직 채팅이 없습니다. 영상에서 마인드와 대화하거나 새 채팅을 시작하세요.", signIn: "채팅을 사용하려면 로그인하세요", write: "새 메시지", search: "이름 또는 @username 검색", notMutual: "서로 구독한 사람에게만 메시지를 보낼 수 있습니다.", del: "삭제", confirm: "선택한 채팅을 삭제/나갈까요?", noMsg: "메시지 없음", mindChat: "마인드 채팅", messages: "메시지" },
+  en: { title: "Chats", edit: "Edit", done: "Done", newRoom: "New group", name: "Group name", create: "Create", join: "Invite code", joinBtn: "Join", empty: "No chats yet. Talk to a Mind under any video or start a new chat.", signIn: "Sign in to use chats", write: "New message", search: "Search @accounts, #projects or chats", notMutual: "You can only message people who subscribe to each other.", del: "Delete", confirm: "Delete or leave the selected chats?", noMsg: "No messages yet", mindChat: "Mind chat", messages: "messages", personas: "Personas", accounts: "Accounts", projects: "Projects", chats: "Chats", clearSearch: "Clear search", noResults: "No matching results" },
+  mn: { title: "Чат", edit: "Засах", done: "Болсон", newRoom: "Шинэ бүлэг", name: "Бүлгийн нэр", create: "Үүсгэх", join: "Урилгын код", joinBtn: "Нэгдэх", empty: "Одоогоор чат алга. Бичлэг дээр Mind-тай ярилцах эсвэл шинэ чат эхлүүлээрэй.", signIn: "Чат ашиглахын тулд нэвтэрнэ үү", write: "Шинэ мессеж", search: "@бүртгэл, #төсөл эсвэл чат хайх", notMutual: "Зөвхөн бие биеэ дагасан хүмүүстэй мессеж бичих боломжтой.", del: "Устгах", confirm: "Сонгосон чатуудыг устгах/гарах уу?", noMsg: "Мессеж алга", mindChat: "Mind чат", messages: "мессеж", personas: "Персонажууд", accounts: "Бүртгэлүүд", projects: "Төслүүд", chats: "Чатууд", clearSearch: "Хайлтыг цэвэрлэх", noResults: "Тохирох илэрц алга" },
+  ko: { title: "채팅", edit: "편집", done: "완료", newRoom: "새 그룹", name: "그룹 이름", create: "만들기", join: "초대 코드", joinBtn: "참여", empty: "아직 채팅이 없습니다. 영상에서 마인드와 대화하거나 새 채팅을 시작하세요.", signIn: "채팅을 사용하려면 로그인하세요", write: "새 메시지", search: "@계정, #프로젝트 또는 채팅 검색", notMutual: "서로 구독한 사람에게만 메시지를 볼 수 있습니다.", del: "삭제", confirm: "선택한 채팅을 삭제/나갈까요?", noMsg: "메시지 없음", mindChat: "마인드 채팅", messages: "메시지", personas: "페르소나", accounts: "계정", projects: "프로젝트", chats: "채팅", clearSearch: "검색 지우기", noResults: "일치하는 결과가 없습니다" },
 };
 
 type MindThread = { mindId: string; last: string; count: number; snippet: string };
@@ -51,10 +52,12 @@ function when(iso: string, lang: string) {
   return d.toLocaleDateString(lang, { month: "2-digit", day: "2-digit" });
 }
 
-function Avatar({ label, bot }: { label: string; bot?: boolean }) {
+function Avatar({ label, bot, image }: { label: string; bot?: boolean; image: string | null }) {
+  const [failed, setFailed] = useState("");
+  const showImage = !!image && failed !== image;
   return (
-    <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-foreground ${tone(label)}`}>
-      {bot ? <Bot className="h-6 w-6" /> : initials(label)}
+    <span className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-semibold text-foreground ${tone(label)}`}>
+      {showImage ? <img src={image} alt={label} loading="lazy" onError={() => setFailed(image ?? "")} className="h-full w-full object-cover" /> : bot ? <Bot className="h-6 w-6" /> : initials(label)}
     </span>
   );
 }
@@ -74,10 +77,14 @@ function ChatsPage() {
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
-  const [people, setPeople] = useState<Person[]>([]);
+  const [baseDirectory, setBaseDirectory] = useState<ChatDirectoryItem[]>([]);
+  const [remoteDirectory, setRemoteDirectory] = useState<ChatDirectoryItem[]>([]);
   const [openMind, setOpenMind] = useState<string | null>(null);
   const [names, setNames] = useState<Map<string, string>>(new Map());
-  const [dmNames, setDmNames] = useState<Map<string, string>>(new Map());
+  const [dmPartners, setDmPartners] = useState<Map<string, DmPartner>>(new Map());
+  const [mindImages, setMindImages] = useState<Map<string, string>>(new Map());
+  const [roomImages, setRoomImages] = useState<Map<string, string>>(new Map());
+  const [roomOwnerImages, setRoomOwnerImages] = useState<Map<string, string>>(new Map());
   const label = (id: string) => names.get(id) ?? (id.startsWith("project:") ? "…" : mindLabel(id));
 
   const refresh = useCallback(async () => {
@@ -85,7 +92,16 @@ function ChatsPage() {
     try {
       const rs = await listMyRooms();
       setRooms(rs);
-      void dmPartnerNames(rs.filter((r) => r.kind === "dm").map((r) => r.id), userId).then(setDmNames);
+      void dmPartnerDetails(rs.filter((r) => r.kind === "dm").map((r) => r.id), userId).then(setDmPartners).catch(() => {});
+      void Promise.all(rs.filter((r) => r.avatar_path).map(async (r) => [r.id, await roomMediaUrl(r.avatar_path!)] as const))
+        .then((entries) => setRoomImages(new Map(entries))).catch(() => setRoomImages(new Map()));
+      const ownerIds = [...new Set(rs.filter((r) => r.kind !== "dm").map((r) => r.owner_id))];
+      if (ownerIds.length) {
+        void supabase.from("profiles").select("id,avatar_url").in("id", ownerIds).then(({ data }) => {
+          const avatars = new Map((data ?? []).map((p) => [p.id, p.avatar_url]));
+          setRoomOwnerImages(new Map(rs.filter((r) => r.kind !== "dm").map((r) => [r.id, avatars.get(r.owner_id) ?? ""]).filter((entry): entry is [string, string] => !!entry[1])));
+        });
+      } else setRoomOwnerImages(new Map());
       if (rs.length) {
         const { data: msgs } = await supabase
           .from("chat_room_messages")
@@ -111,6 +127,7 @@ function ChatsPage() {
       }
       setThreads([...map.values()]);
       setNames(await resolveMindNames([...map.keys()]));
+      void loadMindImages([...map.keys()]).then(setMindImages).catch(() => {});
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -119,14 +136,31 @@ function ChatsPage() {
   useEffect(() => {
     setRooms(null);
     setThreads([]);
+    setQ("");
+    setBaseDirectory([]);
+    setRemoteDirectory([]);
+    setDmPartners(new Map());
+    setMindImages(new Map());
+    setRoomImages(new Map());
+    setRoomOwnerImages(new Map());
     void refresh();
   }, [refresh]);
 
   useEffect(() => {
-    if (panel !== "write") return;
-    const id = setTimeout(() => void searchPeople(q).then(setPeople).catch(() => setPeople([])), 300);
-    return () => clearTimeout(id);
-  }, [q, panel]);
+    if (panel !== "write" || !userId) return;
+    let live = true;
+    void loadChatDirectory("").then((rows) => { if (live) setBaseDirectory(rows); }).catch(() => {});
+    return () => { live = false; };
+  }, [panel, userId]);
+
+  useEffect(() => {
+    if (panel !== "write" || !userId || !q.trim()) return;
+    let live = true;
+    const id = setTimeout(() => {
+      void loadChatDirectory(q).then((rows) => { if (live) setRemoteDirectory(rows); }).catch(() => {});
+    }, 150);
+    return () => { live = false; clearTimeout(id); };
+  }, [q, panel, userId]);
 
   const exportThread = async (mindId: string, format: "md" | "json") => {
     const { data } = await supabase.from("chat_messages").select("role,body,created_at").eq("user_id", userId!).eq("mind_id", mindId).order("created_at");
@@ -177,9 +211,43 @@ function ChatsPage() {
     ...(rooms ?? []).map((r) => ({ at: lastMsg.get(r.id)?.at ?? r.updated_at, key: `r${r.id}`, room: r as RoomRow | null, th: null as MindThread | null })),
     ...threads.map((th) => ({ at: th.last, key: `m${th.mindId}`, room: null as RoomRow | null, th })),
   ].sort((a, b) => b.at.localeCompare(a.at));
+  const chatItems: ChatDirectoryItem[] = items.map(({ key, room: r, th, at }) => {
+    const title = r ? (r.kind === "dm" ? dmPartners.get(r.id)?.name ?? r.title : r.title) : label(th!.mindId);
+    const lm = r ? lastMsg.get(r.id) : null;
+    return {
+      id: key,
+      kind: "chat",
+      title,
+      subtitle: r ? (lm ? lm.body : t.noMsg) : th!.snippet || t.mindChat,
+      image: r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) ?? null : mindImages.get(th!.mindId) ?? null,
+      updatedAt: at,
+    };
+  });
+  const searching = q.trim().length > 0;
+  const searchItems = filterChatDirectory(mergeChatDirectory(remoteDirectory, baseDirectory, chatItems), q);
+  const searchGroups = [
+    { kind: "persona", title: t.personas },
+    { kind: "account", title: t.accounts },
+    { kind: "project", title: t.projects },
+    { kind: "chat", title: t.chats },
+  ] as const;
+  const openResult = async (item: ChatDirectoryItem) => {
+    if (item.kind === "account") {
+      try { const id = await openDm(item.id); void navigate({ to: "/chats/$roomId", params: { roomId: id } }); }
+      catch (e) { toast.error((e as Error).message === "not_mutual" ? t.notMutual : (e as Error).message); }
+      return;
+    }
+    if (item.kind === "chat" && item.id.startsWith("r")) {
+      void navigate({ to: "/chats/$roomId", params: { roomId: item.id.slice(1) } });
+      return;
+    }
+    const mindId = item.kind === "chat" ? item.id.slice(1) : item.id;
+    setNames((current) => new Map(current).set(mindId, item.title));
+    setOpenMind(mindId);
+  };
 
   return (
-    <main className="min-h-screen bg-background pb-36 pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
+    <main className="min-h-screen bg-background pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
       <div className="mx-auto max-w-xl">
         <header className="flex items-center justify-between px-4 py-2">
           <button type="button" onClick={() => { setEditing((v) => !v); setSelected(new Set()); }} className="rounded-full bg-card px-4 py-2 text-base font-medium">
@@ -206,41 +274,51 @@ function ChatsPage() {
         )}
 
         {panel === "write" && (
-          <section className="mx-4 mb-3 rounded-2xl border border-border bg-card p-3">
+          <section className="mx-4 mb-3 rounded-2xl border border-border bg-card p-2">
             <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3">
-              <Search className="h-4 w-4 text-muted-foreground" />
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none" />
-              <button onClick={() => setPanel("none")} aria-label="close"><X className="h-4 w-4" /></button>
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none" />
+              <button type="button" onClick={() => { setQ(""); setRemoteDirectory([]); setPanel("none"); }} aria-label={t.clearSearch} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"><X className="h-4 w-4" /></button>
             </div>
-            <ul className="mt-2 max-h-72 overflow-y-auto">
-              {people.map((p) => (
-                <li key={p.id}>
-                  <button
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-muted"
-                    onClick={async () => {
-                      try { const id = await openDm(p.id); void navigate({ to: "/chats/$roomId", params: { roomId: id } }); }
-                      catch (e) { toast.error((e as Error).message === "not_mutual" ? t.notMutual : (e as Error).message); }
-                    }}
-                  >
-                    {p.avatar ? <img src={p.avatar} alt="" className="h-10 w-10 rounded-full object-cover" /> : <span className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold ${tone(p.name)}`}>{initials(p.name)}</span>}
-                    <span className="min-w-0"><span className="block truncate font-medium">{p.name}</span>{p.username && <span className="block truncate text-xs text-muted-foreground">@{p.username}</span>}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </section>
         )}
 
-        <div className="px-4 pb-2"><StoryBar /></div>
+        {!searching && <div className="px-4 pb-2"><StoryBar /></div>}
 
-        {rooms === null ? (
+        {searching ? (
+          <div className="pb-40">
+            {searchGroups.map((group) => {
+              const rows = searchItems.filter((item) => item.kind === group.kind);
+              if (!rows.length) return null;
+              return (
+                <section key={group.kind} aria-label={group.title} className="mb-3">
+                  <h2 className="px-4 pb-1 pt-2 text-sm font-semibold text-muted-foreground">{group.title}</h2>
+                  <ul>
+                    {rows.map((item) => (
+                      <li key={`${item.kind}:${item.id}`}>
+                        <button type="button" onClick={() => void openResult(item)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted">
+                          <Avatar label={item.title} bot={item.kind === "persona" || item.kind === "project"} image={item.image} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold">{item.kind === "project" ? `#${item.title}` : item.title}</span>
+                            {item.subtitle && <span className="block truncate text-sm text-muted-foreground">{item.subtitle}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+            {!searchItems.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t.noResults}</p>}
+          </div>
+        ) : rooms === null ? (
           <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" /></div>
         ) : items.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t.empty}</p>
         ) : (
-          <ul>
+          <ul className="pb-40">
             {items.map(({ key, room: r, th, at }) => {
-              const title = r ? (r.kind === "dm" ? dmNames.get(r.id) ?? r.title : r.title) : label(th!.mindId);
+              const title = r ? (r.kind === "dm" ? dmPartners.get(r.id)?.name ?? r.title : r.title) : label(th!.mindId);
               const lm = r ? lastMsg.get(r.id) : null;
               const snippet = r ? (lm ? (r.kind === "dm" ? lm.body : `${lm.author}: ${lm.body}`) : t.noMsg) : th!.snippet || t.mindChat;
               const body = (
@@ -250,7 +328,7 @@ function ChatsPage() {
                       {selected.has(key) && <Check className="h-4 w-4" />}
                     </span>
                   )}
-                  <Avatar label={title} bot={!r} />
+                  <Avatar label={title} bot={!r} image={(r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) : mindImages.get(th!.mindId)) ?? null} />
                   <span className="flex min-w-0 flex-1 items-start gap-2 border-b border-border py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{title}</span>

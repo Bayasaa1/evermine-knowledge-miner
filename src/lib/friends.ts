@@ -52,7 +52,7 @@ export async function loadGraph(): Promise<Graph> {
 export async function searchPeople(q: string): Promise<Person[]> {
   const uid = await me();
   const term = q.trim().replace(/^@/, "").replace(/[%,()]/g, "");
-  if (term.length < 2) return [];
+  if (term.length < 1) return [];
   const { data } = await supabase
     .from("profiles")
     .select("id,display_name,avatar_url,username")

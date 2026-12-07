@@ -1,5 +1,10 @@
 # Roadmap
 
+## Instant categorized chat search — December 7
+- [x] Add 16px search input, clean search mode, localized Personas/Accounts/Projects/Chats groups, instant prefix-first filtering, and 150ms remote lookups.
+- [x] Open the selected Mind, project, account, or existing chat directly; add image fallbacks and sufficient bottom clearance.
+- [x] 359 unit tests pass, zero failures; automatic compilation OK. Signed-in 320/440/1280px checks verified fast typing, @/# filters, grouped existing chats, project chat opening, loaded images, broken-image fallback, no horizontal overflow, and last-row clearance after scrolling. No AI calls or data writes; manual tsgo omitted under platform rules.
+
 ## Compact Share experience
 - [x] Compact bottom sheet with localized target switching, chat chips, and external actions.
 - [x] Canonical Evermind video/project/creator links and secondary Tune feed access.
