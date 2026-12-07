@@ -47,7 +47,6 @@ import { pickCopy, type Lang } from "@/lib/i18n";
 import { Localized } from "@/components/localized";
 import {
   createPersona,
-  deletePersona,
   listPersonas,
 
   switchPersona,
@@ -83,6 +82,7 @@ import { ProjectGraphOverview } from "@/components/project-graph-overview";
 import { ProjectContentTable } from "@/components/project-content-table";
 import { MindReviews } from "@/components/mind-reviews";
 import { CloneStudio } from "@/components/clone-studio";
+import { PersonaDeleteDialog } from "@/components/persona-delete-dialog";
 
 
 const C = {
@@ -214,6 +214,7 @@ export function VaultHub({
     onSelect?.(sel);
   };
   const [draft, setDraft] = useState("");
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [showCreate, setShowCreate] = useState(startCreating);
   const [avatar, setAvatar] = useState("");
   const [busy, setBusy] = useState(false);
@@ -283,6 +284,20 @@ export function VaultHub({
 
 
 
+      {deleting ? (
+        <PersonaDeleteDialog
+          lang={lang}
+          personaId={deleting.id}
+          name={deleting.name}
+          open
+          onOpenChange={(v) => { if (!v) setDeleting(null); }}
+          onDone={async () => {
+            await loadPersonas();
+            await queryClient.invalidateQueries({ queryKey: ["project-overviews"] });
+            await queryClient.invalidateQueries({ queryKey: ["home-feed"] });
+          }}
+        />
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {personas.map((p) => (
           <div key={p.id} className="min-w-0">
@@ -310,15 +325,7 @@ export function VaultHub({
               await queryClient.invalidateQueries({ queryKey: ["project-overviews"] });
               toast.success(t("saved"));
             }}
-            onDelete={async () => {
-              const error = await deletePersona(p.id);
-              if (error) {
-                toast.error(error);
-                return;
-              }
-              await loadPersonas();
-              toast.success(t("removed"));
-            }}
+            onDelete={() => setDeleting({ id: p.id, name: p.name })}
             shareAction={<ShareTrigger content={{ kind: "mind", id: p.id, mindId: `persona:${p.id}`, title: p.name, creator: p.name, handle: p.handle, image: p.avatar_url, url: `https://ever-mind.dev/search?q=${encodeURIComponent(p.name)}` }} />}
           />
           </div>
