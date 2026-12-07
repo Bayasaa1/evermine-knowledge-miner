@@ -463,6 +463,13 @@
       "when": 1796623736016,
       "tag": "0065_public_active_story_media",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796655262078,
+      "tag": "0066_tighten_spec_review_photo_ownership",
+      "breakpoints": true
     }
   ]
 }

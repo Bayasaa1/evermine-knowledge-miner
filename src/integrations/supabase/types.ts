@@ -2085,6 +2085,7 @@ export type Database = {
         Args: { _code: string; _name: string }
         Returns: string
       }
+      mind_owner_id: { Args: { _mind_id: string }; Returns: string }
       my_duplicate_persona_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]
