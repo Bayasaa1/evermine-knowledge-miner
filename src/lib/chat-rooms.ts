@@ -12,6 +12,8 @@ import { apiFetch } from "@/lib/api-fetch";
 import { currentOwnerId, NOT_SIGNED_IN } from "@/lib/owner";
 import { findMind, MINDS } from "@/lib/minds";
 import { listPublicVisualContentLight } from "@/lib/projects";
+import { filterExistingRoomMinds } from "@/lib/room-mind-filter";
+import type { ImageKind } from "@/lib/avatar-image";
 
 export type MindRole = "debater" | "judge" | "admin" | "twin";
 export type DebateMode = "mention" | "round" | "relevance";
@@ -34,6 +36,7 @@ export type Room = {
 };
 export type RoomMember = { id: string; user_id: string; display_name: string; role: string; last_read_at: string };
 export type RoomMind = { id: string; mind_id: string; mind_name: string; role: string; sort: number };
+export type RoomAvatarParticipant = { key: string; name: string; kind: ImageKind; entityId?: string | undefined; src?: string | null | undefined };
 export type RoomMessage = {
   id: string;
   room_id: string;
@@ -122,6 +125,25 @@ export async function joinByCode(code: string, displayName: string): Promise<str
   return data as string;
 }
 
+async function validRoomMindIds(roomIds: string[]): Promise<Set<string> | null> {
+  if (!roomIds.length) return new Set();
+  const { data, error } = await supabase.rpc("get_valid_room_mind_ids", { _room_ids: roomIds });
+  if (error) return null; // A temporary lookup failure must not empty a room.
+  return new Set((data ?? []).map((row) => row.mind_id));
+}
+
+export function roomAvatarParticipants(members: RoomMember[], minds: RoomMind[]): RoomAvatarParticipant[] {
+  return [
+    ...members.map((member) => ({ key: `user:${member.user_id}`, name: member.display_name || "User", kind: "user" as const, entityId: member.user_id })),
+    ...minds.map((mind) => ({
+      key: mind.mind_id,
+      name: mind.mind_name,
+      kind: (mind.mind_id.startsWith("persona:") ? "persona" : "project") as ImageKind,
+      entityId: /^(?:project|persona):/.test(mind.mind_id) ? mind.mind_id.slice(mind.mind_id.indexOf(":") + 1) : undefined,
+    })),
+  ];
+}
+
 export async function loadRoom(roomId: string) {
   const [room, members, minds, messages] = await Promise.all([
     supabase.from("chat_rooms").select("*").eq("id", roomId).maybeSingle(),
@@ -130,12 +152,39 @@ export async function loadRoom(roomId: string) {
     supabase.from("chat_room_messages").select("*").eq("room_id", roomId).order("created_at"),
   ]);
   for (const result of [room, members, minds, messages]) if (result.error) throw result.error;
+  const roomMembers = (members.data ?? []) as RoomMember[];
+  const roomMinds = filterExistingRoomMinds((minds.data ?? []) as RoomMind[], await validRoomMindIds([roomId]));
+  const loadedRoom = (room.data as Room | null) ?? null;
+  if (loadedRoom?.active_mind_id && !roomMinds.some((mind) => mind.mind_id === loadedRoom.active_mind_id)) {
+    loadedRoom.active_mind_id = null;
+    loadedRoom.turn_token = null;
+    loadedRoom.turn_started_at = null;
+  }
   return {
-    room: (room.data as Room | null) ?? null,
-    members: (members.data ?? []) as RoomMember[],
-    minds: (minds.data ?? []) as RoomMind[],
+    room: loadedRoom,
+    members: roomMembers,
+    minds: roomMinds,
     messages: ((messages.data ?? []) as RoomMessage[]).map(cleanRoomMessage),
   };
+}
+
+/** Lightweight participant identities only; EntityImage resolves current photos separately. */
+export async function listRoomAvatarParticipants(roomIds: string[]): Promise<Map<string, RoomAvatarParticipant[]>> {
+  const out = new Map<string, RoomAvatarParticipant[]>();
+  if (!roomIds.length) return out;
+  const [members, minds] = await Promise.all([
+    supabase.from("chat_room_members").select("id,user_id,display_name,role,last_read_at,room_id").in("room_id", roomIds),
+    supabase.from("chat_room_minds").select("id,mind_id,mind_name,role,sort,room_id").in("room_id", roomIds).order("sort"),
+  ]);
+  if (members.error) throw members.error;
+  if (minds.error) throw minds.error;
+  const validIds = await validRoomMindIds(roomIds);
+  for (const roomId of roomIds) {
+    const roomMembers: RoomMember[] = (members.data ?? []).filter((member) => member.room_id === roomId);
+    const roomMinds = filterExistingRoomMinds((minds.data ?? []).filter((mind) => mind.room_id === roomId), validIds);
+    out.set(roomId, roomAvatarParticipants(roomMembers, roomMinds));
+  }
+  return out;
 }
 
 export async function markRead(roomId: string) {

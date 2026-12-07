@@ -2045,6 +2045,13 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_valid_room_mind_ids: {
+        Args: { _room_ids: string[] }
+        Returns: {
+          mind_id: string
+          room_id: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

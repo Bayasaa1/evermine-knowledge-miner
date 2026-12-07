@@ -10,7 +10,8 @@ import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang, pickCopy } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
-import { createRoom, deleteRoom, dmPartnerDetails, joinByCode, leaveRoom, listMyRooms, mindLabel, resolveMindNames, roomMediaUrl, type DmPartner, type Room } from "@/lib/chat-rooms";
+import { createRoom, deleteRoom, dmPartnerDetails, joinByCode, leaveRoom, listMyRooms, listRoomAvatarParticipants, mindLabel, resolveMindNames, roomMediaUrl, type DmPartner, type Room, type RoomAvatarParticipant } from "@/lib/chat-rooms";
+import { StackedRoomAvatars } from "@/components/chat/room-media";
 import { openDm } from "@/lib/friends";
 import { filterChatDirectory, loadChatDirectory, loadMindImages, mergeChatDirectory, type ChatDirectoryItem } from "@/lib/chat-search";
 
@@ -45,7 +46,9 @@ function when(iso: string, lang: string) {
   return d.toLocaleDateString(lang, { month: "2-digit", day: "2-digit" });
 }
 
-function Avatar({ label, image, kind = "user", entityId }: { label: string; image: string | null; kind?: ImageKind; entityId?: string | null | undefined }) {
+function Avatar({ label, image, kind = "user", entityId, participants = [] }: { label: string; image: string | null; kind?: ImageKind; entityId?: string | null | undefined; participants?: RoomAvatarParticipant[] | undefined }) {
+  const items = [...(image ? [{ key: `primary:${label}`, name: label, kind, entityId: entityId ?? undefined, src: image }] : []), ...participants];
+  if (items.length > 1) return <StackedRoomAvatars items={items} title={label} className="h-14 w-14" />;
   return <EntityImage kind={kind} entityId={entityId} src={image} name={label} className="h-14 w-14 rounded-full text-lg font-semibold" />;
 }
 
@@ -72,6 +75,7 @@ function ChatsPage() {
   const [mindImages, setMindImages] = useState<Map<string, string>>(new Map());
   const [roomImages, setRoomImages] = useState<Map<string, string>>(new Map());
   const [roomOwnerImages, setRoomOwnerImages] = useState<Map<string, string>>(new Map());
+  const [roomParticipants, setRoomParticipants] = useState<Map<string, RoomAvatarParticipant[]>>(new Map());
   const label = (id: string) => names.get(id) ?? (id.startsWith("project:") ? "…" : mindLabel(id));
 
   const refresh = useCallback(async () => {
@@ -79,6 +83,7 @@ function ChatsPage() {
     try {
       const rs = await listMyRooms();
       setRooms(rs);
+      void listRoomAvatarParticipants(rs.map((room) => room.id)).then(setRoomParticipants).catch(() => {});
       void dmPartnerDetails(rs.filter((r) => r.kind === "dm").map((r) => r.id), userId).then(setDmPartners).catch(() => {});
       void Promise.all(rs.filter((r) => r.avatar_path).map(async (r) => [r.id, await roomMediaUrl(r.avatar_path!)] as const))
         .then((entries) => setRoomImages(new Map(entries))).catch(() => setRoomImages(new Map()));
@@ -130,6 +135,7 @@ function ChatsPage() {
     setMindImages(new Map());
     setRoomImages(new Map());
     setRoomOwnerImages(new Map());
+    setRoomParticipants(new Map());
     void refresh();
   }, [refresh]);
 
@@ -198,6 +204,11 @@ function ChatsPage() {
     ...(rooms ?? []).map((r) => ({ at: lastMsg.get(r.id)?.at ?? r.updated_at, key: `r${r.id}`, room: r as RoomRow | null, th: null as MindThread | null })),
     ...threads.map((th) => ({ at: th.last, key: `m${th.mindId}`, room: null as RoomRow | null, th })),
   ].sort((a, b) => b.at.localeCompare(a.at));
+  const roomImage = (room: RoomRow) => {
+    const direct = roomImages.get(room.id) ?? dmPartners.get(room.id)?.avatar;
+    const participants = roomParticipants.get(room.id);
+    return direct ?? (room.kind !== "dm" && participants && participants.length > 1 ? null : roomOwnerImages.get(room.id) ?? null);
+  };
   const chatItems: ChatDirectoryItem[] = items.map(({ key, room: r, th, at }) => {
     const title = r ? (r.kind === "dm" ? dmPartners.get(r.id)?.name ?? r.title : r.title) : label(th!.mindId);
     const lm = r ? lastMsg.get(r.id) : null;
@@ -206,7 +217,7 @@ function ChatsPage() {
       kind: "chat",
       title,
       subtitle: r ? (lm ? lm.body : t.noMsg) : th!.snippet || t.mindChat,
-      image: r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) ?? null : mindImages.get(th!.mindId) ?? null,
+      image: r ? roomImage(r) : mindImages.get(th!.mindId) ?? null,
       updatedAt: at,
     };
   });
@@ -284,7 +295,7 @@ function ChatsPage() {
                     {rows.map((item) => (
                       <li key={`${item.kind}:${item.id}`}>
                         <button type="button" onClick={() => void openResult(item)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted">
-                          <Avatar label={item.title} kind={item.kind === "account" ? "user" : item.kind === "chat" ? "room" : item.kind} entityId={item.kind === "account" ? item.id : imageIdentity(item.id).entityId} image={item.image} />
+                          <Avatar label={item.title} kind={item.kind === "account" ? "user" : item.kind === "chat" ? "room" : item.kind} entityId={item.kind === "account" ? item.id : imageIdentity(item.id).entityId} image={item.image} participants={item.kind === "chat" && item.id.startsWith("r") ? roomParticipants.get(item.id.slice(1)) : undefined} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{item.kind === "project" ? `#${item.title}` : item.title}</span>
                             {item.subtitle && <span className="block truncate text-sm text-muted-foreground">{item.subtitle}</span>}
@@ -315,7 +326,7 @@ function ChatsPage() {
                       {selected.has(key) && <Check className="h-4 w-4" />}
                     </span>
                   )}
-                  <Avatar label={title} kind={r ? r.kind === "dm" ? "user" : "room" : imageIdentity(th?.mindId).kind} entityId={r ? r.kind === "dm" ? dmPartners.get(r.id)?.id : undefined : imageIdentity(th?.mindId).entityId} image={(r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) : mindImages.get(th?.mindId ?? "")) ?? null} />
+                  <Avatar label={title} kind={r ? r.kind === "dm" ? "user" : "room" : imageIdentity(th?.mindId).kind} entityId={r ? r.kind === "dm" ? dmPartners.get(r.id)?.id : undefined : imageIdentity(th?.mindId).entityId} image={(r ? roomImage(r) : mindImages.get(th?.mindId ?? "")) ?? null} participants={r ? roomParticipants.get(r.id) : undefined} />
                   <span className="flex min-w-0 flex-1 items-start gap-2 border-b border-border py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{title}</span>

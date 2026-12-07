@@ -6,6 +6,12 @@
 
 # Roadmap
 
+## Unified chat and group-room cleanup — December 7
+- [x] Remove the floating Robot Chat launcher app-wide; preserve on-demand assistant/Operator tools in the regular composer and settings.
+- [x] Add two-person/Mind stacked avatars, member-only missing-Mind filtering without raw UUIDs, and move moderator/roster/order controls into settings.
+- [x] Use dark pending cards, compact image thumbnails and a composer tools menu for Mind sharing, Auto-Build and assistant actions; localized EN/MN/KO labels and existing permissions retained.
+- [x] 372 unit tests pass and automatic compilation is clean. Signed-in isolated room checks passed at 440px and 1280px: valid built-ins remained while raw persona UUID and deleted CTS references disappeared; image upload/send/readback, pending thumbnail/card, assistant open/close, stacked header/list avatars and room deletion verified. No Mind reply or Auto-Build generation was invoked; all temporary rows were deleted. Manual tsgo omitted under platform rules.
+
 ## Instant categorized chat search — December 7
 - [x] Add 16px search input, clean search mode, localized Personas/Accounts/Projects/Chats groups, instant prefix-first filtering, and 150ms remote lookups.
 - [x] Open the selected Mind, project, account, or existing chat directly; add image fallbacks and sufficient bottom clearance.

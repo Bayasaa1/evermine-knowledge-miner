@@ -1,7 +1,7 @@
 /**
- * Floating System Diagnostic Assistant.
+ * On-demand System Diagnostic Assistant.
  *
- * A persistent bottom-left chat bubble wired to the global error-capture
+ * Opened from explicit chat tools and wired to the global error-capture
  * buffer (`@/lib/error-capture`). Users can ask "Why did my video fail?" at
  * any time; the recent error context is sent to Gemini along with the
  * conversation, and the reply comes back through the account's Chatting role
@@ -10,7 +10,6 @@
  * Conversation shape: one session-scoped conversation, kept in memory only.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouterState } from "@tanstack/react-router";
 import { EntityImage } from "@/components/entity-image";
 import { Bot, Loader2, SendHorizonal, Trash2, X } from "lucide-react";
 import type { ArchitectCard, ArchitectResult } from "@/lib/architect-types";
@@ -93,15 +92,10 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
   const { lang, t } = useLang();
   const roster = useArchitectRoster();
   const operatorMind = useOperatorMind();
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  // The watching screen stays clean: the helper bubble covered the video and
-  // the Home button there. It lives on the other screens instead.
-  const hidden = pathname === "/";
   const [open, setOpen] = useState(initialOpen);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
-  const [unseen, setUnseen] = useState(0);
   const [errorCount, setErrorCount] = useState(() => getCapturedErrors().length);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [presetProject, setPresetProject] = useState<string | null>(initialProjectId);
@@ -120,14 +114,9 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
     () =>
       subscribeCapturedErrors(() => {
         setErrorCount(getCapturedErrors().length);
-        setUnseen((n) => (open ? 0 : n + 1));
       }),
     [open],
   );
-
-  useEffect(() => {
-    if (open) setUnseen(0);
-  }, [open]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
@@ -368,8 +357,6 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
     );
   };
 
-  if (hidden) return null;
-
   return (
     <>
       {open && (
@@ -510,20 +497,6 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label={t("botFab")}
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
-        className="fixed left-4 z-40 inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105"
-      >
-        <Bot className="h-5 w-5" />
-        {unseen > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
-            {unseen > 9 ? "9+" : unseen}
-          </span>
-        )}
-      </button>
     </>
   );
 }

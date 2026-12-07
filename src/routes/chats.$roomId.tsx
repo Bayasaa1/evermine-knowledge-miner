@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bot, Copy, Download, ImagePlus, Loader2, Minus, Paperclip, Pause, Play, Send, Settings, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bot, Copy, Download, ImagePlus, Loader2, Paperclip, Pause, Play, Rocket, Send, Settings, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { EntityImage } from "@/components/entity-image";
 import { imageIdentity } from "@/lib/avatar-image";
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { RoomAvatar, RoomMedia, SharedLink } from "@/components/chat/room-media";
+import { openArchitectCoPilot } from "@/components/architect-launcher";
 import { OperatorMindSelector, useOperatorMind } from "@/components/chat/operator-mind-selector";
 import { useArchitectRoster } from "@/components/chat/mind-roster";
 import { ModeratorBar } from "@/components/chat/moderator-bar";
@@ -20,7 +22,6 @@ import { ShareModal } from "@/components/share-modal";
 import type { ShareContent } from "@/lib/share-content";
 import { loadGraph, type Person } from "@/lib/friends";
 import { AddPersonSearch } from "@/components/add-person-search";
-import { rememberChatHead } from "@/components/chat-heads";
 import { automaticRepliesAllowed, pendingQuestions, transcriptForQuestion, turnIsActive, withTurnDeadline, ROOM_TURN_TIMEOUT_MS } from "@/lib/room-turns";
 import { activeMention, insertMention, rankMentions, recentMentions, rememberMention, type MentionChoice } from "@/lib/mind-mention";
 import { MessageResponse } from "@/components/ai-elements/message";
@@ -30,7 +31,7 @@ import { selectRoomSpeakers } from "@/lib/room-speakers";
 import { wantsCode } from "@/lib/chat-deliverable";
 import {
   addRoomFriend, claimRoomTurn, finishRoomTurn, completeRoomQuestion, uploadRoomMedia,
-  addMind, askMind, deleteMessage, deleteRoom, exportRoom, leaveRoom, listInvitableMinds, searchInvitableMinds, loadRoom, markRead,
+  addMind, askMind, deleteMessage, deleteRoom, exportRoom, leaveRoom, listInvitableMinds, searchInvitableMinds, loadRoom, markRead, roomAvatarParticipants,
   pickSpeakers, postMessage, removeMember, removeMind, setMemberRole, setMindRole, updateRoom,
   type RoomAttachment, type MindRole, type Room, type RoomMember, type RoomMind, type RoomMessage,
 } from "@/lib/chat-rooms";
@@ -57,9 +58,9 @@ const COPY = {
 };
 
 const EXTRA = {
-  en: { moderator: "Moderator Mode", queued: "Queued", order: "Order", done: "Next question", waiting: "No queued messages", addFriend: "Add Friend", avatar: "Change group photo", save: "Save name", attach: "Share photo / video", shareMind: "Share a Mind", open: "Open source", name: "Room name", removeAvatar: "Remove photo", noFriends: "No available mutual friends", failed: "Could not save changes", cancel: "Cancel" },
-  mn: { moderator: "Хөтлөгчийн горим", queued: "Хүлээгдэж буй", order: "Дараалал", done: "Дараагийн асуулт", waiting: "Хүлээгдэж буй мессеж алга", addFriend: "Найз нэмэх", avatar: "Бүлгийн зураг солих", save: "Нэр хадгалах", attach: "Зураг / видео илгээх", shareMind: "Mind хуваалцах", open: "Эх сурвалж нээх", name: "Өрөөний нэр", removeAvatar: "Зураг арилгах", noFriends: "Нэмэх харилцан найз алга", failed: "Өөрчлөлт хадгалагдсангүй", cancel: "Болих" },
-  ko: { moderator: "진행자 모드", queued: "대기 중", order: "순서", done: "다음 질문", waiting: "대기 중인 메시지 없음", addFriend: "친구 추가", avatar: "그룹 사진 변경", save: "이름 저장", attach: "사진 / 동영상 공유", shareMind: "마인드 공유", open: "원본 열기", name: "방 이름", removeAvatar: "사진 제거", noFriends: "추가할 상호 친구 없음", failed: "변경사항 저장 실패", cancel: "취소" },
+  en: { moderator: "Moderator Mode", queued: "Queued", order: "Order", done: "Next question", waiting: "No queued messages", addFriend: "Add Friend", avatar: "Change group photo", save: "Save name", attach: "Share photo / video", shareMind: "Share a Mind", open: "Open source", name: "Room name", removeAvatar: "Remove photo", noFriends: "No available mutual friends", failed: "Could not save changes", cancel: "Cancel", tools: "Chat tools", assistant: "AI Assistant & Operator tools", autoBuild: "Auto-Build Website with Squad" },
+  mn: { moderator: "Хөтлөгчийн горим", queued: "Хүлээгдэж буй", order: "Дараалал", done: "Дараагийн асуулт", waiting: "Хүлээгдэж буй мессеж алга", addFriend: "Найз нэмэх", avatar: "Бүлгийн зураг солих", save: "Нэр хадгалах", attach: "Зураг / видео илгээх", shareMind: "Mind хуваалцах", open: "Эх сурвалж нээх", name: "Өрөөний нэр", removeAvatar: "Зураг арилгах", noFriends: "Нэмэх харилцан найз алга", failed: "Өөрчлөлт хадгалагдсангүй", cancel: "Болих", tools: "Чатын хэрэгслүүд", assistant: "AI туслах ба Операторын хэрэгслүүд", autoBuild: "Багаараа вебсайт автоматаар бүтээх" },
+  ko: { moderator: "진행자 모드", queued: "대기 중", order: "순서", done: "다음 질문", waiting: "대기 중인 메시지 없음", addFriend: "친구 추가", avatar: "그룹 사진 변경", save: "이름 저장", attach: "사진 / 동영상 공유", shareMind: "마인드 공유", open: "원본 열기", name: "방 이름", removeAvatar: "사진 제거", noFriends: "추가할 상호 친구 없음", failed: "변경사항 저장 실패", cancel: "취소", tools: "채팅 도구", assistant: "AI 어시스턴트 및 운영자 도구", autoBuild: "스쿼드로 웹사이트 자동 제작" },
 };
 
 function RoomPage() {
@@ -105,6 +106,7 @@ function RoomPage() {
     setRoom(r.room);
     setMembers(r.members);
     setMinds(r.minds);
+    setQueue((current) => current.filter((queued) => r.minds.some((mind) => mind.id === queued.id)));
     setMessages(r.messages);
     setLoaded(true);
     void markRead(roomId);
@@ -144,6 +146,7 @@ function RoomPage() {
     } catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
   };
   const pending = pendingQuestions(messages);
+  const avatarParticipants = roomAvatarParticipants(members, minds);
   const [turnClock, setTurnClock] = useState(Date.now());
   useEffect(() => {
     setTurnClock(Date.now());
@@ -300,51 +303,28 @@ function RoomPage() {
 
   return (
     <main className="flex h-[100dvh] flex-col bg-background text-foreground">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-16 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link to="/chats" aria-label="Back" className="p-2"><ArrowLeft className="h-5 w-5" /></Link>
-        {room.kind === "dm" ? <EntityImage entityId={members.find((member) => member.user_id !== userId)?.user_id} name={room.title} className="h-10 w-10 rounded-full" /> : <RoomAvatar path={room.avatar_path} title={room.title} />}
+        <RoomAvatar path={room.avatar_path} title={room.title} participants={avatarParticipants} />
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{room.title}</div>
           <div className="text-xs text-muted-foreground">👥 {members.length} · 🤖 {minds.length}</div>
         </div>
-        <Button variant="ghost" size="icon" aria-label="Minimize" title="Minimize" onClick={() => { rememberChatHead({ id: roomId, title: room.title }); window.history.length > 1 ? window.history.back() : void navigate({ to: "/" }); }}><Minus className="h-5 w-5" /></Button>
         <Button variant="ghost" size="icon" aria-label={t.settings} onClick={() => { setShowSettings(true); setName(room.title); void listInvitableMinds().then(setInvitable); void loadGraph().then((g) => setFriends(g.friends)).catch((e) => toast.error(e.message)); }}><Settings className="h-5 w-5" /></Button>
       </header>
-
-      <details className="shrink-0 border-b border-border"><summary className="px-3 py-1 text-xs cursor-pointer">{lang === "mn" ? "Оператор" : lang === "ko" ? "운영자" : "Operator"} · {architectRoster.ids.length}</summary><OperatorMindSelector value={operatorMind.id} onChange={operatorMind.change} /></details>
-      {isOwner && <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2"><label htmlFor="moderator-toggle" className="text-sm">{x.moderator}</label><Switch id="moderator-toggle" checked={room.moderator_mode} disabled={!!speaking} onCheckedChange={(checked) => { pausedRef.current = true; setQueue([]); void changeRoom({ moderator_mode: checked }); }} /></div>}
-      {room.moderator_mode && isOwner && <ModeratorBar pending={pending} minds={minds} roster={{ choices: invitable.map((m) => ({ ...m, avatar: null })), onChange: (ids) => void changeRoster(ids) }} busy={!!speaking || (!!room.active_mind_id && turnIsActive(room.turn_started_at, turnClock))} paused={paused} onSpeak={(list) => void manualTurn(list)} onComplete={() => { const q = pending[0]; if (q) void completeRoomQuestion(roomId, q.id).then(reload).catch((e) => toast.error(e.message)); }} onPause={() => { pausedRef.current = true; setPaused(true); }} labels={{ ...x, pause: t.pause }} />}
-      {room.moderator_mode && !isOwner && <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground">{x.moderator} · {x.queued}: {pending.length}</p>}
-      {!room.moderator_mode && minds.length > 1 && (
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs">
-          {speaking ? (
-            <Button onClick={() => { pausedRef.current = true; setPaused(true); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1"><Pause className="h-3 w-3" /> {t.pause}</Button>
-          ) : queue.length && paused ? (
-            <Button onClick={() => { pausedRef.current = false; setPaused(false); void runQueue(queue); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1"><Play className="h-3 w-3" /> {t.resume} ({queue.length})</Button>
-          ) : (
-            <Button
-              onClick={() => { pausedRef.current = false; setPaused(false); void runQueue(pickSpeakers("", minds, "round", room.turn_limit)); }}
-              className="flex items-center gap-1 rounded-full border border-border px-3 py-1"
-            >
-              <Play className="h-3 w-3" /> {t.next}
-            </Button>
-          )}
-          <span className="min-w-0 truncate text-muted-foreground">{minds.map((m) => m.mind_name).join(" · ")}</span>
-        </div>
-      )}
 
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
         {messages.map((m, idx) => {
           const mine = m.sender_kind === "user" && m.sender_user_id === userId;
           return (
             <div key={m.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
-              <div className={`min-w-0 max-w-[85%] rounded-lg px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : m.sender_kind === "mind" ? "border border-border bg-card" : "bg-muted"}`}>
+              <div className={`min-w-0 max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.moderator_pending ? "border border-border bg-card text-foreground" : mine ? "bg-primary text-primary-foreground" : m.sender_kind === "mind" ? "border border-border bg-card" : "bg-muted"}`}>
                 {!mine && <div className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80"><EntityImage {...(m.sender_kind === "mind" ? imageIdentity(m.mind_id) : { kind: "user" as const, entityId: m.sender_user_id })} name={m.author_name} className="h-5 w-5 rounded-full text-[9px]" />{m.author_name}</div>}
                 {m.body.trim() && <div className="whitespace-pre-wrap break-words"><ChatDisplayText text={m.body} lang={lang}>{(shown) => m.sender_kind === "mind" ? <MessageResponse>{shown}</MessageResponse> : shown}</ChatDisplayText></div>}
                 {m.sender_kind === "mind" && m.body.includes("```") && <WebBuildPreview reply={m.body} lang={lang === "mn" || lang === "ko" ? lang : "en"} project={squadReplies(messages, idx)} />}
                 {m.attachment && <RoomMedia attachment={m.attachment} onMind={setOpenMind} openLabel={x.open} {...(isOwner && room.kind !== "dm" ? { onAdd: setInviteContent } : {})} />}
                 {m.shared_url && <SharedLink url={m.shared_url} openLabel={x.open} />}
-                {m.moderator_pending && <div className="mt-1 text-xs opacity-60">{x.queued}</div>}
+                {m.moderator_pending && <div className="mt-1 inline-flex rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">{x.queued}</div>}
                 {(m.sender_user_id === userId || isAdmin) && (
                   <Button aria-label={t.remove} onClick={() => void deleteMessage(m.id).then(reload).catch((e) => toast.error(e.message))} className="mt-1 hidden text-xs opacity-60 group-hover:inline"><Trash2 className="inline h-3 w-3" /></Button>
                 )}
@@ -358,16 +338,18 @@ function RoomPage() {
 
       <input ref={attachmentInput} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={avatarInput} type="file" accept="image/*" className="hidden" onChange={(e) => { void upload(e.target.files?.[0], true); e.target.value = ""; }} />
-      {attachment && <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-xs"><span className="min-w-0 flex-1 truncate">{attachment.name}</span><Button size="icon-sm" variant="ghost" aria-label={x.cancel} onClick={() => setAttachment(null)}><X /></Button></div>}
+      {attachment && <div className="flex items-center gap-2 border-t border-border px-3 py-2 text-xs"><RoomMedia compact attachment={attachment} onMind={setOpenMind} openLabel={x.open} />{attachment.kind === "mind" && <span className="min-w-0 flex-1 truncate text-muted-foreground">{attachment.name}</span>}<Button size="icon-sm" variant="ghost" aria-label={x.cancel} onClick={() => setAttachment(null)}><X /></Button></div>}
       {sharingMind && <div className="flex items-center gap-2 border-t border-border p-3"><select aria-label={x.shareMind} value="" className="min-w-0 flex-1 rounded-md border border-border bg-background p-2 text-sm" onChange={(e) => { const mind = invitable.find((m) => m.mindId === e.target.value); if (mind) { setAttachment({ kind: "mind", mindId: mind.mindId, name: mind.name }); setSharingMind(false); } }}><option value="">{x.shareMind}</option>{invitable.map((m) => <option key={m.mindId} value={m.mindId}>{m.name}</option>)}</select><Button variant="ghost" size="icon" aria-label={x.cancel} onClick={() => setSharingMind(false)}><X /></Button></div>}
-      {isOwner && minds.length > 1 && (
-        <div className="flex shrink-0 justify-end border-t border-border px-3 pt-2">
-          <Button size="sm" variant="outline" disabled={sending || !!speaking} onClick={() => void send(true)}>🚀 {pickCopy({ en: "Auto-Build Website with Squad", mn: "Багаараа вебсайт автоматаар бүтээх", ko: "스쿼드로 웹사이트 자동 제작" }, lang)}</Button>
-        </div>
-      )}
       <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="flex shrink-0 gap-1 border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
         <Button type="button" variant="ghost" size="icon" title={x.attach} aria-label={x.attach} disabled={uploading} onClick={() => attachmentInput.current?.click()}>{uploading ? <Loader2 className="animate-spin" /> : <Paperclip />}</Button>
-        <Button type="button" variant="ghost" size="icon" title={x.shareMind} aria-label={x.shareMind} onClick={() => { setSharingMind(!sharingMind); void listInvitableMinds().then(setInvitable); }}><Bot /></Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" title={x.tools} aria-label={x.tools}><Bot /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-72">
+            <DropdownMenuItem onSelect={() => { setSharingMind(true); void listInvitableMinds().then(setInvitable); }}><Bot />{x.shareMind}</DropdownMenuItem>
+            {isOwner && minds.length > 1 && <DropdownMenuItem disabled={sending || !!speaking} onSelect={() => void send(true)}><Rocket />{x.autoBuild}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => openArchitectCoPilot(minds.find((mind) => mind.mind_id.startsWith("project:"))?.mind_id.slice(8) ?? null)}><Settings />{x.assistant}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <div className="relative min-w-0 flex-1">
         {mention && (mentionList.length > 0 || mention.trigger === "@") && (
           <ul role="listbox" className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-lg">
@@ -394,6 +376,23 @@ function RoomPage() {
         <div className="fixed inset-0 z-[80] overflow-y-auto bg-background px-4 pb-4 pt-[calc(env(safe-area-inset-top)+16px)]">
           <div className="mx-auto max-w-xl space-y-5">
             <div className="flex items-center justify-between"><h2 className="text-lg font-bold">{t.settings}</h2><Button onClick={() => setShowSettings(false)} aria-label="Close"><X className="h-5 w-5" /></Button></div>
+
+            <div className="overflow-hidden rounded-xl border border-border"><OperatorMindSelector value={operatorMind.id} onChange={operatorMind.change} /></div>
+            {isOwner && <div className="flex items-center justify-between rounded-xl border border-border px-3 py-2"><label htmlFor="moderator-toggle" className="text-sm">{x.moderator}</label><Switch id="moderator-toggle" checked={room.moderator_mode} disabled={!!speaking} onCheckedChange={(checked) => { pausedRef.current = true; setQueue([]); void changeRoom({ moderator_mode: checked }); }} /></div>}
+            {room.moderator_mode && isOwner && <ModeratorBar pending={pending} minds={minds} roster={{ choices: invitable.map((m) => ({ ...m, avatar: null })), onChange: (ids) => void changeRoster(ids) }} busy={!!speaking || (!!room.active_mind_id && turnIsActive(room.turn_started_at, turnClock))} paused={paused} onSpeak={(list) => void manualTurn(list)} onComplete={() => { const q = pending[0]; if (q) void completeRoomQuestion(roomId, q.id).then(reload).catch((e) => toast.error(e.message)); }} onPause={() => { pausedRef.current = true; setPaused(true); }} labels={{ ...x, pause: t.pause }} />}
+            {room.moderator_mode && !isOwner && <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">{x.moderator} · {x.queued}: {pending.length}</p>}
+            {!room.moderator_mode && minds.length > 1 && (
+              <div className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs">
+                {speaking ? (
+                  <Button onClick={() => { pausedRef.current = true; setPaused(true); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1"><Pause className="h-3 w-3" /> {t.pause}</Button>
+                ) : queue.length && paused ? (
+                  <Button onClick={() => { pausedRef.current = false; setPaused(false); void runQueue(queue); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1"><Play className="h-3 w-3" /> {t.resume} ({queue.length})</Button>
+                ) : (
+                  <Button onClick={() => { pausedRef.current = false; setPaused(false); void runQueue(pickSpeakers("", minds, "round", room.turn_limit)); }} className="flex items-center gap-1 rounded-full border border-border px-3 py-1"><Play className="h-3 w-3" /> {t.next}</Button>
+                )}
+                <span className="min-w-0 truncate text-muted-foreground">{minds.map((m) => m.mind_name).join(" · ")}</span>
+              </div>
+            )}
 
             {isAdmin && (
               <>

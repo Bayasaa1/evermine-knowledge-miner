@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
-import { roomMediaUrl, type RoomAttachment } from "@/lib/chat-rooms";
+import { roomMediaUrl, type RoomAttachment, type RoomAvatarParticipant } from "@/lib/chat-rooms";
 import { SharedContentCard } from "@/components/chat/shared-content-card";
 import { EntityImage } from "@/components/entity-image";
 import type { ShareContent } from "@/lib/share-content";
 
-export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment: RoomAttachment; onMind: (id: string) => void; openLabel: string; onAdd?: (content: ShareContent) => void }) {
+export function RoomMedia({ attachment, onMind, openLabel, onAdd, compact = false }: { attachment: RoomAttachment; onMind: (id: string) => void; openLabel: string; onAdd?: (content: ShareContent) => void; compact?: boolean }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -30,10 +30,10 @@ export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment
   if (attachment.kind === "mind" && attachment.share) return <div className="my-2"><SharedContentCard content={attachment.share} onMind={onMind} {...(onAdd ? { onAdd } : {})} /></div>;
   if (attachment.kind === "mind") return <div className="my-2"><SharedContentCard content={{ kind: attachment.mindId.startsWith("project:") ? "project" : "mind", id: attachment.mindId, mindId: attachment.mindId, title: attachment.name, url: `https://ever-mind.dev/search?q=${encodeURIComponent(attachment.name)}` }} onMind={onMind} {...(onAdd ? { onAdd } : {})} /></div>;
   if (error) return <div className="flex items-center gap-2 py-3 text-muted-foreground"><ImageOff className="h-4 w-4" />{attachment.name}</div>;
-  if (!url) return <div className="my-2 h-32 animate-pulse rounded-lg bg-muted" />;
+  if (!url) return <div aria-label={attachment.name} className={`${compact ? "h-20 w-24" : "my-2 h-32"} animate-pulse rounded-lg bg-muted`} />;
   return attachment.kind === "image"
-    ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel}><img src={url} alt={attachment.name} loading="lazy" onError={() => setError(true)} className="my-2 max-h-80 w-full rounded-lg object-contain" /></a>
-    : <video ref={videoRef} src={url} controls playsInline preload="metadata" className="my-2 max-h-80 w-full rounded-lg" onLoadedMetadata={() => {
+    ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={openLabel}><img src={url} alt={attachment.name} loading="lazy" onError={() => setError(true)} className={compact ? "h-20 w-24 rounded-lg object-cover" : "my-2 max-h-80 w-full rounded-lg object-contain"} /></a>
+    : <video ref={videoRef} src={url} controls playsInline preload="metadata" className={compact ? "h-20 w-24 rounded-lg object-cover" : "my-2 max-h-80 w-full rounded-lg"} onLoadedMetadata={() => {
         const r = resumeRef.current;
         if (r && videoRef.current) {
           videoRef.current.currentTime = r.t;
@@ -43,7 +43,17 @@ export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment
       }} />;
 }
 
-export function RoomAvatar({ path, title, className = "h-10 w-10" }: { path: string | null; title: string; className?: string }) {
+export function StackedRoomAvatars({ items, title, className = "h-10 w-10" }: { items: RoomAvatarParticipant[]; title: string; className?: string }) {
+  const [first, second] = items.slice(0, 2);
+  if (!first) return <EntityImage kind="room" name={title} className={`${className} rounded-full`} />;
+  if (!second) return <EntityImage kind={first.kind} entityId={first.entityId} src={first.src} name={first.name} className={`${className} rounded-full`} />;
+  return <span role="img" aria-label={title} className={`relative inline-block shrink-0 ${className}`}>
+    {[first, second].map((item, index) => <EntityImage key={item.key} kind={item.kind} entityId={item.entityId} src={item.src} name={item.name}
+      className={`absolute h-[72%] w-[72%] rounded-full border-2 border-background text-xs ${index === 0 ? "left-0 top-0" : "bottom-0 right-0"}`} />)}
+  </span>;
+}
+
+export function RoomAvatar({ path, title, className = "h-10 w-10", participants = [] }: { path: string | null; title: string; className?: string; participants?: RoomAvatarParticipant[] }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     let live = true;
@@ -51,7 +61,8 @@ export function RoomAvatar({ path, title, className = "h-10 w-10" }: { path: str
     if (path) void roomMediaUrl(path).then((u) => { if (live) setUrl(u); }).catch(() => {});
     return () => { live = false; };
   }, [path]);
-  return <EntityImage kind="room" src={url} name={title} className={`${className} rounded-full`} />;
+  const items = [...(url ? [{ key: `room:${path}`, name: title, kind: "room" as const, src: url }] : []), ...participants];
+  return <StackedRoomAvatars items={items} title={title} className={className} />;
 }
 
 export function SharedLink({ url, openLabel }: { url: string; openLabel: string }) {
