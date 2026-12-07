@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
+import { EntityImage } from "@/components/entity-image";
 import { ShareSheet } from "@/components/share-sheet";
 import { ShareTrigger } from "@/components/share-trigger";
 import { matchesSharedVideo } from "@/lib/share-content";
@@ -733,13 +734,7 @@ function HomeFeed() {
         <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="max-h-[80vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-4 flex items-center gap-3">
-              {creator.avatarUrl ? (
-                <img src={creator.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-12 w-12 rounded-full object-cover" />
-              ) : (
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/20 text-sm font-semibold text-primary">
-                  {creator.creator.slice(0, 2).toUpperCase()}
-                </div>
-              )}
+              <EntityImage kind={creator.personaId ? "persona" : "user"} entityId={creator.personaId || creator.ownerId} src={creator.avatarUrl} name={creator.creator} className="h-12 w-12 rounded-full text-sm font-semibold" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-foreground">{creator.creator}</p>
                 <p className="truncate text-xs text-muted-foreground">{creator.handle}</p>
@@ -758,7 +753,7 @@ function HomeFeed() {
                   className="overflow-hidden rounded-xl border border-border bg-card text-left"
                 >
                   {v.poster ? (
-                    <img src={v.poster} alt="" className="h-24 w-full object-cover" />
+                    <EntityImage kind="video" src={v.poster} name={v.title} className="h-24 w-full" />
                   ) : (
                     <div className="h-24 w-full bg-muted" />
                   )}
@@ -1174,7 +1169,7 @@ function FeedCard({
               className="absolute inset-0 h-full w-full border-0 bg-black"
             />
           ) : (
-            <img src={item.poster} alt={item.title} loading="lazy" className="h-full w-full object-cover md:object-contain" />
+            <EntityImage kind="video" src={item.poster} name={item.title} imageClassName="md:object-contain" />
           )
         ) : item.youtubeId && isActive && inView ? (
           <YouTubeStage
@@ -1195,11 +1190,10 @@ function FeedCard({
           />
         ) : item.youtubeId ? (
           <div className="relative h-full w-full bg-black">
-            <img
+            <EntityImage kind="video"
               src={`https://i.ytimg.com/vi/${item.youtubeId}/hqdefault.jpg`}
-              alt={item.title}
-              loading="lazy"
-              className="h-full w-full object-cover md:object-contain"
+              name={item.title}
+              imageClassName="md:object-contain"
             />
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/70 text-white">
@@ -1222,7 +1216,7 @@ function FeedCard({
             className="h-full w-full object-cover md:object-contain md:bg-black"
           />
         ) : (
-          <img src={item.poster} alt={item.title} className="h-full w-full object-cover md:object-contain md:bg-black" />
+          <EntityImage kind="video" src={item.poster} name={item.title} imageClassName="md:object-contain" />
         )}
 
         {/* YouTube adds share/recommendation controls whenever its iframe is
@@ -1421,18 +1415,7 @@ function FeedCard({
             className="pointer-events-auto h-auto min-w-0 justify-start gap-2 p-0 text-left hover:bg-transparent hover:text-feed-ink"
             aria-label={item.creator}
           >
-            {item.avatarUrl ? (
-              <img
-                src={item.avatarUrl}
-                alt={item.creator}
-                referrerPolicy="no-referrer"
-                className="h-9 w-9 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-feed-ink/20 text-xs font-semibold text-feed-ink">
-                {item.creator.slice(0, 2).toUpperCase()}
-              </div>
-            )}
+            <EntityImage kind={item.personaId ? "persona" : "user"} entityId={item.personaId || item.ownerId} src={item.avatarUrl} name={item.creator} className="h-9 w-9 rounded-full text-xs font-semibold" />
 
             <span className="min-w-0 text-feed-ink">
               <span className="block truncate text-sm font-semibold">{item.creator}</span>

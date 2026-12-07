@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { searchPeople, type Person } from "@/lib/friends";
+import { EntityImage } from "@/components/entity-image";
 
 /** Search any account by name or @username and add it to a room. */
 export function AddPersonSearch({ exclude, onAdd, placeholder }: { exclude: string[]; onAdd: (p: Person) => void; placeholder: string }) {
@@ -17,7 +18,7 @@ export function AddPersonSearch({ exclude, onAdd, placeholder }: { exclude: stri
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="w-full rounded-lg border border-border bg-background p-2 text-sm" />
       {shown.map((p) => (
         <button key={p.id} type="button" onClick={() => { onAdd(p); setQ(""); setHits([]); }} className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-left text-sm hover:bg-muted">
-          {p.avatar ? <img src={p.avatar} alt="" className="h-6 w-6 rounded-full object-cover" /> : <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted text-xs">{p.name[0]}</span>}
+          <EntityImage entityId={p.id} src={p.avatar} name={p.name} className="h-6 w-6 rounded-full text-xs" />
           <span className="flex-1 truncate">{p.name}{p.username ? <span className="text-xs text-muted-foreground"> @{p.username}</span> : null}</span>
           <span className="text-xs text-primary">+</span>
         </button>

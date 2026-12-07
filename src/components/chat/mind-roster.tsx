@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { Brain, Loader2, Plus, RefreshCw, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
+import { imageIdentity } from "@/lib/avatar-image";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang } from "@/lib/i18n";
@@ -76,7 +78,7 @@ export function MindRoster({ ids, onChange, refreshToken = 0, onResult, rosterOn
     {!rosterOnly && ids.length > 0 && <div className="mt-2 max-h-48 space-y-2 overflow-y-auto">
       <p className="text-[10px] text-muted-foreground">{t.source}</p>
       {directives.length > 1 && <Button size="sm" className="h-auto whitespace-normal" disabled={busy} onClick={() => setConfirming(directives)}><Zap />{t.all}</Button>}
-      {directives.map((d) => <article key={d.id} className="rounded-md border border-border bg-muted/30 p-2"><div className="flex items-center gap-2">{d.mindAvatar ? <img src={d.mindAvatar} alt="" className="h-6 w-6 rounded-full object-cover" /> : <Brain className="h-5 w-5 shrink-0" />}<strong className="min-w-0 break-words">{d.mindName}</strong><span className="ml-auto text-muted-foreground">{t[d.severity]}</span></div><p className="mt-1 break-words">{d.issueSummary}</p><p className="mt-1 break-words text-muted-foreground">{d.directiveForChatbot}</p><Button size="sm" className="mt-2 h-auto whitespace-normal" disabled={busy} onClick={() => setConfirming([d])}>{busy ? <Loader2 className="animate-spin" /> : <Zap />}{t.execute}</Button></article>)}
+      {directives.map((d) => <article key={d.id} className="rounded-md border border-border bg-muted/30 p-2"><div className="flex items-center gap-2"><EntityImage {...imageIdentity(d.mindId)} src={d.mindAvatar} name={d.mindName} className="h-6 w-6 rounded-full" /><strong className="min-w-0 break-words">{d.mindName}</strong><span className="ml-auto text-muted-foreground">{t[d.severity]}</span></div><p className="mt-1 break-words">{d.issueSummary}</p><p className="mt-1 break-words text-muted-foreground">{d.directiveForChatbot}</p><Button size="sm" className="mt-2 h-auto whitespace-normal" disabled={busy} onClick={() => setConfirming([d])}>{busy ? <Loader2 className="animate-spin" /> : <Zap />}{t.execute}</Button></article>)}
       {!directives.length && !error && <p className="text-muted-foreground">{t.none}</p>}
     </div>}
     {confirming && <div role="alertdialog" aria-label={t.execute} className="mt-2 space-y-2 border-t border-border pt-2"><p>{t.confirm}</p>{confirming.map((d) => <p key={d.id}>{d.mindName}: {d.suggestedTool}</p>)}<Button size="sm" onClick={() => void execute(confirming)}><Zap />{t.execute}</Button><Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>{t.cancel}</Button></div>}

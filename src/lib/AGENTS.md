@@ -13,3 +13,4 @@
 - Descriptive screen placeholders remain saved as unverified evidence but never enter executable artifacts; REPL prompts use shared stripping, because audit preservation and runnable commands are different roles.
 - Video mining makes one multimodal Gemini call per part (no gap/coverage passes, mine_write tidy-up only on a non-Gemini provider) and cron skips AI maintenance while jobs are queued, because extra calls and competing maintenance exhausted free Gemini quota.
 - Custom AI key addresses must pass isAllowedAiEndpoint (known provider hosts) at save and call time, because a user-chosen host would receive prompts.
+- Identity photos use avatar-directory's read-only get_entity_photo_urls lookup and EntityImage; confirmed PhotoPicker changes use owner-scoped photo-upload with conditional Undo, because current photos must be shared without widening profile/project RLS or exposing private identity fields.

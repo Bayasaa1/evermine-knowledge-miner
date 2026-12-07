@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
 import { readLocalInterests, writeLocalInterests } from "@/lib/feed-interests";
-import { ArrowRight, Boxes, Camera, KeyRound, Loader2, PenSquare, Settings, Users, Wallet } from "lucide-react";
+import { ArrowRight, Boxes, KeyRound, PenSquare, Settings, Users, Wallet } from "lucide-react";
 import { toast } from "sonner";
 
 import { AccountMenu } from "@/components/account-menu";
@@ -21,9 +21,10 @@ import { TokenUsagePanel } from "@/components/token-usage-panel";
 import { TokenHistory } from "@/components/token-history";
 import { AiRolesCard } from "@/components/ai-roles-card";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
-import { setProfilePicture } from "@/lib/community";
+import { PhotoPicker } from "@/components/photo-picker";
+import { EntityImage } from "@/components/entity-image";
 import { pickCopy, useLang } from "@/lib/i18n";
-import { initials, useAuth } from "@/hooks/use-auth";
+import { useAuth } from "@/hooks/use-auth";
 
 const copy = {
   en: { people: "People", subscribers: "Subscribers", following: "Following", vault: "Vault", api: "API", more: "More",
@@ -63,10 +64,6 @@ function ProfilePage() {
   const [peopleTab, setPeopleTab] = useState<"subscribers" | "following">("subscribers");
   const [counts, setCounts] = useState({ subscribers: 0, following: 0 });
   const onCounts = useCallback((g: Graph) => setCounts({ subscribers: g.subscribers.length + g.friends.length, following: g.following.length + g.friends.length }), []);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [picture, setPicture] = useState<string | null>(null);
-  const avatar = picture ?? profile?.avatarUrl ?? null;
   const [editInterests, setEditInterests] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [priceInfo, setPriceInfo] = useState(false);
@@ -77,49 +74,12 @@ function ProfilePage() {
     loadFeedInterests().then((r) => { if (r?.tags.length) setMyInterests(r.tags); }).catch(() => undefined);
   }, [isAuthenticated]);
 
-  const changePicture = async (file: File | undefined) => {
-    if (!file) return;
-    setBusy(true);
-    try {
-      const url = await setProfilePicture(file);
-      setPicture(url);
-      toast.success("Profile picture updated");
-    } catch {
-      toast.error("Could not change your picture");
-    } finally {
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
   return (
     <div className="min-h-screen bg-background pb-36 text-foreground">
       <div className="mx-auto max-w-2xl px-4 py-8">
         <div className="flex items-center gap-4 rounded-2xl border border-border bg-card p-5">
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => void changePicture(e.target.files?.[0])}
-          />
-          <button
-            type="button"
-            onClick={() => (isAuthenticated ? fileRef.current?.click() : toast.error("Sign in first"))}
-            className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full bg-primary/10"
-            aria-label="Change profile picture"
-          >
-            {avatar ? (
-              <img src={avatar} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <span className="flex h-full w-full items-center justify-center text-lg font-semibold text-primary">
-                {isAuthenticated && profile ? initials(profile.displayName) : "EV"}
-              </span>
-            )}
-            <span className="absolute inset-x-0 bottom-0 flex items-center justify-center bg-black/55 py-0.5">
-              {busy ? <Loader2 className="h-3 w-3 animate-spin text-white" /> : <Camera className="h-3 w-3 text-white" />}
-            </span>
-          </button>
+          {isAuthenticated && profile ? <PhotoPicker target={{ kind: "user", id: profile.id }} name={profile.displayName} src={profile.avatarUrl} lang={lang} />
+            : <EntityImage name="Evermind" className="h-14 w-14 rounded-full text-lg font-semibold" />}
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-lg font-semibold">
               {pickCopy({ en: "Profile", mn: "Профайл", ko: "프로필" }, lang)} — {" "}

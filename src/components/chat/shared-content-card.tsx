@@ -1,5 +1,7 @@
 import { Bot, Play, Plus, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
+import { imageIdentity } from "@/lib/avatar-image";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { participantId, shareUrl, type ShareContent } from "@/lib/share-content";
 
@@ -16,10 +18,10 @@ export function SharedContentCard({ content, onMind, onAdd, preview = false }: {
   const image = content.image ? shareUrl(content.image) : "";
   const mindId = participantId(content);
   return <div className="w-full min-w-0 overflow-hidden rounded-lg border border-border bg-card text-card-foreground">
-    {content.kind === "video" && image && <img src={image} alt="" loading="lazy" className="aspect-video w-full object-cover" />}
+    {content.kind === "video" && <EntityImage kind="video" src={image} name={content.title} className="aspect-video w-full" />}
     <div className="space-y-3 p-3">
       <div className="flex items-center gap-3">
-        {content.kind !== "video" && <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted">{image ? <img src={image} alt="" className="h-full w-full object-cover" /> : <Bot className="h-5 w-5" />}</div>}
+        {content.kind !== "video" && <EntityImage {...imageIdentity(mindId)} src={image} name={content.title} className="h-11 w-11 rounded-full" />}
         <div className="min-w-0 flex-1"><div className="break-words text-sm font-semibold">{content.title}</div><div className="break-words text-xs text-muted-foreground">{content.creator}{content.handle && ` · ${content.handle}`}</div></div>
       </div>
       {!!content.topics?.length && <div className="flex flex-wrap gap-1">{content.topics.slice(0, 3).map((topic, i) => <span key={i} className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">{topic}</span>)}</div>}

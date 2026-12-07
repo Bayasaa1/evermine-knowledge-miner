@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api-fetch";
 import { useDisplayTexts, useLang, type Lang } from "@/lib/i18n";
 import { useMindCall } from "@/hooks/use-mind-call";
 import { MindAvatar } from "@/components/mind-avatar";
+import { EntityImage } from "@/components/entity-image";
 import { eraseBrain, mergeSession } from "@/lib/viewer-brain.functions";
 import { listChatHistory, appendChatMessages, deleteChatMessages, clearChatHistory } from "@/lib/cloud-vault.functions";
 import { useAuth } from "@/hooks/use-auth";
@@ -631,7 +632,7 @@ export function TalkToMindModal({
                           onClick={() => setPlayClip(clip)}
                           className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-background/60 p-1 pr-3 text-xs text-foreground hover:bg-background"
                         >
-                          <img src={`https://i.ytimg.com/vi/${clip.id}/default.jpg`} alt="" className="h-8 w-12 rounded object-cover" />
+                          <EntityImage kind="video" src={`https://i.ytimg.com/vi/${clip.id}/hqdefault.jpg`} className="h-8 w-12 rounded" />
                           <Play className="h-3 w-3 fill-current" />
                           <span>{lang === "mn" ? "Бичлэгт" : lang === "ko" ? "영상에서" : "In the video"} · {clip.label}</span>
                         </button>

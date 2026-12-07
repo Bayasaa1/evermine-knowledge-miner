@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Ban, Loader2, MessageCircle, MoreHorizontal, Search, UserCheck, UserMinus, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
-import { useAuth, initials } from "@/hooks/use-auth";
+import { useAuth } from "@/hooks/use-auth";
+import { EntityImage } from "@/components/entity-image";
 import { pickCopy, useLang } from "@/lib/i18n";
 import {
   block, loadGraph, openDm, removeSubscriber, searchPeople, subscribe, unblock, unsubscribe,
@@ -111,11 +112,7 @@ export function FriendsPanel({ onCounts, initialTab = "subscribers" }: { onCount
 
   const row = (p: Person, rel: Tab | null) => (
     <li key={p.id} className="relative flex items-center gap-3 py-3">
-      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
-        {p.avatar ? <img src={p.avatar} alt="" className="h-full w-full object-cover" /> : (
-          <span className="flex h-full w-full items-center justify-center text-xs font-semibold">{initials(p.name)}</span>
-        )}
-      </div>
+      <EntityImage entityId={p.id} src={p.avatar} name={p.name} className="h-10 w-10 rounded-full text-xs font-semibold" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{p.name}{p.username && <span className="ml-1 text-xs font-normal text-muted-foreground">@{p.username}</span>}</p>
         <p className="truncate text-[11px] text-muted-foreground">

@@ -3,6 +3,7 @@
  * was closed) shown right inside My Vaults, with its parts and controls.
  */
 import { useState } from "react";
+import { EntityImage } from "@/components/entity-image";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -104,7 +105,7 @@ function JobRow({ job, c }: { job: MiningJob; c: (en: string, mn: string, ko: st
   return (
     <div className="rounded-[10px] border border-border bg-background/40 p-3">
       <div className="flex gap-3">
-        {id && <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" className="h-14 w-24 shrink-0 rounded object-cover" />}
+        {id && <EntityImage kind="video" src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} name={job.sourceLabel} className="h-14 w-24 rounded" />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{job.sourceLabel}</p>
           <p className="text-xs text-muted-foreground">

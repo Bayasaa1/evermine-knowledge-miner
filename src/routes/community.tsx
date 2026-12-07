@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { StoryBar } from "@/components/story-bar";
 import { CommentSection } from "@/components/comment-section";
+import { EntityImage } from "@/components/entity-image";
 import { createPost, deletePost, listPosts, type UserPost } from "@/lib/community";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
@@ -161,13 +162,7 @@ function CommunityPage() {
           {posts.map((p) => (
             <article key={p.id} className="rounded-2xl border border-border bg-card p-4">
               <div className="mb-2 flex items-center gap-3">
-                {p.authorAvatar ? (
-                  <img src={p.authorAvatar} alt="" className="h-9 w-9 rounded-full object-cover" />
-                ) : (
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                    {p.authorName.slice(0, 2).toUpperCase()}
-                  </div>
-                )}
+                <EntityImage entityId={p.userId} src={p.authorAvatar} name={p.authorName} className="h-9 w-9 rounded-full text-xs font-semibold" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{p.authorName}</p>
                   <p className="text-[11px] text-muted-foreground">

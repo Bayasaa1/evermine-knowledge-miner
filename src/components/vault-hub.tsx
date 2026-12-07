@@ -10,6 +10,8 @@ import { ArchitectLauncher } from "@/components/architect-launcher";
 import { useMemo, useState, type ReactNode } from "react";
 import { ShareTrigger } from "@/components/share-trigger";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
+import { PhotoPicker } from "@/components/photo-picker";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -295,6 +297,7 @@ export function VaultHub({
           <div key={p.id} className="min-w-0">
           <PersonaCard
             lang={lang}
+            personaId={p.id}
             name={p.name}
             handle={p.handle}
             bio={p.bio}
@@ -370,6 +373,7 @@ function PersonaCard({
   handle,
   bio,
   avatarUrl,
+  personaId,
   isActive,
   onOpen,
   onActivate,
@@ -386,6 +390,7 @@ function PersonaCard({
   handle: string;
   bio?: string;
   avatarUrl?: string | null;
+  personaId?: string;
   isActive: boolean;
   onOpen: () => void;
   onActivate: () => void | Promise<void>;
@@ -447,13 +452,7 @@ function PersonaCard({
   return (
     <article className="rounded-xl border border-border bg-card p-4">
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 text-left">
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" className="h-10 w-10 rounded-full object-cover" referrerPolicy="no-referrer" />
-        ) : (
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <UserSquare2 className="h-5 w-5" />
-          </span>
-        )}
+        <EntityImage kind="persona" entityId={personaId} src={avatarUrl} name={name} className="h-10 w-10 rounded-full" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
           <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">{handle}{isActive ? <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary"><Check className="h-3 w-3" />{t("active")}</span> : null}</span>
@@ -742,6 +741,7 @@ function ProjectListItem({
           placeholder={t("coverField")}
           className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
         />
+        <PhotoPicker target={{ kind: "project", id: p.id }} name={p.title} src={p.cover_url} lang={lang} onChanged={(url) => { setEditCover(url ?? ""); onChanged(); }} />
         <div className="rounded-lg border border-border bg-background p-3">
           <p className="text-xs font-medium text-foreground">{t("aiLevelField")}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">{t("aiLevelHint")}</p>
@@ -809,6 +809,7 @@ function ProjectListItem({
 
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-4">
+      <PhotoPicker target={{ kind: "project", id: p.id }} name={p.title} src={p.cover_url} lang={lang} onChanged={onChanged} className="h-10 w-10" />
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
         <span className="block truncate text-sm font-semibold text-foreground">
           <Localized text={p.title} />
@@ -1101,12 +1102,7 @@ function VideoCard({
   return (
     <li className="min-w-0 rounded-xl border border-border bg-card p-4">
       <div className="flex gap-3">
-        <img
-          src={`https://i.ytimg.com/vi/${item.youtube_id}/mqdefault.jpg`}
-          alt=""
-          loading="lazy"
-          className="h-16 w-28 shrink-0 rounded-lg object-cover"
-        />
+        <EntityImage kind="video" src={`https://i.ytimg.com/vi/${item.youtube_id}/hqdefault.jpg`} name={item.title} className="h-16 w-28 rounded-lg" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">
             <Localized text={item.title || item.youtube_id} />

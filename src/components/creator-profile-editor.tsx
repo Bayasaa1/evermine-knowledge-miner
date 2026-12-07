@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { listProjectsByPersona, type Project } from "@/lib/projects";
 import type { Lang } from "@/lib/i18n";
+import { PhotoPicker } from "@/components/photo-picker";
 
 const L = {
   en: { title: "Bio & Tags", bio: "Bio", tags: "Tags / hashtags", tagPh: "+ Type a tag and press Enter…", social: "Social links", greeting: "Chat greeting", save: "Save", saved: "Saved", qa: "Your positions (Q&A)", qaHint: "Write a question and your own answer. The Mind holds exactly your position. Toggle to suggest it in chat.", project: "Project", q: "Question", a: "Your answer / opinion", add: "Add", suggest: "Suggest in chat", del: "Delete this question?", pick: "Open a persona above to edit its bio and Q&A." },
@@ -19,6 +20,7 @@ export function CreatorProfileEditor({ personaId, lang }: { personaId: string | 
   const t = L[(lang as keyof typeof L)] ?? L.en;
   const { userId } = useAuth();
   const [bio, setBio] = useState("");
+  const [personaName, setPersonaName] = useState("");
   const [greeting, setGreeting] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
@@ -31,7 +33,8 @@ export function CreatorProfileEditor({ personaId, lang }: { personaId: string | 
 
   useEffect(() => {
     if (!personaId || !userId) return;
-    void supabase.from("creator_personas").select("bio, greeting, tags, social_links").eq("id", personaId).maybeSingle().then(({ data }) => {
+    void supabase.from("creator_personas").select("name, bio, greeting, tags, social_links").eq("id", personaId).eq("user_id", userId).maybeSingle().then(({ data }) => {
+      setPersonaName(data?.name ?? "");
       setBio(data?.bio ?? ""); setGreeting(data?.greeting ?? ""); setTags(data?.tags ?? []);
       setSocial((data?.social_links as Social) ?? {});
     });
@@ -78,6 +81,13 @@ export function CreatorProfileEditor({ personaId, lang }: { personaId: string | 
     <div className="space-y-6">
       <section className="space-y-3 rounded-xl border border-border bg-card p-4">
         <h3 className="font-semibold">⚙️ {t.title}</h3>
+        {userId && <div className="flex flex-wrap items-center gap-3">
+          <PhotoPicker target={{ kind: "persona", id: personaId }} name={personaName} lang={lang} />
+          {projects.map((project) => <div key={project.id} className="flex max-w-full items-center gap-2">
+            <PhotoPicker target={{ kind: "project", id: project.id }} name={project.title} src={project.cover_url} lang={lang} />
+            <span className="max-w-32 truncate text-xs text-muted-foreground">{project.title}</span>
+          </div>)}
+        </div>}
         <label className="block text-xs text-muted-foreground">{t.bio}
           <textarea className={`${input} mt-1`} rows={3} value={bio} maxLength={600} onChange={(e) => setBio(e.target.value)} />
         </label>

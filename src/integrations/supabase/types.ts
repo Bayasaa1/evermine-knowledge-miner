@@ -2032,6 +2032,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_entity_photo_urls: {
+        Args: { _id: string; _kind: string }
+        Returns: string[]
+      }
       get_published_mind_package: {
         Args: { _token: string }
         Returns: {

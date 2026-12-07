@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Loader2, ChevronDown, Send, Star, Trash2, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
 import { filterReviews, summarizeRatings, validReviewRating } from "@/lib/mind-review-summary";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -294,6 +295,7 @@ export function MindReviews({ mindId, lang = "en" }: { mindId: string; lang?: La
           {entries.map((e) => (
             <li key={`${e.kind}:${e.id}`} className={e.kind === "comment" ? "border-b border-border py-3" : "rounded-lg border border-border p-3"}>
               <div className="mb-1 flex flex-wrap items-center gap-2">
+                <EntityImage entityId={e.user_id} name={e.author_name} className="h-7 w-7 rounded-full text-[10px] font-semibold" />
                 <span className="text-xs font-semibold text-foreground">{e.author_name}</span>
                 {e.kind === "review" && (
                   <>

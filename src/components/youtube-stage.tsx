@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
+import { EntityImage } from "@/components/entity-image";
 import { ExternalLink, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from "lucide-react";
 
 /**
@@ -276,10 +277,9 @@ function YouTubeStageImpl({
   if (failed) {
     return (
       <div className="absolute inset-0 overflow-hidden bg-black">
-        <img
+        <EntityImage kind="video"
           src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-          alt=""
-          className="h-full w-full object-cover opacity-80"
+          imageClassName="opacity-80"
         />
         <a
           href={`https://www.youtube.com/watch?v=${videoId}`}

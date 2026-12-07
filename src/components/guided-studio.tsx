@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedKey } from "@/lib/user-scope";
+import { EntityImage } from "@/components/entity-image";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { miningDriver } from "@/lib/mining-driver";
@@ -1378,11 +1379,9 @@ function StepUpload({
                       }`}
                     >
                       {v.thumbnail ? (
-                        <img
+                        <EntityImage kind="video"
                           src={v.thumbnail}
-                          alt=""
-                          loading="lazy"
-                          className="h-12 w-20 shrink-0 rounded-lg object-cover"
+                          className="h-12 w-20 rounded-lg"
                         />
                       ) : (
                         <span className="flex h-12 w-20 shrink-0 items-center justify-center rounded-lg bg-muted">
@@ -1540,7 +1539,7 @@ function StepUpload({
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 ) : (
                   meta?.thumbnail && (
-                    <img src={meta.thumbnail} alt="" loading="lazy" className="h-14 w-24 rounded-lg object-cover" />
+                    <EntityImage kind="video" src={meta.thumbnail} className="h-14 w-24 rounded-lg" />
                   )
                 )}
                 <div className="min-w-0">
@@ -1568,7 +1567,7 @@ function StepUpload({
                 {meta.playlistItems.map((v, i) => (
                   <li key={v.videoId} className="flex items-center gap-2.5 rounded-lg p-1.5">
                     <span className="w-6 shrink-0 text-right text-xs text-muted-foreground">{i + 1}</span>
-                    <img src={v.thumbnail} alt="" loading="lazy" className="h-10 w-16 shrink-0 rounded-md object-cover" />
+                    <EntityImage kind="video" src={v.thumbnail} name={v.title || v.videoId} className="h-10 w-16 rounded-md" />
                     <div className="min-w-0 flex-1">
                       <p className="line-clamp-2 text-xs font-medium text-foreground">{v.title || v.videoId}</p>
                       {v.durationLabel && <p className="text-[11px] text-muted-foreground">{v.durationLabel}</p>}
@@ -1604,7 +1603,7 @@ function StepUpload({
                 {justSaved.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 rounded-xl border border-border bg-background p-2.5">
                     {s.thumbnail && (
-                      <img src={s.thumbnail} alt="" loading="lazy" className="h-12 w-20 rounded-lg object-cover" />
+                      <EntityImage kind="video" src={s.thumbnail} name={s.title} className="h-12 w-20 rounded-lg" />
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-foreground">{s.title}</p>

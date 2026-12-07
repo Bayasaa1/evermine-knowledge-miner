@@ -7,6 +7,7 @@
  * against the real video and verified, then fixed with the surgical editor.
  */
 import { lazy, Suspense, useMemo, useState } from "react";
+import { EntityImage } from "@/components/entity-image";
 import {
   AudioLines,
   Brain,
@@ -364,11 +365,10 @@ export function MindExplorer({
                     <Row key={i} stamp={clock(f.start)} playable={playable} onPlay={() => play(f)}>
                       <div className="flex gap-3">
                         {view.youtubeId ? (
-                          <img
-                            src={`https://i.ytimg.com/vi/${view.youtubeId}/mqdefault.jpg`}
-                            alt={f.description || "Mined face clip"}
-                            loading="lazy"
-                            className="h-14 w-24 shrink-0 rounded-md object-cover"
+                          <EntityImage kind="video"
+                            src={`https://i.ytimg.com/vi/${view.youtubeId}/hqdefault.jpg`}
+                            name={f.description || ""}
+                            className="h-14 w-24 rounded-md"
                           />
                         ) : null}
                         <div className="min-w-0">

@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Send, Users, Plus, Loader2, MessageCircle, X, Search, SlidersHorizontal, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
+import { RoomAvatar } from "@/components/chat/room-media";
+import { imageIdentity } from "@/lib/avatar-image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { loadGraph, openDm, type Person } from "@/lib/friends";
-import { addMind, removeMind, loadRoom, dmPartnerNames, listMyRooms, postMessage, type Room } from "@/lib/chat-rooms";
+import { addMind, removeMind, loadRoom, dmPartnerDetails, listMyRooms, postMessage, type DmPartner, type Room } from "@/lib/chat-rooms";
 import { participantId, shareUrl, evermindShareUrl, shareTargets, uniqueShareRooms, type ShareContent } from "@/lib/share-content";
 
 
@@ -21,6 +24,7 @@ export function ShareModal({ open, onClose, content, targetRoomId, onTuneFeed }:
   const { isAuthenticated, userId, profile } = useAuth();
   const [tab, setTab] = useState("direct"); const [rooms, setRooms] = useState<Room[]>([]);
   const [friends, setFriends] = useState<Person[]>([]); const [names, setNames] = useState(new Map<string, string>());
+  const [partners, setPartners] = useState(new Map<string, DmPartner>());
   const [loading, setLoading] = useState(false); const [failed, setFailed] = useState(false); const [reload, setReload] = useState(0);
   const [busy, setBusy] = useState(""); const [sent, setSent] = useState<string[]>([]);
   const [note, setNote] = useState(""); const [query, setQuery] = useState(""); const [confirm, setConfirm] = useState<Room | null>(null);
@@ -42,12 +46,12 @@ export function ShareModal({ open, onClose, content, targetRoomId, onTuneFeed }:
     setTargetKind(content.kind); setTab(targetRoomId ? "add" : "direct"); setSent([]); setNote(""); setQuery(""); setConfirm(null); setUndoInvite(null);
   }, [open, content.id, targetRoomId]);
   useEffect(() => {
-    let live = true; setRooms([]); setFriends([]); setNames(new Map());
+    let live = true; setRooms([]); setFriends([]); setNames(new Map()); setPartners(new Map());
     if (!open || !isAuthenticated || !userId) return;
     setLoading(true); setFailed(false);
     void Promise.all([listMyRooms(), loadGraph()]).then(async ([rs, graph]) => {
-      const dmNames = await dmPartnerNames(rs.filter((r) => r.kind === "dm").map((r) => r.id), userId);
-      if (live) { setRooms(uniqueShareRooms(rs)); setFriends(graph.friends.filter((f) => !graph.blocked.some((b) => b.id === f.id))); setNames(dmNames); }
+      const details = await dmPartnerDetails(rs.filter((r) => r.kind === "dm").map((r) => r.id), userId);
+      if (live) { setRooms(uniqueShareRooms(rs)); setFriends(graph.friends.filter((f) => !graph.blocked.some((b) => b.id === f.id))); setPartners(details); setNames(new Map([...details].map(([id, partner]) => [id, partner.name]))); }
     }).catch(() => { if (live) setFailed(true); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [open, isAuthenticated, userId, reload]);
@@ -77,7 +81,7 @@ export function ShareModal({ open, onClose, content, targetRoomId, onTuneFeed }:
   const roomList = rooms.filter((r) => filter(roomName(r)) && (tab !== "add" || (r.owner_id === userId && r.kind !== "dm" && (!targetRoomId || targetRoomId === r.id))));
   const duplicateNames = new Set(roomList.filter((room, index, list) => list.some((other, otherIndex) => otherIndex !== index && roomName(other) === roomName(room))).map(roomName));
   const chip = (key: string, name: string, avatar: string | null, action: () => void, subtitle = "", added = false) => <Button key={key} variant="ghost" aria-label={`${added ? t.add : t.send}: ${name}${subtitle ? ` · ${subtitle}` : ""}`} disabled={!!busy || sent.includes(key)} onClick={action} className="h-auto w-20 shrink-0 flex-col gap-1.5 whitespace-normal px-1 py-2 hover:bg-transparent">
-    <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-foreground">{busy === key ? <Loader2 className="size-5 animate-spin" /> : sent.includes(key) ? <Check className="size-5" /> : avatar ? <img src={shareUrl(avatar)} alt="" className="size-full object-cover" /> : <Users className="size-5" />}</span>
+    <span className="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-foreground">{busy === key ? <Loader2 className="size-5 animate-spin" /> : sent.includes(key) ? <Check className="size-5" /> : key.startsWith("friend:") ? <EntityImage entityId={key.slice(7)} src={avatar} name={name} /> : partners.get(key)?.id ? <EntityImage entityId={partners.get(key)?.id} src={partners.get(key)?.avatar} name={name} /> : <RoomAvatar path={rooms.find((room) => room.id === key.replace(/^add:/, ""))?.avatar_path ?? null} title={name} className="h-full w-full" />}</span>
     <span className="w-full truncate text-xs font-medium">{sent.includes(key) ? t.sent : name}</span>{subtitle && <span className="w-full truncate text-[10px] text-muted-foreground">{subtitle}</span>}
   </Button>;
   const copyLink = () => void navigator.clipboard.writeText(url).then(() => toast.success(t.copied)).catch((e) => toast.error(e.message));
@@ -87,7 +91,7 @@ export function ShareModal({ open, onClose, content, targetRoomId, onTuneFeed }:
     <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-muted-foreground/30" aria-hidden="true" />
     <div className="flex min-h-12 items-center justify-between px-4"><DialogTitle className="text-base">{t.title}</DialogTitle><Button variant="ghost" size="icon" aria-label={labels.close} onClick={onClose}><X /></Button></div>
     <div className="overflow-y-auto overscroll-contain px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-      <div className="mb-3 flex items-center gap-3"><div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">{selected.image ? <img src={shareUrl(selected.image)} alt="" className="size-full object-cover" /> : <Share2 />}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{selected.title}</p><p className="truncate text-xs text-muted-foreground">{selected.handle || selected.creator}</p></div></div>
+      <div className="mb-3 flex items-center gap-3"><EntityImage {...(selected.kind === "video" ? { kind: "video" as const } : imageIdentity(participantId(selected)))} src={selected.image} name={selected.title} className="size-11 rounded-md" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{selected.title}</p><p className="truncate text-xs text-muted-foreground">{selected.handle || selected.creator}</p></div></div>
       {targets.length > 1 && <div role="group" aria-label={t.title} className="mb-3 flex gap-1 rounded-full bg-muted p-1">{targets.map((target) => <Button key={target.kind} aria-pressed={selected.kind === target.kind} variant={selected.kind === target.kind ? "default" : "ghost"} size="sm" className="min-w-0 flex-1 rounded-full px-2" onClick={() => { setTargetKind(target.kind); setSent([]); setConfirm(null); if (target.kind === "video") setTab("direct"); }}>{labels[target.kind]}</Button>)}</div>}
       {undoInvite && <div className="mt-3 flex items-center justify-between border-b border-border pb-3 text-sm"><span>{t.added}</span><Button variant="outline" size="sm" onClick={() => { const undo = undoInvite; void removeMind(undo.id).then(() => { setSent((s) => s.filter((k) => k !== `add:${undo.roomId}`)); setUndoInvite(null); }).catch((e) => toast.error(e.message)); }}>{t.undo}</Button></div>}
       {mindId && isAuthenticated && <Button variant="ghost" size="sm" className="mb-2" onClick={() => { setTab(tab === "add" ? "direct" : "add"); setConfirm(null); }}><Plus />{tab === "add" ? t.direct : t.add}</Button>}

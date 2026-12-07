@@ -283,7 +283,7 @@ export async function listPublicVisualContent(limit = 60): Promise<
  * pulls its own subtitles/timeline only when it is the one being watched.
  */
 const CONTENT_LIGHT_COLS =
-  "id,project_id,user_id,kind,category,youtube_id,source_url,title,description,tags,mind_id,view_count,sequence_index,created_at,updated_at";
+  "id,project_id,user_id,kind,category,youtube_id,source_url,title,description,tags,mind_id,view_count,sequence_index,thumbnail_url,created_at,updated_at";
 
 export type PublicFeedRow = Omit<ProjectContent, "timeline" | "emotion_timeline" | "transcript"> & {
   project: Pick<Project, "id" | "title" | "creator_name" | "creator_avatar_url" | "price" | "currency" | "plan_tiers" | "persona_id"> | null;

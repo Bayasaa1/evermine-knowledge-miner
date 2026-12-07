@@ -87,7 +87,7 @@ async function loadIndex(): Promise<Hit[]> {
   const [projects, content, personas, outlines] = await Promise.all([
     supabase
       .from("projects")
-      .select("id,title,description,creator_name,creator_avatar_url")
+      .select("id,title,description,creator_name,creator_avatar_url,cover_url")
       .eq("published", true)
       .order("created_at", { ascending: false })
       .limit(200)
@@ -130,7 +130,7 @@ async function loadIndex(): Promise<Hit[]> {
       title: p.title,
       subtitle: p.creator_name,
       tags: projectKeys.get(p.id) ?? [],
-      avatar: p.creator_avatar_url,
+      avatar: p.cover_url || p.creator_avatar_url,
     });
   }
   const topics = new Map<string, number>();

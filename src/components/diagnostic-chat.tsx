@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { EntityImage } from "@/components/entity-image";
 import { Bot, Loader2, SendHorizonal, Trash2, X } from "lucide-react";
 import type { ArchitectCard, ArchitectResult } from "@/lib/architect-types";
 import { startMiningJobs } from "@/lib/mining-jobs.functions";
@@ -257,7 +258,7 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
     if (c.type === "video")
       return (
         <div key={key} className={`${wrap} flex gap-2`}>
-          {c.thumbnail && <img src={c.thumbnail} alt="" className="h-12 w-20 shrink-0 rounded object-cover" />}
+          {c.thumbnail && <EntityImage kind="video" src={c.thumbnail} name={c.title} className="h-12 w-20 rounded" />}
           <div className="min-w-0 flex-1">
             <a href={c.url} target="_blank" rel="noreferrer" className="line-clamp-2 font-medium text-foreground hover:underline">{c.title}</a>
             <p className="text-muted-foreground">{c.author} · {Math.round(c.durationSec / 60)} min</p>
@@ -275,7 +276,7 @@ export function DiagnosticChat({ initialOpen = false, initialProjectId = null }:
       const proj = c.projects.find((p) => p.id === pid);
       return (
         <div key={key} className={`${wrap} flex gap-2`}>
-          {c.thumbnail && <img src={c.thumbnail} alt="" className="h-12 w-20 shrink-0 rounded object-cover" />}
+          {c.thumbnail && <EntityImage kind="video" src={c.thumbnail} name={c.title} className="h-12 w-20 rounded" />}
           <div className="min-w-0 flex-1">
             <a href={c.url} target="_blank" rel="noreferrer" className="line-clamp-2 font-medium text-foreground hover:underline">{c.title}</a>
             {c.author && <p className="text-muted-foreground">{c.author}{c.durationSec ? ` · ${Math.round(c.durationSec / 60)} min` : ""}</p>}

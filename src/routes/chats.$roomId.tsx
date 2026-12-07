@@ -8,6 +8,8 @@ import { useLang, pickCopy } from "@/lib/i18n";
 import { supabase } from "@/integrations/supabase/client";
 import { ChatDisplayText } from "@/components/chat-display-text";
 import { Button } from "@/components/ui/button";
+import { EntityImage } from "@/components/entity-image";
+import { imageIdentity } from "@/lib/avatar-image";
 import { Switch } from "@/components/ui/switch";
 import { RoomAvatar, RoomMedia, SharedLink } from "@/components/chat/room-media";
 import { OperatorMindSelector, useOperatorMind } from "@/components/chat/operator-mind-selector";
@@ -300,7 +302,7 @@ function RoomPage() {
     <main className="flex h-[100dvh] flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border pl-3 pr-16 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link to="/chats" aria-label="Back" className="p-2"><ArrowLeft className="h-5 w-5" /></Link>
-        <RoomAvatar path={room.avatar_path} title={room.title} />
+        {room.kind === "dm" ? <EntityImage entityId={members.find((member) => member.user_id !== userId)?.user_id} name={room.title} className="h-10 w-10 rounded-full" /> : <RoomAvatar path={room.avatar_path} title={room.title} />}
         <div className="min-w-0 flex-1">
           <div className="truncate font-semibold">{room.title}</div>
           <div className="text-xs text-muted-foreground">👥 {members.length} · 🤖 {minds.length}</div>
@@ -337,7 +339,7 @@ function RoomPage() {
           return (
             <div key={m.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`min-w-0 max-w-[85%] rounded-lg px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : m.sender_kind === "mind" ? "border border-border bg-card" : "bg-muted"}`}>
-                {!mine && <div className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80">{m.sender_kind === "mind" && <Bot className="h-3 w-3" />}{m.author_name}</div>}
+                {!mine && <div className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80"><EntityImage {...(m.sender_kind === "mind" ? imageIdentity(m.mind_id) : { kind: "user" as const, entityId: m.sender_user_id })} name={m.author_name} className="h-5 w-5 rounded-full text-[9px]" />{m.author_name}</div>}
                 {m.body.trim() && <div className="whitespace-pre-wrap break-words"><ChatDisplayText text={m.body} lang={lang}>{(shown) => m.sender_kind === "mind" ? <MessageResponse>{shown}</MessageResponse> : shown}</ChatDisplayText></div>}
                 {m.sender_kind === "mind" && m.body.includes("```") && <WebBuildPreview reply={m.body} lang={lang === "mn" || lang === "ko" ? lang : "en"} project={squadReplies(messages, idx)} />}
                 {m.attachment && <RoomMedia attachment={m.attachment} onMind={setOpenMind} openLabel={x.open} {...(isOwner && room.kind !== "dm" ? { onAdd: setInviteContent } : {})} />}

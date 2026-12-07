@@ -3,6 +3,7 @@ import { ExternalLink, ImageOff } from "lucide-react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { roomMediaUrl, type RoomAttachment } from "@/lib/chat-rooms";
 import { SharedContentCard } from "@/components/chat/shared-content-card";
+import { EntityImage } from "@/components/entity-image";
 import type { ShareContent } from "@/lib/share-content";
 
 export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment: RoomAttachment; onMind: (id: string) => void; openLabel: string; onAdd?: (content: ShareContent) => void }) {
@@ -42,7 +43,7 @@ export function RoomMedia({ attachment, onMind, openLabel, onAdd }: { attachment
       }} />;
 }
 
-export function RoomAvatar({ path, title }: { path: string | null; title: string }) {
+export function RoomAvatar({ path, title, className = "h-10 w-10" }: { path: string | null; title: string; className?: string }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     let live = true;
@@ -50,7 +51,7 @@ export function RoomAvatar({ path, title }: { path: string | null; title: string
     if (path) void roomMediaUrl(path).then((u) => { if (live) setUrl(u); }).catch(() => {});
     return () => { live = false; };
   }, [path]);
-  return <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-semibold">{url ? <img src={url} alt={title} onError={() => setUrl("")} className="h-full w-full object-cover" /> : title.slice(0, 1).toUpperCase()}</div>;
+  return <EntityImage kind="room" src={url} name={title} className={`${className} rounded-full`} />;
 }
 
 export function SharedLink({ url, openLabel }: { url: string; openLabel: string }) {
@@ -60,7 +61,7 @@ export function SharedLink({ url, openLabel }: { url: string; openLabel: string 
   const youtube = ["www.youtube.com", "youtube.com", "m.youtube.com", "youtu.be"].includes(parsed.hostname);
   const id = parsed.hostname === "youtu.be" ? parsed.pathname.slice(1) : parsed.searchParams.get("v") || parsed.pathname.match(/\/(?:shorts|embed)\/([\w-]+)/)?.[1];
   return <a href={parsed.href} target="_blank" rel="noopener noreferrer" className="my-2 flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background text-foreground">
-    {youtube && id && /^[\w-]{11}$/.test(id) && <img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" className="aspect-video w-full object-cover" />}
+    {youtube && id && /^[\w-]{11}$/.test(id) && <EntityImage kind="video" src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} className="aspect-video w-full" />}
     <span className="flex items-center gap-2 p-3 text-xs"><ExternalLink className="h-3 w-3 shrink-0" /><span className="min-w-0 truncate">{openLabel} · {parsed.hostname}</span></span>
   </a>;
 }

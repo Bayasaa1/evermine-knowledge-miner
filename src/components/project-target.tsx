@@ -13,6 +13,7 @@ import { createProject, listMyProjects, type ContentKind } from "@/lib/projects"
 import { toast } from "sonner";
 import { createPersona, listPersonas } from "@/lib/personas";
 import { useAuth } from "@/hooks/use-auth";
+import { EntityImage } from "@/components/entity-image";
 
 export type UpdateIntent = "continuation" | "patch" | "expand";
 
@@ -307,13 +308,7 @@ export function ProjectTargetPicker({
                 value.personaId === p.id ? "border-primary bg-primary/10" : "border-border hover:bg-muted/50"
               }`}
             >
-              {p.avatar_url ? (
-                <img src={p.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
-              ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
-                  <UserRound className="h-4 w-4 text-muted-foreground" />
-                </span>
-              )}
+              <EntityImage kind="persona" entityId={p.id} src={p.avatar_url} name={p.name} className="h-8 w-8 rounded-full" />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium text-foreground">{p.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{p.handle}</span>

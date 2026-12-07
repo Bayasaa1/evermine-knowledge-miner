@@ -384,7 +384,7 @@ export async function resolveMindNames(ids: string[]): Promise<Map<string, strin
   return out;
 }
 
-export type DmPartner = { name: string; avatar: string | null };
+export type DmPartner = { id?: string; name: string; avatar: string | null };
 
 /** For DM rooms: the other person's display name, @username and profile image. */
 export async function dmPartnerDetails(roomIds: string[], uid: string): Promise<Map<string, DmPartner>> {
@@ -399,7 +399,7 @@ export async function dmPartnerDetails(roomIds: string[], uid: string): Promise<
   for (const m of mems ?? []) {
     const p = pm.get(m.user_id);
     const n = p?.display_name || m.display_name || "User";
-    out.set(m.room_id, { name: p?.username ? `${n} (@${p.username})` : n, avatar: p?.avatar_url ?? null });
+    out.set(m.room_id, { id: m.user_id, name: p?.username ? `${n} (@${p.username})` : n, avatar: p?.avatar_url ?? null });
   }
   return out;
 }

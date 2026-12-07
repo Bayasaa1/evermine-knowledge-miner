@@ -6,9 +6,10 @@
  * view. Every entry supports full CRUD: inspect the Core Brain JSON, rename or
  * re-assign it, and delete it together with its version history.
  */
-import { useEffect, useMemo, useState, type SyntheticEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { ShareTrigger } from "@/components/share-trigger";
+import { EntityImage } from "@/components/entity-image";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -52,16 +53,6 @@ import type { ChunkResult } from "@/lib/gemini";
 import type { FeedItem } from "@/lib/feed";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, type Lang } from "@/lib/i18n";
-
-function fallbackThumbnail(event: SyntheticEvent<HTMLImageElement>) {
-  const image = event.currentTarget;
-  if (image.src.includes("maxresdefault.jpg")) image.src = image.src.replace("maxresdefault.jpg", "hqdefault.jpg");
-}
-
-function checkThumbnail(event: SyntheticEvent<HTMLImageElement>) {
-  // YouTube also serves its 120px grey placeholder with HTTP 200.
-  if (event.currentTarget.naturalWidth <= 120) fallbackThumbnail(event);
-}
 
 export function SavedMinds({
   lang,
@@ -661,7 +652,7 @@ export function SavedMinds({
                     className="h-3.5 w-3.5 shrink-0 accent-primary"
                   />
                   {g.thumb ? (
-                    <img src={g.thumb} onError={fallbackThumbnail} onLoad={checkThumbnail} alt="" loading="lazy" className="h-8 w-14 shrink-0 rounded bg-muted object-cover" />
+                    <EntityImage kind="video" src={g.thumb} name={g.title} className="h-8 w-14 rounded" />
                   ) : null}
                   <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{g.title}</span>
                   {copies > 1 && (
@@ -806,13 +797,10 @@ export function SavedMinds({
                           )}
 
                           {g.thumb ? (
-                            <img
+                            <EntityImage kind="video"
                               src={g.thumb}
-                              onError={fallbackThumbnail}
-                              onLoad={checkThumbnail}
-                              alt=""
-                              loading="lazy"
-                              className="h-12 w-20 shrink-0 rounded-md bg-muted object-cover"
+                              name={g.title}
+                              className="h-12 w-20 rounded-md"
                             />
                           ) : (
                             <span className="h-12 w-20 shrink-0 rounded-md bg-muted" />

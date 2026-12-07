@@ -9,7 +9,8 @@ import {
   Scripts,
   type ErrorRouteComponent,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ImageAccountContext } from "@/components/entity-image";
 import { Button } from "@/components/ui/button";
 import { MODULE_LOAD_RECOVERY_SCRIPT } from "@/lib/module-load-recovery";
 
@@ -163,6 +164,7 @@ function RootComponent() {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api");
+  const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
   // Global error interception feeding the System Diagnostic Assistant widget.
   useEffect(() => installGlobalErrorInterceptors(), []);
@@ -178,6 +180,7 @@ function RootComponent() {
     // account on this device.
     void purgeLegacyKeyVaults();
     void supabase.auth.getSession().then(({ data }) => {
+      setImageAccount({ userId: data.session?.user.id ?? null, ready: true });
       // No valid session on boot → wipe any leftover session state immediately.
       if (!data.session?.user) {
         clearUserScopedLocalData();
@@ -194,6 +197,7 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       const nextId = session?.user.id ?? null;
+      setImageAccount({ userId: nextId, ready: true });
       const accountChanged = nextId !== getLocalScope();
       if (accountChanged) {
         // A different person now owns this tab. Everything the previous account
@@ -218,12 +222,14 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <ImageAccountContext.Provider value={imageAccount}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav />}
       <DiagnosticChatHost />
       <CheckoutHost />
       <ChatHeads />
+      </ImageAccountContext.Provider>
     </QueryClientProvider>
   );
 }

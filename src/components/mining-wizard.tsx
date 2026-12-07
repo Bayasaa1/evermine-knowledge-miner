@@ -5,6 +5,7 @@
  * knowledge) and stay collapsed because the defaults are already sensible.
  */
 import { useState } from "react";
+import { EntityImage } from "@/components/entity-image";
 import { ChevronDown, Sparkles } from "lucide-react";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { Localized } from "@/components/localized";
@@ -148,11 +149,10 @@ export function MiningWizard({
               <p className="mt-1 text-xs text-muted-foreground">{t.autoSub}</p>
               <div className="mt-3 flex gap-3">
                 {meta.thumbnail && (
-                  <img
+                  <EntityImage kind="video"
                     src={meta.thumbnail}
-                    alt={meta.title}
-                    loading="lazy"
-                    className="h-16 w-28 shrink-0 rounded-lg object-cover"
+                    name={meta.title}
+                    className="h-16 w-28 rounded-lg"
                   />
                 )}
                 <div className="min-w-0 flex-1 space-y-2">

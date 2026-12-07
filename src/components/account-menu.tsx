@@ -2,7 +2,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogIn, LogOut, Settings, ShieldCheck, User as UserIcon } from "lucide-react";
 
-import { initials, useAuth } from "@/hooks/use-auth";
+import { useAuth } from "@/hooks/use-auth";
+import { EntityImage } from "@/components/entity-image";
 import { clearUserScopedLocalData } from "@/lib/user-scope";
 import { clearActiveKeyVault } from "@/lib/key-vault";
 import {
@@ -57,18 +58,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
           className="flex items-center gap-2 rounded-full border border-border bg-card p-1 pr-1 transition-colors hover:border-primary/40"
           aria-label="Account menu"
         >
-          {profile.avatarUrl ? (
-            <img
-              src={profile.avatarUrl}
-              alt={profile.displayName}
-              className="h-8 w-8 rounded-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-              {initials(profile.displayName)}
-            </span>
-          )}
+          <EntityImage entityId={profile.id} src={profile.avatarUrl} name={profile.displayName} className="h-8 w-8 rounded-full text-xs font-semibold" />
           {!compact && (
             <span className="max-w-[120px] truncate pr-2 text-sm font-medium text-foreground">
               {profile.displayName}

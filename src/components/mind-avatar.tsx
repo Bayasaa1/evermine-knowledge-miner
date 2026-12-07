@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { emotionStyle, type AvatarEmotion } from "@/lib/emotion";
+import { EntityImage } from "@/components/entity-image";
 
 /**
  * The creator's face on the call.
@@ -54,11 +55,9 @@ export function MindAvatar({
         }}
       >
         {imageUrl ? (
-          <img
+          <EntityImage kind="persona"
             src={imageUrl}
-            alt=""
-            className="h-full w-full object-cover"
-            style={{
+            imageStyle={{
               // Jaw drop + subtle head motion keyed to the voice, so the face
               // reacts on the same frame the sound is heard.
               transform: `scale(${1.02 + open * 0.03}) translateY(${open * 2.2}px)`,

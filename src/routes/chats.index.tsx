@@ -4,6 +4,8 @@ import { Bot, Check, CirclePlus, Download, Loader2, LogIn, Search, SquarePen, Tr
 import { toast } from "sonner";
 
 import { StoryBar } from "@/components/story-bar";
+import { EntityImage } from "@/components/entity-image";
+import { imageIdentity, type ImageKind } from "@/lib/avatar-image";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useAuth } from "@/hooks/use-auth";
 import { useLang, pickCopy } from "@/lib/i18n";
@@ -35,15 +37,6 @@ const COPY = {
 type MindThread = { mindId: string; last: string; count: number; snippet: string };
 type RoomRow = Room & { unread: boolean };
 
-const AVATAR_TONES = ["bg-primary", "bg-accent", "bg-secondary", "bg-muted"];
-function initials(s: string) {
-  return s.replace(/^@/, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
-}
-function tone(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_TONES[h % AVATAR_TONES.length];
-}
 function when(iso: string, lang: string) {
   const d = new Date(iso);
   const now = new Date();
@@ -52,14 +45,8 @@ function when(iso: string, lang: string) {
   return d.toLocaleDateString(lang, { month: "2-digit", day: "2-digit" });
 }
 
-function Avatar({ label, bot, image }: { label: string; bot?: boolean; image: string | null }) {
-  const [failed, setFailed] = useState("");
-  const showImage = !!image && failed !== image;
-  return (
-    <span className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-semibold text-foreground ${tone(label)}`}>
-      {showImage ? <img src={image} alt={label} loading="lazy" onError={() => setFailed(image ?? "")} className="h-full w-full object-cover" /> : bot ? <Bot className="h-6 w-6" /> : initials(label)}
-    </span>
-  );
+function Avatar({ label, image, kind = "user", entityId }: { label: string; image: string | null; kind?: ImageKind; entityId?: string | null | undefined }) {
+  return <EntityImage kind={kind} entityId={entityId} src={image} name={label} className="h-14 w-14 rounded-full text-lg font-semibold" />;
 }
 
 function ChatsPage() {
@@ -297,7 +284,7 @@ function ChatsPage() {
                     {rows.map((item) => (
                       <li key={`${item.kind}:${item.id}`}>
                         <button type="button" onClick={() => void openResult(item)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted">
-                          <Avatar label={item.title} bot={item.kind === "persona" || item.kind === "project"} image={item.image} />
+                          <Avatar label={item.title} kind={item.kind === "account" ? "user" : item.kind === "chat" ? "room" : item.kind} entityId={item.kind === "account" ? item.id : imageIdentity(item.id).entityId} image={item.image} />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{item.kind === "project" ? `#${item.title}` : item.title}</span>
                             {item.subtitle && <span className="block truncate text-sm text-muted-foreground">{item.subtitle}</span>}
@@ -328,7 +315,7 @@ function ChatsPage() {
                       {selected.has(key) && <Check className="h-4 w-4" />}
                     </span>
                   )}
-                  <Avatar label={title} bot={!r} image={(r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) : mindImages.get(th!.mindId)) ?? null} />
+                  <Avatar label={title} kind={r ? r.kind === "dm" ? "user" : "room" : imageIdentity(th?.mindId).kind} entityId={r ? r.kind === "dm" ? dmPartners.get(r.id)?.id : undefined : imageIdentity(th?.mindId).entityId} image={(r ? roomImages.get(r.id) ?? dmPartners.get(r.id)?.avatar ?? roomOwnerImages.get(r.id) : mindImages.get(th?.mindId ?? "")) ?? null} />
                   <span className="flex min-w-0 flex-1 items-start gap-2 border-b border-border py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{title}</span>

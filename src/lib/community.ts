@@ -1,8 +1,9 @@
 /**
  * Everyone is a creator: personal posts, 24-hour stories and profile pictures.
- * Media lives in the private "user-media" bucket, read through signed links.
+ * Posts/stories stay in private user-media; profile photos use the shared photo uploader.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { changePhoto } from "@/lib/photo-upload";
 
 const BUCKET = "user-media";
 /** Long-lived read link — the bucket stays private, the link is unguessable. */
@@ -58,32 +59,11 @@ async function withLinks<T extends { media_path: string | null }>(rows: T[], sec
   return Promise.all(rows.map(async (row) => ({ row, url: await mediaLink(row.media_path, seconds) })));
 }
 
-/** Storage path inside the user-media bucket for a signed link the user owns, else null. */
-function ownMediaPath(url: string | null, userId: string): string | null {
-  const m = url?.match(/\/object\/sign\/user-media\/([^?]+)/);
-  if (!m?.[1]) return null;
-  const path = decodeURIComponent(m[1]);
-  return path.startsWith(`${userId}/`) ? path : null;
-}
-
 /** Replace the signed-in person's profile picture. */
 export async function setProfilePicture(file: File): Promise<string> {
-  const path = await uploadUserMedia(file);
-  const url = await mediaLink(path);
-  if (!url) throw new Error("Could not read the uploaded picture");
   const { data: auth } = await supabase.auth.getUser();
-  const { data: prev } = auth.user
-    ? await supabase.from("profiles").select("avatar_url").eq("id", auth.user.id).maybeSingle()
-    : { data: null };
-  const { error } = await supabase.auth.updateUser({ data: { avatar_url: url, picture: url } });
-  if (error) throw new Error(error.message);
-  if (auth.user) {
-    await supabase.from("profiles").update({ avatar_url: url }).eq("id", auth.user.id);
-    // Delete the replaced picture so any old link to it stops working at once.
-    const old = ownMediaPath(prev?.avatar_url ?? null, auth.user.id);
-    if (old && old !== path) await supabase.storage.from(BUCKET).remove([old]);
-  }
-  return url;
+  if (!auth.user) throw new Error("Sign in first");
+  return (await changePhoto(file, { kind: "user", id: auth.user.id })).url;
 }
 
 export async function createPost(input: {

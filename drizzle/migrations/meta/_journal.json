@@ -407,6 +407,20 @@
       "when": 1796565810344,
       "tag": "0057_index_hot_paths_and_claim_fair_mining_batches",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796616623933,
+      "tag": "0058_owner_avatar_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796617374295,
+      "tag": "0059_public_entity_photo_lookup",
+      "breakpoints": true
     }
   ]
 }

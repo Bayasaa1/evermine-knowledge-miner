@@ -1,3 +1,9 @@
+# Shared photos
+- [x] Unify profile, feed, search, chats, sharing, and comment/review images.
+- [x] Add compressed photo controls with owner-scoped writes, confirmation, and conditional Undo.
+- [ ] Create public avatars bucket: storage service still reports public_buckets_blocked after the owner reported enabling public storage.
+- [x] Verify profile/project saves and Undo through real account permissions with isolated storage simulation; verify persona photos match Chats/Search, video fallback, anonymous denial of private photos, and 320/440/1280px layouts. Real public uploads remain blocked by the storage setting above.
+
 # Roadmap
 
 ## Instant categorized chat search — December 7

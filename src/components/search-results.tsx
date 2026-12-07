@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { FolderOpen, Tag, Users, Video } from "lucide-react";
+import { Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Localized } from "@/components/localized";
 import { ShareTrigger } from "@/components/share-trigger";
 import { pickCopy, useLang } from "@/lib/i18n";
+import { EntityImage } from "@/components/entity-image";
+import { imageIdentity, videoThumbnail } from "@/lib/avatar-image";
 
 export type SearchHit = {
   id: string;
@@ -19,17 +20,7 @@ export type SearchHit = {
 };
 
 function Thumbnail({ hit }: { hit: SearchHit }) {
-  const [failed, setFailed] = useState(false);
-  const [fallback, setFallback] = useState(false);
-  const src = hit.youtubeId
-    ? `https://i.ytimg.com/vi/${hit.youtubeId}/${fallback ? "mqdefault" : "hqdefault"}.jpg`
-    : hit.avatar;
-  return <span className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-    {src && !failed ? <img src={src} alt="" loading="lazy" className="h-full w-full object-cover"
-      onLoad={(event) => { if (event.currentTarget.naturalWidth <= 120) { if (!fallback) setFallback(true); else setFailed(true); } }}
-      onError={() => { if (hit.youtubeId && !fallback) setFallback(true); else setFailed(true); }} />
-      : <Video className="size-8" />}
-  </span>;
+  return <EntityImage kind="video" src={videoThumbnail(hit.youtubeId, hit.avatar)} name={hit.title} className="aspect-video w-full rounded-md" />;
 }
 
 function HitShare({ hit }: { hit: SearchHit }) {
@@ -45,11 +36,7 @@ function HitShare({ hit }: { hit: SearchHit }) {
 }
 
 function HitAvatar({ hit }: { hit: SearchHit }) {
-  const [failed, setFailed] = useState(false);
-  return <span className={`flex size-12 shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground ${hit.kind === "personas" ? "rounded-full" : "rounded-md"}`}>
-    {hit.avatar && !failed ? <img src={hit.avatar} alt="" className="h-full w-full object-cover" onError={() => setFailed(true)} />
-      : hit.kind === "personas" ? hit.title.slice(0, 2).toUpperCase() || <Users /> : <FolderOpen />}
-  </span>;
+  return <EntityImage {...imageIdentity(hit.id)} src={hit.avatar} name={hit.title} className={`size-12 ${hit.kind === "personas" ? "rounded-full" : "rounded-md"}`} />;
 }
 
 export function SearchResults({ hits, discover = false, onOpen, onTopic }: {
