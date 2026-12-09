@@ -44,8 +44,15 @@ export const deletePersonaWithChoice = createServerFn({ method: "POST" })
     }
 
     const mindIds = personaDeleteMindIds(data.personaId, data.mode === "all" ? projectIds : []);
-    fail((await supabaseAdmin.from("chat_room_minds").delete().in("mind_id", mindIds)).error);
-    fail((await supabaseAdmin.from("chat_rooms").update({ active_mind_id: null } as never).in("active_mind_id", mindIds)).error);
+    // Only touch rooms the caller owns: other people's rooms are never modified.
+    const { data: ownRooms, error: roomError } = await supabaseAdmin
+      .from("chat_rooms").select("id").eq("owner_id", userId);
+    fail(roomError);
+    const roomIds = (ownRooms ?? []).map((r) => r.id);
+    if (roomIds.length > 0) {
+      fail((await supabaseAdmin.from("chat_room_minds").delete().in("room_id", roomIds).in("mind_id", mindIds)).error);
+      fail((await supabaseAdmin.from("chat_rooms").update({ active_mind_id: null } as never).eq("owner_id", userId).in("active_mind_id", mindIds)).error);
+    }
 
     fail((await supabase.from("creator_personas").delete().eq("id", data.personaId).eq("user_id", userId)).error);
     return { ok: true, mode: data.mode, projects: projectIds.length };
