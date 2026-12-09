@@ -1,3 +1,8 @@
+# Video mining recovery — December 9
+- [x] Apply the video-only 3.5 Flash-Lite → 2.5 Flash chain with 25-second abortable attempts and immediate transient/model-error failover; preserve text choices, account keys and denial handling.
+- [x] Re-queue exactly the five identified stale jobs, preserving checkpoints; verify deployed atomic six-minute stale recovery and timestamp-checked writes without changing lease duration.
+- [x] 401 tests pass, zero failures; automatic compilation clean. Signed-in monitor and database readback confirm Finance 1→2 and Sapolsky 8→9 checkpoints; three other jobs returned empty analyses, not stuck locks. Manual tsgo omitted under platform rules. Publish to apply the new chain to scheduled mining; full completion is not claimed.
+
 # Social architecture — Step 4
 - [x] Harden hierarchical Back navigation and preserve URL tabs.
 - [x] Add localized loading, empty, retry and missing-page states; polish mobile sheets and story cleanup.

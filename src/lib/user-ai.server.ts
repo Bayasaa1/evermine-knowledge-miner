@@ -1,4 +1,5 @@
 import { isAllowedAiEndpoint } from "@/lib/safe-endpoint";
+import { runVideoMiningModels } from "@/lib/video-mining-models";
 /**
  * Per-user AI access — the one place every server-side AI call gets its
  * credentials from. Nothing here ever touches the platform's shared AI
@@ -968,6 +969,9 @@ export async function resolveFreeGeminiModel(apiKey: string, refresh = false): P
 
 type GeminiGenerateOpts = {
   credential: AiCredential;
+  /** Bounded video-only chain, independent of text model discovery. */
+  videoMining?: boolean;
+  signal?: AbortSignal;
   model?: string;
   system?: string;
   turns: GeminiTurn[];
@@ -988,6 +992,9 @@ type GeminiGenerateOpts = {
  * that once — the user never sees an "update your model" error.
  */
 export async function geminiGenerate(opts: GeminiGenerateOpts): Promise<string> {
+  if (opts.videoMining) {
+    return runVideoMiningModels((model, signal) => geminiGenerateOnce({ ...opts, model, signal }));
+  }
   if (!isAutoModel(opts.model)) {
     try { return await geminiGenerateOnce(opts); }
     catch (err) { if (!isCongestion(err)) throw err; return cascadeModels(opts, opts.model ?? GEMINI_DEFAULT_MODEL, err); }
@@ -1048,6 +1055,7 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
     res = await fetch(url, {
       method: "POST",
       headers,
+      ...(opts.signal ? { signal: opts.signal } : {}),
       body: JSON.stringify({
         ...(opts.system ? { system_instruction: { parts: [{ text: opts.system }] } } : {}),
         contents: opts.turns,

@@ -11,6 +11,10 @@ test("running job updated under 90s ago is held", () => {
 test("running job silent over 6 minutes is stale", () => {
   assert.equal(miningLeaseState("running", ago(361), now), "stale");
 });
+test("stale recovery keeps the lease held at expiry and releases only after it", () => {
+  assert.equal(miningLeaseState("running", ago(360), now), "held");
+  assert.equal(miningLeaseState("running", ago(360), now + 1), "stale");
+});
 test("a slow 5-minute Gemini part (300s) is still held, not re-mined", () => {
   assert.equal(miningLeaseState("running", ago(300), now), "held");
 });

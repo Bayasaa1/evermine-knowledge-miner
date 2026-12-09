@@ -336,7 +336,7 @@ export async function analyzeYoutubeVideo(input: {
   try {
     text = await withGeminiRetry(() => geminiGenerate({
       credential: input.credential,
-      model: "gemini-3.1-flash-lite",
+      videoMining: true,
       json: true,
       maxTokens: 16384,
       ...(usageMeta ? { usage: usageMeta } : {}),
@@ -363,7 +363,7 @@ export async function analyzeYoutubeVideo(input: {
     try {
       text = await withGeminiRetry(() => geminiGenerate({
         credential: input.credential,
-        model: "gemini-3.1-flash-lite",
+        videoMining: true,
         json: true,
         maxTokens: 65536,
         temperature: 1,
@@ -391,7 +391,7 @@ export async function analyzeYoutubeVideo(input: {
     try {
       const again = await withGeminiRetry(() => geminiGenerate({
         credential: input.credential,
-        model: "gemini-3.1-flash-lite",
+        videoMining: true,
         json: true,
         maxTokens: 65536,
         ...(usageMeta ? { usage: usageMeta } : {}),
@@ -490,7 +490,7 @@ async function fillSpeechGaps(
     try {
       const text = await withGeminiRetry(() => geminiGenerate({
         credential: ctx.credential,
-        model: "gemini-3.1-flash-lite",
+        videoMining: true,
         json: true,
         maxTokens: 32768,
         ...(ctx.usageMeta ? { usage: ctx.usageMeta } : {}),
@@ -682,15 +682,8 @@ export function parseLooseJson(text: string): unknown {
 
 /** Gemini 503/429 are usually momentary; retry a few times before failing the part. */
 async function withGeminiRetry<T>(run: () => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await run();
-    } catch (err) {
-      const transient = err instanceof GeminiHttpError && (err.status === 503 || err.status === 429 || err.status === 500);
-      if (!transient || attempt >= 3) throw err;
-      await new Promise((r) => setTimeout(r, 5000 * attempt + Math.random() * 1500));
-    }
-  }
+  // The video chain already tried each model once; defer exhaustion to the job cooldown.
+  return run();
 }
 
 /**
@@ -727,7 +720,7 @@ export async function analyzeUploadedPart(input: {
   try {
     text = await withGeminiRetry(() => geminiGenerate({
       credential: input.credential,
-      model: "gemini-3.1-flash-lite",
+      videoMining: true,
       json: true,
       maxTokens: 65536,
       ...(usageMeta ? { usage: usageMeta } : {}),
