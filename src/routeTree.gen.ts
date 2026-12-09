@@ -19,6 +19,7 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MiningRouteImport } from './routes/mining'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as SearchRouteImport } from './routes/search'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as VaultsRouteImport } from './routes/vaults'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
@@ -94,6 +95,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const SearchRoute = SearchRouteImport.update({
   id: '/search',
   path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/mining': typeof MiningRoute
   '/profile': typeof ProfileRoute
   '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/vaults': typeof VaultsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/mining': typeof MiningRoute
   '/profile': typeof ProfileRoute
   '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/vaults': typeof VaultsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/mining': typeof MiningRoute
   '/profile': typeof ProfileRoute
   '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/vaults': typeof VaultsRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -359,6 +368,7 @@ export interface FileRouteTypes {
     | '/mining'
     | '/profile'
     | '/search'
+    | '/settings'
     | '/sitemap.xml'
     | '/vaults'
     | '/.well-known/oauth-protected-resource'
@@ -397,6 +407,7 @@ export interface FileRouteTypes {
     | '/mining'
     | '/profile'
     | '/search'
+    | '/settings'
     | '/sitemap.xml'
     | '/vaults'
     | '/.well-known/oauth-protected-resource'
@@ -435,6 +446,7 @@ export interface FileRouteTypes {
     | '/mining'
     | '/profile'
     | '/search'
+    | '/settings'
     | '/sitemap.xml'
     | '/vaults'
     | '/.well-known/oauth-protected-resource'
@@ -474,6 +486,7 @@ export interface RootRouteChildren {
   MiningRoute: typeof MiningRoute
   ProfileRoute: typeof ProfileRoute
   SearchRoute: typeof SearchRoute
+  SettingsRoute: typeof SettingsRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   VaultsRoute: typeof VaultsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -572,6 +585,13 @@ declare module '@tanstack/react-router' {
       path: '/search'
       fullPath: '/search'
       preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sitemap.xml': {
@@ -770,6 +790,7 @@ const rootRouteChildren: RootRouteChildren = {
   MiningRoute: MiningRoute,
   ProfileRoute: ProfileRoute,
   SearchRoute: SearchRoute,
+  SettingsRoute: SettingsRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   VaultsRoute: VaultsRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:

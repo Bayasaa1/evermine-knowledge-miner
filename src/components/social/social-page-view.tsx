@@ -156,7 +156,7 @@ export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { 
             <DropdownMenuItem onSelect={() => setSharing(true)}><Share2 />{page.kind === "account" ? t.shareProfile : t.share}</DropdownMenuItem>
             <DropdownMenuItem onSelect={copyLink}><Copy />{t.copy}</DropdownMenuItem>
             {page.kind === "account" && (account.isOwner ? <>
-              <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}><Settings />{t.settings}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void navigate({ to: "/settings" })}><Settings />{t.settings}</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setArchiveOpen(true)}><Bookmark />{t.storyArchive}</DropdownMenuItem>
             </> : <DropdownMenuItem onSelect={() => void blockAccount()}><Flag />{t.reportBlock}</DropdownMenuItem>)}
           </DropdownMenuContent>
@@ -202,7 +202,7 @@ export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { 
           <EntityImage kind="persona" entityId={persona.id} src={persona.avatarUrl} name={persona.name} className="size-10 rounded-full text-xs" />
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{persona.name}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground"><Bot className="size-3" />{t.mind}</span></span>
         </Link>)}
-        {account.isOwner && <Link to="/profile" search={{ create: "persona" }} className="flex w-32 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border p-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"><Plus className="size-5" />{t.newPersona}</Link>}
+        {account.isOwner && <Link to="/settings" search={{ panel: "vault", create: "persona" }} className="flex w-32 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border p-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"><Plus className="size-5" />{t.newPersona}</Link>}
         </div>
       </section>}
 

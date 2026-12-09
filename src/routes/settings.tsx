@@ -1,0 +1,196 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, Archive, Bookmark, Boxes, ChevronDown, ChevronRight, ChevronUp, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Search, Sparkles, Target, UserCog, Users, Wallet } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { pickCopy, useLang } from "@/lib/i18n";
+import type { LangCode } from "@/lib/languages";
+import { LanguageSelector } from "@/components/language-selector";
+import { ThemeSwitcher } from "@/components/theme-switcher";
+import { FriendsPanel } from "@/components/friends-panel";
+import { SavedMinds } from "@/components/saved-minds";
+import { VaultHub, type VaultPersonaSelection } from "@/components/vault-hub";
+import { CreatorProfileEditor } from "@/components/creator-profile-editor";
+import { AiKeysCard } from "@/components/ai-keys-card";
+import { AiRolesCard } from "@/components/ai-roles-card";
+import { TokenUsagePanel } from "@/components/token-usage-panel";
+import { TokenHistory } from "@/components/token-history";
+import { CreatorEarnings } from "@/components/payout-setup";
+import { StoryArchive } from "@/components/story-archive";
+import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
+import { AccountProfileEditor } from "@/components/social/account-profile-editor";
+import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
+import { readLocalInterests, writeLocalInterests } from "@/lib/feed-interests";
+import { getMyUsername } from "@/lib/friends";
+
+type Panel = "vault" | "api" | "people" | "earnings";
+const PANELS: readonly Panel[] = ["vault", "api", "people", "earnings"];
+
+const COPY = {
+  en: { title: "Settings & activity", back: "Back", search: "Search settings", none: "No settings match.",
+    sAccount: "Your account", sEvermind: "Your Evermind", sAi: "AI & tools", sMore: "Subscriptions & more",
+    account: "Account details & security", language: "Language", vault: "Vault", mining: "Live mining progress", archive: "Story archive", saved: "Saved", interests: "Feed interests", posts: "Posts & stories",
+    api: "API keys", personas: "Manage personas", people: "People", subscriptions: "Subscriptions", earnings: "Earnings & balance", signout: "Sign out", saveInterests: "Feed interests saved",
+    apiHint: "Your own keys — never shared, never Evermind credits.", roles: "Who runs what", usage: "Tokens & spend", history: "History", priceTitle: "What $10 gets you",
+    priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
+  mn: { title: "Тохиргоо ба үйл ажиллагаа", back: "Буцах", search: "Тохиргоо хайх", none: "Тохирох тохиргоо алга.",
+    sAccount: "Таны бүртгэл", sEvermind: "Таны Evermind", sAi: "AI ба хэрэгслүүд", sMore: "Захиалга ба бусад",
+    account: "Бүртгэлийн мэдээлэл ба аюулгүй байдал", language: "Хэл", vault: "Vault", mining: "Шууд майнингийн явц", archive: "Стори архив", saved: "Хадгалсан", interests: "Фийдийн сонирхол", posts: "Пост & стори",
+    api: "API түлхүүрүүд", personas: "Персонууд удирдах", people: "Хүмүүс", subscriptions: "Захиалгууд", earnings: "Орлого & үлдэгдэл", signout: "Гарах", saveInterests: "Сонирхол хадгалагдлаа",
+    apiHint: "Таны өөрийн түлхүүр — хэзээ ч хуваалцахгүй.", roles: "Хэн юу ажиллуулах", usage: "Токен ба зардал", history: "Түүх", priceTitle: "$10-аар юу амжуулах вэ",
+    priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
+  ko: { title: "설정 및 활동", back: "뒤로", search: "설정 검색", none: "일치하는 설정이 없습니다.",
+    sAccount: "내 계정", sEvermind: "내 Evermind", sAi: "AI 및 도구", sMore: "구독 및 기타",
+    account: "계정 정보 및 보안", language: "언어", vault: "볼트", mining: "실시간 마이닝 진행", archive: "스토리 보관함", saved: "저장됨", interests: "피드 관심사", posts: "게시물 & 스토리",
+    api: "API 키", personas: "페르소나 관리", people: "사람들", subscriptions: "구독", earnings: "수익 & 잔액", signout: "로그아웃", saveInterests: "관심사가 저장되었습니다",
+    apiHint: "내 키만 사용 — 공유되지 않습니다.", roles: "누가 무엇을 실행", usage: "토큰과 비용", history: "기록", priceTitle: "$10로 할 수 있는 것",
+    priceRows: [["Gemini (무료)", "가벼운 일상 사용, 카드 불필요"], ["Gemini (유료)", "60–70시간 영상 마이닝"], ["DeepSeek", "채팅 + 번역 몇 달"], ["OpenAI", "가장 안정적, 약간 비쌈"], ["Claude", "최고의 글, 가장 빨리 소진"], ["ElevenLabs", "약 60–70분 음성"]] },
+} as const;
+
+export const Route = createFileRoute("/settings")({
+  validateSearch: (search: Record<string, unknown>): { panel?: Panel; create?: "persona" } => ({
+    ...(PANELS.includes(search["panel"] as Panel) ? { panel: search["panel"] as Panel } : {}),
+    ...(search["create"] === "persona" ? { create: "persona" as const } : {}),
+  }),
+  head: () => ({ meta: [
+    { title: "Settings & activity — Evermind" },
+    { name: "description", content: "Manage your Evermind account, vault, AI keys, personas and activity." },
+    { property: "og:title", content: "Settings & activity — Evermind" },
+    { property: "og:description", content: "Account, vault, API keys and personas in one place." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
+  component: SettingsPage,
+});
+
+type Row = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; to?: "/mining" | "/vaults" | "/community"; trailing?: ReactNode };
+
+function SettingsPage() {
+  const { lang } = useLang();
+  const t = pickCopy(COPY, lang);
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: "/settings" });
+  const { userId, profile, isAuthenticated, signOut } = useAuth();
+  const queryClient = useQueryClient();
+  const [q, setQ] = useState("");
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [interestsOpen, setInterestsOpen] = useState(false);
+  const [interests, setInterests] = useState<string[]>([]);
+  const [handle, setHandle] = useState("");
+  const open = (panel: Panel) => void navigate({ search: { panel } });
+
+  const openInterests = () => {
+    setInterests(readLocalInterests()?.tags ?? []);
+    setInterestsOpen(true);
+    if (isAuthenticated) loadFeedInterests().then((r) => { if (r?.tags.length) setInterests(r.tags); }).catch(() => undefined);
+  };
+  const openAccount = () => { setEditing(true); void getMyUsername().then((h) => setHandle(h ?? "")).catch(() => undefined); };
+
+  const sections: { title: string; rows: Row[] }[] = [
+    { title: t.sAccount, rows: [
+      { key: "account", label: t.account, icon: UserCog, run: openAccount },
+      { key: "language", label: t.language, icon: Languages, trailing: <LanguageSelector variant="inline" /> },
+    ] },
+    { title: t.sEvermind, rows: [
+      { key: "vault", label: t.vault, icon: Boxes, run: () => open("vault") },
+      { key: "mining", label: t.mining, icon: Pickaxe, to: "/mining" },
+      { key: "archive", label: t.archive, icon: Archive, run: () => setArchiveOpen(true) },
+      { key: "saved", label: t.saved, icon: Bookmark, to: "/vaults" },
+      { key: "interests", label: t.interests, icon: Target, run: openInterests },
+      { key: "posts", label: t.posts, icon: PenSquare, to: "/community" },
+    ] },
+    { title: t.sAi, rows: [
+      { key: "api", label: t.api, icon: KeyRound, run: () => open("api") },
+      { key: "personas", label: t.personas, icon: Sparkles, run: () => open("vault") },
+      { key: "people", label: t.people, icon: Users, run: () => open("people") },
+    ] },
+    { title: t.sMore, rows: [
+      { key: "subscriptions", label: t.subscriptions, icon: Users, run: () => open("people") },
+      { key: "earnings", label: t.earnings, icon: Wallet, run: () => open("earnings") },
+      ...(isAuthenticated ? [{ key: "signout", label: t.signout, icon: LogOut, run: () => { void signOut().then(() => navigate({ to: "/" })); } }] : []),
+    ] },
+  ];
+  const needle = q.trim().toLowerCase();
+  const filtered = useMemo(() => sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !needle || r.label.toLowerCase().includes(needle) || r.key.includes(needle) || s.title.toLowerCase().includes(needle)) })).filter((s) => s.rows.length), [sections, needle]);
+
+  const panelTitle = search.panel === "vault" ? t.vault : search.panel === "api" ? t.api : search.panel === "people" ? t.people : search.panel === "earnings" ? t.earnings : t.title;
+  const back = () => { if (search.panel) void navigate({ search: {} }); else void navigate({ to: "/profile" }); };
+
+  return (
+    <div className="min-h-screen bg-background pb-28 text-foreground">
+      <header className="sticky top-0 z-20 flex items-center gap-2 bg-background/95 px-2 py-2 backdrop-blur">
+        <button type="button" onClick={back} aria-label={t.back} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button>
+        <h1 className="min-w-0 truncate text-base font-semibold">{panelTitle}</h1>
+      </header>
+      <div className="mx-auto max-w-2xl px-4">
+        {!search.panel && <>
+          <label className="relative mt-1 block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} className="h-10 w-full rounded-xl bg-muted pl-9 pr-3 text-base outline-hidden placeholder:text-muted-foreground" />
+          </label>
+          {filtered.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t.none}</p>}
+          {filtered.map((s) => <section key={s.title} className="mt-5">
+            <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.title}</h2>
+            <div className="divide-y divide-border overflow-hidden rounded-xl bg-card">
+              {s.rows.map((r) => {
+                const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span>{r.trailing ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}</>;
+                const cls = "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";
+                if (r.to) return <Link key={r.key} to={r.to} className={cls}>{inner}</Link>;
+                if (!r.run) return <div key={r.key} className={cls}>{inner}</div>;
+                return <button key={r.key} type="button" onClick={r.run} className={cls}>{inner}</button>;
+              })}
+            </div>
+          </section>)}
+          <div className="mt-5"><ThemeSwitcher /></div>
+        </>}
+        {search.panel === "vault" && <VaultPanel lang={lang} create={search.create === "persona"} />}
+        {search.panel === "api" && <ApiPanel t={t} lang={lang} />}
+        {search.panel === "people" && <div className="mt-2"><FriendsPanel /></div>}
+        {search.panel === "earnings" && <div className="mt-2 rounded-xl bg-card p-4"><CreatorEarnings lang={lang} /></div>}
+      </div>
+      {userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
+      {userId && editing && <AccountProfileEditor userId={userId} open onClose={() => setEditing(false)} fallbackName={profile?.displayName ?? ""} fallbackHandle={handle} fallbackAvatar={profile?.avatarUrl ?? null} fallbackBio="" onSaved={() => { void queryClient.invalidateQueries({ queryKey: ["social-page"] }); }} />}
+      {interestsOpen && <InterestOnboardingModal initial={interests} onClose={() => setInterestsOpen(false)} onSave={(tags) => {
+        writeLocalInterests(tags); setInterestsOpen(false);
+        if (isAuthenticated) void saveFeedInterests({ data: { tags } }).catch(() => undefined);
+        toast.success(t.saveInterests);
+      }} />}
+    </div>
+  );
+}
+
+function VaultPanel({ lang, create }: { lang: LangCode; create: boolean }) {
+  const [persona, setPersona] = useState<VaultPersonaSelection>(null);
+  return <div className="mt-2 space-y-6">
+    <VaultHub lang={lang} selected={persona} onSelect={setPersona} startCreating={create} />
+    <div className="space-y-6 border-t border-border pt-6">
+      <CreatorProfileEditor personaId={persona?.id ?? null} lang={lang} />
+      <SavedMinds lang={lang} forcedPersona={persona ?? undefined} />
+    </div>
+  </div>;
+}
+
+function ApiPanel({ t, lang }: { t: (typeof COPY)["en"]; lang: LangCode }) {
+  const [info, setInfo] = useState(false);
+  return <div className="mt-2 space-y-3">
+    <div className="flex items-start gap-2">
+      <p className="flex-1 text-xs text-muted-foreground">{t.apiHint}</p>
+      <button type="button" onClick={() => setInfo((v) => !v)} aria-label={t.priceTitle} className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground"><Info className="size-4" /></button>
+    </div>
+    {info && <div className="rounded-xl border border-border bg-card p-3 text-xs"><p className="mb-2 font-semibold">{t.priceTitle}</p><ul className="space-y-1.5">{t.priceRows.map(([name, what]) => <li key={name}><span className="font-medium">{name}</span><span className="text-muted-foreground"> — {what}</span></li>)}</ul></div>}
+    <AiKeysCard />
+    <Collapsible title={t.roles}><AiRolesCard /></Collapsible>
+    <Collapsible title={t.usage}><TokenUsagePanel lang={lang} /></Collapsible>
+    <Collapsible title={t.history}><TokenHistory lang={lang} /></Collapsible>
+  </div>;
+}
+
+function Collapsible({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <div className="rounded-xl border border-border bg-card">
+    <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between p-4 text-left text-sm font-medium">{title}{open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}</button>
+    {open && <div className="border-t border-border p-3">{children}</div>}
+  </div>;
+}
