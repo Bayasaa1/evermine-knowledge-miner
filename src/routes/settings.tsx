@@ -2,7 +2,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, Archive, Bookmark, Boxes, ChevronDown, ChevronRight, ChevronUp, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Search, Sparkles, Target, UserCog, Users, Wallet } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { supabase } from "@/integrations/supabase/client";
+import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronDown, ChevronRight, ChevronUp, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Search, Sparkles, Target, UserCog, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 import type { LangCode } from "@/lib/languages";
@@ -24,23 +26,24 @@ import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functio
 import { readLocalInterests, writeLocalInterests } from "@/lib/feed-interests";
 import { getMyUsername } from "@/lib/friends";
 
-type Panel = "vault" | "api" | "people" | "earnings";
-const PANELS: readonly Panel[] = ["vault", "api", "people", "earnings"];
+type Panel = "vault" | "api" | "people" | "earnings" | "security" | "about";
+const PANELS: readonly Panel[] = ["vault", "api", "people", "earnings", "security", "about"];
+const APP_VERSION = "1.0";
 
 const COPY = {
-  en: { title: "Settings & activity", back: "Back", search: "Search settings", none: "No settings match.",
+  en: { security: "Account & security", about: "About Evermind", sInfo: "More info & support", sLogin: "Login", email: "Email", newPw: "New password", pwSave: "Change password", pwShort: "Use at least 8 characters.", pwDone: "Password changed", pwFail: "Could not change the password. Sign in again and retry.", version: "Version", aboutText: "Evermind turns videos into Minds you can talk to. All AI runs on your own keys.", signoutQ: "Log out of Evermind?", signoutD: "You can sign back in anytime. Your Minds and keys stay saved.", cancel: "Cancel", title: "Settings & activity", back: "Back", search: "Search settings", none: "No settings match.",
     sAccount: "Your account", sEvermind: "Your Evermind", sAi: "AI & tools", sMore: "Subscriptions & more",
     account: "Account details & security", language: "Language", vault: "Vault", mining: "Live mining progress", archive: "Story archive", saved: "Saved", interests: "Feed interests", posts: "Posts & stories",
     api: "API keys", personas: "Manage personas", people: "People", subscriptions: "Subscriptions", earnings: "Earnings & balance", signout: "Sign out", saveInterests: "Feed interests saved",
     apiHint: "Your own keys — never shared, never Evermind credits.", roles: "Who runs what", usage: "Tokens & spend", history: "History", priceTitle: "What $10 gets you",
     priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
-  mn: { title: "Тохиргоо ба үйл ажиллагаа", back: "Буцах", search: "Тохиргоо хайх", none: "Тохирох тохиргоо алга.",
+  mn: { security: "Бүртгэл ба аюулгүй байдал", about: "Evermind-ийн тухай", sInfo: "Мэдээлэл ба тусламж", sLogin: "Нэвтрэлт", email: "Имэйл", newPw: "Шинэ нууц үг", pwSave: "Нууц үг солих", pwShort: "Дор хаяж 8 тэмдэгт.", pwDone: "Нууц үг солигдлоо", pwFail: "Нууц үг солигдсонгүй. Дахин нэвтрээд оролдоно уу.", version: "Хувилбар", aboutText: "Evermind бичлэгүүдийг ярилцах боломжтой Mind болгоно. Бүх AI таны өөрийн түлхүүрээр ажиллана.", signoutQ: "Evermind-аас гарах уу?", signoutD: "Хүссэн үедээ буцаж нэвтэрч болно. Mind, түлхүүрүүд тань хадгалагдана.", cancel: "Болих", title: "Тохиргоо ба үйл ажиллагаа", back: "Буцах", search: "Тохиргоо хайх", none: "Тохирох тохиргоо алга.",
     sAccount: "Таны бүртгэл", sEvermind: "Таны Evermind", sAi: "AI ба хэрэгслүүд", sMore: "Захиалга ба бусад",
     account: "Бүртгэлийн мэдээлэл ба аюулгүй байдал", language: "Хэл", vault: "Vault", mining: "Шууд майнингийн явц", archive: "Стори архив", saved: "Хадгалсан", interests: "Фийдийн сонирхол", posts: "Пост & стори",
     api: "API түлхүүрүүд", personas: "Персонууд удирдах", people: "Хүмүүс", subscriptions: "Захиалгууд", earnings: "Орлого & үлдэгдэл", signout: "Гарах", saveInterests: "Сонирхол хадгалагдлаа",
     apiHint: "Таны өөрийн түлхүүр — хэзээ ч хуваалцахгүй.", roles: "Хэн юу ажиллуулах", usage: "Токен ба зардал", history: "Түүх", priceTitle: "$10-аар юу амжуулах вэ",
     priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
-  ko: { title: "설정 및 활동", back: "뒤로", search: "설정 검색", none: "일치하는 설정이 없습니다.",
+  ko: { security: "계정 및 보안", about: "Evermind 정보", sInfo: "정보 및 지원", sLogin: "로그인", email: "이메일", newPw: "새 비밀번호", pwSave: "비밀번호 변경", pwShort: "8자 이상 입력하세요.", pwDone: "비밀번호가 변경되었습니다", pwFail: "비밀번호를 변경하지 못했습니다. 다시 로그인 후 시도하세요.", version: "버전", aboutText: "Evermind는 영상을 대화할 수 있는 마인드로 바꿉니다. 모든 AI는 내 키로 실행됩니다.", signoutQ: "Evermind에서 로그아웃할까요?", signoutD: "언제든 다시 로그인할 수 있습니다. 마인드와 키는 저장됩니다.", cancel: "취소", title: "설정 및 활동", back: "뒤로", search: "설정 검색", none: "일치하는 설정이 없습니다.",
     sAccount: "내 계정", sEvermind: "내 Evermind", sAi: "AI 및 도구", sMore: "구독 및 기타",
     account: "계정 정보 및 보안", language: "언어", vault: "볼트", mining: "실시간 마이닝 진행", archive: "스토리 보관함", saved: "저장됨", interests: "피드 관심사", posts: "게시물 & 스토리",
     api: "API 키", personas: "페르소나 관리", people: "사람들", subscriptions: "구독", earnings: "수익 & 잔액", signout: "로그아웃", saveInterests: "관심사가 저장되었습니다",
@@ -64,7 +67,7 @@ export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
-type Row = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; to?: "/mining" | "/vaults" | "/community"; trailing?: ReactNode };
+type Row = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; to?: "/mining" | "/vaults" | "/community"; trailing?: ReactNode; kw?: string };
 
 function SettingsPage() {
   const { lang } = useLang();
@@ -79,6 +82,7 @@ function SettingsPage() {
   const [interestsOpen, setInterestsOpen] = useState(false);
   const [interests, setInterests] = useState<string[]>([]);
   const [handle, setHandle] = useState("");
+  const [confirmOut, setConfirmOut] = useState(false);
   const open = (panel: Panel) => void navigate({ search: { panel } });
 
   const openInterests = () => {
@@ -90,8 +94,9 @@ function SettingsPage() {
 
   const sections: { title: string; rows: Row[] }[] = [
     { title: t.sAccount, rows: [
-      { key: "account", label: t.account, icon: UserCog, run: openAccount },
-      { key: "language", label: t.language, icon: Languages, trailing: <LanguageSelector variant="inline" /> },
+      { key: "account", label: t.account, icon: UserCog, run: openAccount, kw: "profile name bio photo профайл нэр 프로필" },
+      ...(isAuthenticated ? [{ key: "security", label: t.security, icon: ShieldCheck, run: () => open("security"), kw: "password email нууц үг имэйл 비밀번호 이메일" }] : []),
+      { key: "language", label: t.language, icon: Languages, kw: "english mongolian korean хэл орчуулга 언어 번역", trailing: <LanguageSelector variant="inline" /> },
     ] },
     { title: t.sEvermind, rows: [
       { key: "vault", label: t.vault, icon: Boxes, run: () => open("vault") },
@@ -109,13 +114,16 @@ function SettingsPage() {
     { title: t.sMore, rows: [
       { key: "subscriptions", label: t.subscriptions, icon: Users, run: () => open("people") },
       { key: "earnings", label: t.earnings, icon: Wallet, run: () => open("earnings") },
-      ...(isAuthenticated ? [{ key: "signout", label: t.signout, icon: LogOut, run: () => { void signOut().then(() => navigate({ to: "/" })); } }] : []),
     ] },
+    { title: t.sInfo, rows: [
+      { key: "about", label: t.about, icon: Info, run: () => open("about"), kw: "version help support тусламж 도움말" },
+    ] },
+    ...(isAuthenticated ? [{ title: t.sLogin, rows: [{ key: "signout", label: t.signout, icon: LogOut, run: () => setConfirmOut(true), kw: "logout log out гарах 로그아웃" }] }] : []),
   ];
   const needle = q.trim().toLowerCase();
-  const filtered = useMemo(() => sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !needle || r.label.toLowerCase().includes(needle) || r.key.includes(needle) || s.title.toLowerCase().includes(needle)) })).filter((s) => s.rows.length), [sections, needle]);
+  const filtered = useMemo(() => sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !needle || r.label.toLowerCase().includes(needle) || r.key.includes(needle) || (r.kw ?? "").toLowerCase().includes(needle) || s.title.toLowerCase().includes(needle)) })).filter((s) => s.rows.length), [sections, needle]);
 
-  const panelTitle = search.panel === "vault" ? t.vault : search.panel === "api" ? t.api : search.panel === "people" ? t.people : search.panel === "earnings" ? t.earnings : t.title;
+  const panelTitle = search.panel === "vault" ? t.vault : search.panel === "api" ? t.api : search.panel === "people" ? t.people : search.panel === "earnings" ? t.earnings : search.panel === "security" ? t.security : search.panel === "about" ? t.about : t.title;
   const back = () => { if (search.panel) void navigate({ search: {} }); else void navigate({ to: "/profile" }); };
 
   return (
@@ -136,7 +144,7 @@ function SettingsPage() {
             <div className="divide-y divide-border overflow-hidden rounded-xl bg-card">
               {s.rows.map((r) => {
                 const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span>{r.trailing ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}</>;
-                const cls = "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";
+                const cls = (r.key === "signout" ? "text-destructive " : "") + "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";
                 if (r.to) return <Link key={r.key} to={r.to} className={cls}>{inner}</Link>;
                 if (!r.run) return <div key={r.key} className={cls}>{inner}</div>;
                 return <button key={r.key} type="button" onClick={r.run} className={cls}>{inner}</button>;
@@ -148,8 +156,16 @@ function SettingsPage() {
         {search.panel === "vault" && <VaultPanel lang={lang} create={search.create === "persona"} />}
         {search.panel === "api" && <ApiPanel t={t} lang={lang} />}
         {search.panel === "people" && <div className="mt-2"><FriendsPanel /></div>}
+        {search.panel === "security" && <SecurityPanel t={t} email={profile?.email ?? ""} />}
+        {search.panel === "about" && <div className="mt-2 space-y-2 rounded-xl bg-card p-4 text-sm"><p>{t.aboutText}</p><p className="text-muted-foreground">{t.version} {APP_VERSION}</p></div>}
         {search.panel === "earnings" && <div className="mt-2 rounded-xl bg-card p-4"><CreatorEarnings lang={lang} /></div>}
       </div>
+      <AlertDialog open={confirmOut} onOpenChange={setConfirmOut}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>{t.signoutQ}</AlertDialogTitle><AlertDialogDescription>{t.signoutD}</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>{t.cancel}</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { void signOut().then(() => navigate({ to: "/" })); }}>{t.signout}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
       {userId && editing && <AccountProfileEditor userId={userId} open onClose={() => setEditing(false)} fallbackName={profile?.displayName ?? ""} fallbackHandle={handle} fallbackAvatar={profile?.avatarUrl ?? null} fallbackBio="" onSaved={() => { void queryClient.invalidateQueries({ queryKey: ["social-page"] }); }} />}
       {interestsOpen && <InterestOnboardingModal initial={interests} onClose={() => setInterestsOpen(false)} onSave={(tags) => {
@@ -192,5 +208,24 @@ function Collapsible({ title, children }: { title: string; children: ReactNode }
   return <div className="rounded-xl border border-border bg-card">
     <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between p-4 text-left text-sm font-medium">{title}{open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}</button>
     {open && <div className="border-t border-border p-3">{children}</div>}
+  </div>;
+}
+
+function SecurityPanel({ t, email }: { t: (typeof COPY)["en"]; email: string }) {
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (pw.length < 8) { toast.error(t.pwShort); return; }
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) toast.error(t.pwFail); else { setPw(""); toast.success(t.pwDone); }
+  };
+  return <div className="mt-2 space-y-4 rounded-xl bg-card p-4">
+    <div><p className="text-xs text-muted-foreground">{t.email}</p><p className="truncate text-sm">{email || "—"}</p></div>
+    <label className="block space-y-1"><span className="text-xs text-muted-foreground">{t.newPw}</span>
+      <input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-10 w-full rounded-lg bg-muted px-3 text-base outline-hidden" />
+    </label>
+    <button type="button" disabled={busy} onClick={() => void save()} className="h-10 w-full rounded-lg bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-50">{t.pwSave}</button>
   </div>;
 }
