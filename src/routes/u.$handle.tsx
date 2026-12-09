@@ -3,10 +3,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { SocialPageError, SocialPageNotFound, SocialPageView } from "@/components/social/social-page-view";
 import { socialPageDescription, socialPageImage, socialPageQuery, socialPageTitle } from "@/lib/social-page";
 import { SocialLoading } from "@/components/social/social-loading";
-import { socialTabSearch } from "@/lib/social-navigation";
+import { accountTabSearch } from "@/lib/social-navigation";
 
 export const Route = createFileRoute("/u/$handle")({
-  validateSearch: socialTabSearch,
+  validateSearch: accountTabSearch,
   loader: ({ params, context }) => context.queryClient.ensureQueryData(socialPageQuery("account", params.handle)),
   head: ({ loaderData }) => {
     const title = socialPageTitle(loaderData);

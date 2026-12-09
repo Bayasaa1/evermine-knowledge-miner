@@ -1584,6 +1584,37 @@ export type Database = {
         }
         Relationships: []
       }
+      social_bookmarks: {
+        Row: {
+          created_at: string
+          entity_id: string
+          image_url: string | null
+          kind: string
+          project_id: string | null
+          title: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entity_id: string
+          image_url?: string | null
+          kind: string
+          project_id?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entity_id?: string
+          image_url?: string | null
+          kind?: string
+          project_id?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       update_reads: {
         Row: {
           id: string
@@ -2057,6 +2088,10 @@ export type Database = {
         Returns: Json
       }
       get_social_page: { Args: { _key: string; _kind: string }; Returns: Json }
+      get_social_page_batch: {
+        Args: { _key: string; _kind: string; _offset?: number }
+        Returns: Json
+      }
       get_valid_room_mind_ids: {
         Args: { _room_ids: string[] }
         Returns: {

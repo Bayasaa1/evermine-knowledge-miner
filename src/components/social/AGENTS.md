@@ -1,0 +1,2 @@
+- Social hierarchy carousels use SocialCarousel and session-scoped slide positions; social account/project data and Search use 24-row query batches, because Back must restore the same slide without mounting every thumbnail.
+- Unified social bookmarks live in social_bookmarks with owner-only RLS and SocialSavedGrid; bookmarked metadata is never an access grant to the underlying entity.

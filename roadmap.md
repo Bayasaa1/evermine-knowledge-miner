@@ -397,3 +397,11 @@
 - [x] Add visitor/owner action bars, account editing, sharing, block/report and Story Archive access
 - [x] Polish Personas, Projects, Videos and owner-only Saved/Reviews tabs in EN/MN/KO
 - [x] Verify privacy, persistence, tests and mobile/desktop layouts; 381 tests pass and signed-in browser flows completed without leftover Follow records
+
+## Persona-first profile and mobile performance
+- [x] Persona-first three-column account grids and shared swipe carousels with restored position.
+- [x] Owner-private unified persona/project/video bookmarks.
+- [x] Cached social navigation, bounded grid rendering, gentle mining polling and secondary code splitting.
+- [x] Run unit tests and signed-in mobile verification; commit changes.
+
+Verification: 406 tests pass; automatic compilation is clean. Signed-in profile/public-account grids load 24 then 48; all three bookmark types survive reload; video Back restores slide 2/12. Manual tsgo was not run under platform verification rules; physical-device 60fps is not measured.

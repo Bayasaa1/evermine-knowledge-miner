@@ -470,6 +470,27 @@
       "when": 1796655262078,
       "tag": "0066_tighten_spec_review_photo_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796828456288,
+      "tag": "0067_private_social_bookmarks",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796828645216,
+      "tag": "0068_paged_social_profile_grids",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796829038436,
+      "tag": "0069_restrict_bookmark_table_grants",
+      "breakpoints": true
     }
   ]
 }

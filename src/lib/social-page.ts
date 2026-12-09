@@ -19,6 +19,7 @@ export type SocialAccount = {
 };
 
 export type SocialPersona = {
+  projectCount?: number;
   id: string;
   name: string;
   handle: string;
@@ -29,6 +30,7 @@ export type SocialPersona = {
 };
 
 export type SocialProject = {
+  videoCount?: number;
   id: string;
   title: string;
   description: string;
@@ -57,6 +59,7 @@ export type SocialVideo = {
 };
 
 export type SocialPage = {
+  totals?: { personas: number; projects: number; videos: number };
   kind: SocialKind;
   account: SocialAccount;
   persona: SocialPersona | null;
@@ -74,7 +77,8 @@ export function socialPageQuery(kind: SocialKind, key: string) {
       if (!page) throw notFound();
       return page;
     },
-    staleTime: 30_000,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
   });
 }
 

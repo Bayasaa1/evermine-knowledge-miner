@@ -1,17 +1,21 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, Bot, Copy, ExternalLink, Flag, MessageCircle, MoreHorizontal, Play, Plus, Settings, Share2, Star, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useSocialMore } from "@/components/social/use-social-more";
+import { SocialCarousel } from "@/components/social/social-carousel";
+import { BookmarkButton, SocialSavedGrid } from "@/components/social/social-bookmarks";
+import { socialGridPage } from "@/lib/social-grid";
 import { EntityImage } from "@/components/entity-image";
 import { Localized } from "@/components/localized";
 import { ShareModal } from "@/components/share-modal";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { AccountConnectionsSheet } from "@/components/social/account-connections-sheet";
 import { AccountProfileEditor, type AccountEditResult } from "@/components/social/account-profile-editor";
-import { StoryArchive } from "@/components/story-archive";
+const StoryArchive = lazy(() => import("@/components/story-archive").then((m) => ({ default: m.StoryArchive })));
 import { StoryAvatar } from "@/components/story-avatar";
 import { StoryHighlights } from "@/components/story-highlights";
 import { useAuth } from "@/hooks/use-auth";
@@ -29,23 +33,23 @@ const COPY = {
     back: "Back", share: "Share", copy: "Copy link", copied: "Link copied", projects: "Projects", videos: "Videos",
     followers: "Followers", following: "Following", follow: "Follow", followed: "Following", subscribe: "Subscribe",
     chat: "Chat", edit: "Edit Profile", talkPersona: "Talk to Mind", talkProject: "Ask Project Mind",
-    personas: "AI Personas", draft: "Draft", emptyProjects: "No projects here yet.", emptyVideos: "No videos here yet.", explore: "Explore creators", create: "Create a project",
+    personas: "Personas", draft: "Draft", emptyProjects: "No projects here yet.", emptyVideos: "No videos here yet.", explore: "Explore creators", create: "Create a project",
     signin: "Sign in to continue.", notMutual: "Chat opens when you both follow each other.", failed: "That action could not be completed.",
     account: "Account", persona: "Persona", project: "Project", views: "views",
     shareProfile: "Share Profile", reportBlock: "Report / Block", confirmBlock: "Block this account? Follows and direct chat access both ways are removed.", blocked: "Account blocked",
     settings: "Settings", storyArchive: "Story Archive", storySoon: "Story Archive is coming in Step 3.", newPersona: "New Persona", mind: "Mind",
-    saved: "Saved / Reviews", savedMinds: "Saved Minds", savedDesc: "Open your saved videos and Minds.", reviews: "Reviews", reviewsDesc: "Read and manage written Mind reviews.",
+    saved: "Saved", savedMinds: "Saved Minds", savedDesc: "Open your saved videos and Minds.", reviews: "Reviews", reviewsDesc: "Read and manage written Mind reviews.",
   },
   mn: {
     back: "Буцах", share: "Хуваалцах", copy: "Холбоос хуулах", copied: "Холбоос хуулагдлаа", projects: "Төслүүд", videos: "Бичлэгүүд",
     followers: "Дагагчид", following: "Дагасан", follow: "Дагах", followed: "Дагасан", subscribe: "Захиалах",
     chat: "Чат", edit: "Профайл засах", talkPersona: "Mind-тай ярих", talkProject: "Төслийн Mind-ээс асуух",
-    personas: "AI Персонууд", draft: "Ноорог", emptyProjects: "Энд одоогоор төсөл алга.", emptyVideos: "Энд одоогоор бичлэг алга.", explore: "Бүтээгчид хайх", create: "Төсөл үүсгэх",
+    personas: "Персонууд", draft: "Ноорог", emptyProjects: "Энд одоогоор төсөл алга.", emptyVideos: "Энд одоогоор бичлэг алга.", explore: "Бүтээгчид хайх", create: "Төсөл үүсгэх",
     signin: "Үргэлжлүүлэхийн тулд нэвтрэнэ үү.", notMutual: "Та хоёр бие биеэ дагахад чат нээгдэнэ.", failed: "Үйлдэл хийгдсэнгүй.",
     account: "Бүртгэл", persona: "Персона", project: "Төсөл", views: "үзэлт",
     shareProfile: "Профайл хуваалцах", reportBlock: "Мэдэгдэх / Блоклох", confirmBlock: "Энэ бүртгэлийг блоклох уу? Хоёр талын дагалт ба шууд чат хаагдана.", blocked: "Бүртгэл блоклогдлоо",
     settings: "Тохиргоо", storyArchive: "Стори архив", storySoon: "Стори архив Step 3-д нээгдэнэ.", newPersona: "Шинэ Персона", mind: "Mind",
-    saved: "Хадгалсан / Сэтгэгдэл", savedMinds: "Хадгалсан Mind-үүд", savedDesc: "Хадгалсан бичлэг ба Mind-үүдээ нээх.", reviews: "Сэтгэгдэл", reviewsDesc: "Mind-д бичсэн сэтгэгдлээ уншиж, удирдах.",
+    saved: "Хадгалсан", savedMinds: "Хадгалсан Mind-үүд", savedDesc: "Хадгалсан бичлэг ба Mind-үүдээ нээх.", reviews: "Сэтгэгдэл", reviewsDesc: "Mind-д бичсэн сэтгэгдлээ уншиж, удирдах.",
   },
   ko: {
     back: "뒤로", share: "공유", copy: "링크 복사", copied: "링크가 복사되었습니다", projects: "프로젝트", videos: "영상",
@@ -56,18 +60,20 @@ const COPY = {
     account: "계정", persona: "페르소나", project: "프로젝트", views: "조회",
     shareProfile: "프로필 공유", reportBlock: "신고 / 차단", confirmBlock: "이 계정을 차단할까요? 양방향 팔로우와 다이렉트 채팅이 해제됩니다.", blocked: "계정을 차단했습니다",
     settings: "설정", storyArchive: "스토리 보관함", storySoon: "스토리 보관함은 3단계에서 제공됩니다.", newPersona: "새 페르소나", mind: "마인드",
-    saved: "저장 / 리뷰", savedMinds: "저장한 마인드", savedDesc: "저장한 영상과 마인드를 엽니다.", reviews: "리뷰", reviewsDesc: "작성한 마인드 리뷰를 읽고 관리합니다.",
+    saved: "저장됨", savedMinds: "저장한 마인드", savedDesc: "저장한 영상과 마인드를 엽니다.", reviews: "리뷰", reviewsDesc: "작성한 마인드 리뷰를 읽고 관리합니다.",
   },
 } as const;
 
-export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { page: SocialPage; selectedTab?: SocialTab; onTabChange?: (tab: SocialTab) => void }) {
+export function SocialPageView({ page, selectedTab = "personas", onTabChange }: { page: SocialPage; selectedTab?: SocialTab; onTabChange?: (tab: SocialTab) => void }) {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
   const { userId } = useAuth();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const tab = selectedTab === "saved" && !page.account.isOwner ? "projects" : selectedTab;
+  const tab = selectedTab === "saved" && !page.account.isOwner ? "personas" : selectedTab;
+  const [gridPage, setGridPage] = useState(1);
+  useEffect(() => setGridPage(1), [tab]);
   const setTab = (value: SocialTab) => onTabChange?.(value);
   const [sharing, setSharing] = useState(false);
   const [talk, setTalk] = useState(false);
@@ -89,6 +95,7 @@ export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { 
   const paidProject = page.projects.find((project) => Number(project.price) > 0);
   const pageKey = page.kind === "account" ? account.username : page.kind === "persona" ? page.persona?.id : page.project?.id;
 
+  const more = useSocialMore(page, pageKey ?? "");
   const queryKey = ["social-page", page.kind, pageKey] as const;
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const patchPage = (update: (current: SocialPage) => SocialPage) => queryClient.setQueryData<SocialPage>(queryKey, (current) => current ? update(current) : current);
@@ -148,7 +155,7 @@ export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { 
 
   return <main className="min-h-screen bg-background pb-[calc(env(safe-area-inset-bottom)+112px)] text-foreground">
     <div className="mx-auto max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
-      <header className="sticky top-0 z-30 -mx-4 flex min-h-14 items-center gap-2 border-b border-border bg-background/95 px-3 py-2 backdrop-blur">
+      <header className="sticky top-0 z-30 -mx-4 flex min-h-14 items-center gap-2 border-b border-border bg-background/95 px-3 py-2">
         <Button variant="ghost" size="icon" aria-label={t.back} onClick={() => { if (hasInAppBack(window.history.length, router.state.location.state.__TSR_index)) router.history.back(); else void navigate({ ...socialParent(page), replace: true }); }}><ArrowLeft /></Button>
         <div className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{page.kind === "account" ? `@${account.username}` : name}</div>
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t.share}><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -191,45 +198,51 @@ export function SocialPageView({ page, selectedTab = "videos", onTabChange }: { 
           </> : <>
             <Button className="flex-1" onClick={() => setTalk(true)}><MessageCircle />{page.kind === "persona" ? t.talkPersona : t.talkProject}</Button>
             <Button variant="secondary" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>
+            <BookmarkButton item={{ kind: page.kind === "persona" ? "persona" : "project", id: pageKey ?? "", title: name, image }} />
           </>}
         </div>
         {page.kind === "account" && <StoryHighlights userId={account.id} />}
       </section>
 
-      {page.kind === "account" && (page.personas.length > 0 || account.isOwner) && <section aria-label={t.personas} className="pb-6">
-        <h2 className="mb-3 text-sm font-semibold">{t.personas}</h2>
-        <div className="flex gap-2 overflow-x-auto pb-2">{page.personas.map((persona) => <Link key={persona.id} to="/persona/$id" params={{ id: persona.id }} className="flex w-40 shrink-0 items-center gap-2.5 rounded-2xl border border-border bg-card/70 p-2.5 transition-colors hover:border-primary/60">
-          <EntityImage kind="persona" entityId={persona.id} src={persona.avatarUrl} name={persona.name} className="size-10 rounded-full text-xs" />
-          <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{persona.name}</span><span className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground"><Bot className="size-3" />{t.mind}</span></span>
-        </Link>)}
-        {account.isOwner && <Link to="/settings" search={{ panel: "vault", create: "persona" }} className="flex w-32 shrink-0 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border p-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"><Plus className="size-5" />{t.newPersona}</Link>}
+      {page.kind === "account" ? <>
+        <div role="tablist" className={`grid border-b border-border ${account.isOwner ? "grid-cols-3" : "grid-cols-2"}`}>
+          {(["personas", "projects", ...(account.isOwner ? ["saved"] : [])] as SocialTab[]).map((item) => <Button key={item} variant="ghost" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`rounded-none border-b-2 text-xs ${tab === item ? "border-foreground" : "border-transparent text-muted-foreground"}`}>{t[item === "videos" ? "projects" : item]}</Button>)}
         </div>
-      </section>}
+        <section className="pt-1">{tab === "saved" && account.isOwner ? <SocialSavedGrid /> : tab === "projects" ? <ProjectGrid projects={socialGridPage(page.projects, gridPage)} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <div className="grid grid-cols-3 gap-0.5">{socialGridPage(page.personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative min-w-0">
+          <EntityImage kind="persona" entityId={p.id} src={p.avatarUrl} ownerAvatar={account.avatarUrl} name={p.name} className="aspect-square w-full" />
+          <span className="absolute inset-x-0 bottom-0 truncate bg-background/85 p-1 text-[10px]">{p.name} · {p.projectCount ?? page.projects.filter((project) => project.personaId === p.id).length} {t.projects}</span>
+        </Link>)}</div>}
+        {tab !== "saved" && (tab === "projects" ? page.totals?.projects ?? page.projects.length : page.totals?.personas ?? page.personas.length) > gridPage * 24 && <Button variant="outline" className="my-4" disabled={more.busy} onClick={async () => { if (await more.loadMore()) setGridPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
+        </section>
+      </> : <>
+        <h2 className="mb-3 text-sm font-semibold">{page.kind === "persona" ? t.projects : t.videos}</h2>
+        <SocialCarousel id={`${page.kind}:${pageKey}`} items={page.kind === "persona" ? page.projects.map((project) => <div className="relative">
+          <Link to="/project/$id" params={{ id: project.id }} aria-label={project.title} className="block"><EntityImage kind="project" entityId={project.id} src={project.coverUrl} thumbnail={videoThumbnail(page.videos.find((v) => v.projectId === project.id)?.youtubeId)} ownerAvatar={account.avatarUrl} name={project.title} className="aspect-[4/3] w-full" /><h3 className="p-3 text-sm font-semibold">{project.title} · {project.videoCount ?? page.videos.filter((v) => v.projectId === project.id).length} {t.videos}</h3></Link>
+          <div className="absolute bottom-12 right-3"><BookmarkButton item={{ kind: "project", id: project.id, title: project.title, image: project.coverUrl }} /></div>
+        </div>) : page.videos.map((video) => <div className="relative"><Link to="/" search={{ video: video.id, project: video.projectId }} aria-label={video.title} className="block"><EntityImage kind="video" src={videoThumbnail(video.youtubeId, video.thumbnailUrl)} name={video.title} className="aspect-[4/3] w-full" /><h3 className="p-3 text-sm font-semibold">{video.title}</h3></Link><div className="absolute bottom-12 right-3"><BookmarkButton item={{ kind: "video", id: video.id, title: video.title, image: videoThumbnail(video.youtubeId, video.thumbnailUrl), projectId: video.projectId }} /></div></div>)} />
+        {(page.kind === "persona" ? page.totals?.projects ?? page.projects.length : page.totals?.videos ?? page.videos.length) > (page.kind === "persona" ? page.projects.length : page.videos.length) && <Button variant="outline" disabled={more.busy} onClick={() => void more.loadMore()}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
+        {!(page.kind === "persona" ? page.projects.length : page.videos.length) && <p className="py-12 text-center text-sm text-muted-foreground">{page.kind === "persona" ? t.emptyProjects : t.emptyVideos}</p>}
+      </>}
 
-      {page.kind === "project" ? <h2 className="border-b border-border pb-3 text-sm font-semibold">{t.videos} · {page.videos.length}</h2> : <div role="tablist" className={`grid border-b border-border ${page.kind === "account" && account.isOwner ? "grid-cols-3" : "grid-cols-2"}`}>
-        {(["projects", "videos"] as const).map((item) => <button key={item} role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`border-b-2 py-3 text-sm font-semibold ${tab === item ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{t[item]} · {item === "projects" ? page.projects.length : page.videos.length}</button>)}
-        {page.kind === "account" && account.isOwner && <button role="tab" aria-selected={tab === "saved"} onClick={() => setTab("saved")} className={`border-b-2 px-1 py-3 text-xs font-semibold ${tab === "saved" ? "border-primary text-foreground" : "border-transparent text-muted-foreground"}`}>{t.saved}</button>}
-      </div>}
-      <section className="pt-4">{tab === "saved" && page.kind === "account" && account.isOwner ? <OwnerSavedPanel savedMinds={t.savedMinds} savedDesc={t.savedDesc} reviews={t.reviews} reviewsDesc={t.reviewsDesc} /> : tab === "projects" && page.kind !== "project" ? <ProjectGrid projects={page.projects} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <VideoGrid videos={page.videos} empty={t.emptyVideos} views={t.views} />}{((tab === "projects" && !page.projects.length) || (tab === "videos" && !page.videos.length)) && <div className="-mt-10 pb-8 text-center"><Button variant="outline" asChild>{account.isOwner ? <Link to="/profile">{t.create}</Link> : <Link to="/search" search={{ q: "" }}>{t.explore}</Link>}</Button></div>}</section>
     </div>
     {sharing && <ShareModal open onClose={() => setSharing(false)} content={content} />}
     {mindId && <TalkToMindModal open={talk} onClose={() => setTalk(false)} mindId={mindId} mindName={name} />}
     {page.kind === "account" && <AccountConnectionsSheet accountId={account.id} accountName={account.name} open={connectionTab !== null} initialTab={connectionTab ?? "followers"} onOpenChange={(open) => { if (!open) setConnectionTab(null); }} onFollowChange={(_id, following) => {
       if (account.isOwner) patchPage((current) => withAccountFollowingDelta(current, following ? 1 : -1));
     }} />}
-    {page.kind === "account" && account.isOwner && userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
+    {page.kind === "account" && account.isOwner && userId && archiveOpen && <Suspense fallback={null}><StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} /></Suspense>}
     {page.kind === "account" && account.isOwner && userId && <AccountProfileEditor userId={userId} open={editing} onClose={() => setEditing(false)} fallbackName={account.name} fallbackHandle={account.username} fallbackAvatar={account.avatarUrl} fallbackBio={account.bio} onSaved={accountEdited} />}
   </main>;
 }
 
 function ProjectGrid({ projects, videos, accountAvatar, empty, draft, mind }: { projects: SocialProject[]; videos: SocialVideo[]; accountAvatar: string | null; empty: string; draft: string; mind: string }) {
   if (!projects.length) return <p className="py-16 text-center text-sm text-muted-foreground">{empty}</p>;
-  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{projects.map((project) => {
+  return <div className="grid grid-cols-3 gap-0.5">{projects.map((project) => {
     const projectVideos = videos.filter((video) => video.projectId === project.id);
     const firstVideo = projectVideos[0];
-    return <Link key={project.id} to="/project/$id" params={{ id: project.id }} className="group overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-primary/60">
-      <div className="relative"><EntityImage kind="project" entityId={project.id} src={project.coverUrl} thumbnail={videoThumbnail(firstVideo?.youtubeId, firstVideo?.thumbnailUrl)} ownerAvatar={accountAvatar} name={project.title} className="aspect-[16/10] w-full" /><ExternalLink className="absolute bottom-3 right-3 size-4 text-background opacity-0 transition-opacity group-hover:opacity-100" />{!project.published && <span className="absolute left-3 top-3 rounded-full bg-background/90 px-2 py-1 text-[10px] font-semibold text-foreground">{draft}</span>}</div>
-      <div className="p-3"><h3 className="line-clamp-2 text-sm font-semibold"><Localized text={project.title} /></h3><div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground"><span>{projectVideos.length} · <Play className="inline size-3" /></span><span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5"><Bot className="size-3" />{mind}</span></div></div>
+    return <Link key={project.id} to="/project/$id" params={{ id: project.id }} className="group min-w-0 overflow-hidden bg-card">
+      <div className="relative"><EntityImage kind="project" entityId={project.id} src={project.coverUrl} thumbnail={videoThumbnail(firstVideo?.youtubeId, firstVideo?.thumbnailUrl)} ownerAvatar={accountAvatar} name={project.title} className="aspect-square w-full" /><ExternalLink className="absolute bottom-3 right-3 size-4 text-background opacity-0 transition-opacity group-hover:opacity-100" />{!project.published && <span className="absolute left-3 top-3 rounded-full bg-background/90 px-2 py-1 text-[10px] font-semibold text-foreground">{draft}</span>}</div>
+      <div className="p-1"><h3 className="line-clamp-2 text-[10px] font-semibold"><Localized text={project.title} /></h3><div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground"><span>{project.videoCount ?? projectVideos.length} · <Play className="inline size-3" /></span><span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5"><Bot className="size-3" />{mind}</span></div></div>
     </Link>;
   })}</div>;
 }

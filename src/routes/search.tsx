@@ -1,10 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Search as SearchIcon, X, Clock, Tag } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
-import { listPublicVisualContentLight } from "@/lib/projects";
 import { Localized } from "@/components/localized";
 import { Button } from "@/components/ui/button";
 import { SearchResults, type SearchHit } from "@/components/search-results";
@@ -83,20 +82,24 @@ const COPY = {
 
 type Hit = SearchHit;
 
-async function loadIndex(): Promise<Hit[]> {
+async function loadIndex(offset: number): Promise<{ hits: Hit[]; more: boolean }> {
   const [projects, content, personas, outlines] = await Promise.all([
     supabase
       .from("projects")
       .select("id,title,description,creator_name,creator_avatar_url,cover_url")
       .eq("published", true)
-      .order("created_at", { ascending: false })
-      .limit(200)
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(offset, offset + 23)
       .then((r) => r.data ?? []),
-    listPublicVisualContentLight(200).catch(() => []),
+    supabase.from("project_content")
+      .select("id,title,tags,youtube_id,thumbnail_url,source_url,project_id,view_count,projects!inner(creator_name,published)")
+      .eq("kind", "VISUAL_CONTENT").eq("projects.published", true)
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + 23)
+      .then((r) => r.data ?? []),
     supabase
       .from("creator_personas")
       .select("id,name,handle,bio,avatar_url")
-      .limit(100)
+      .order("id").range(offset, offset + 23)
       .then((r) => r.data ?? []),
     // Outline keywords: a small index, so search never scans mined payloads.
     supabase
@@ -139,9 +142,9 @@ async function loadIndex(): Promise<Hit[]> {
       id: `video:${c.id}`,
       kind: "videos",
       title: c.title,
-      subtitle: c.project?.creator_name ?? "",
+      subtitle: c.projects?.creator_name ?? "",
       tags: [...c.tags, ...(videoKeys.get(c.id) ?? [])],
-      avatar: c.youtube_id ? `https://i.ytimg.com/vi/${c.youtube_id}/hqdefault.jpg` : null,
+      avatar: c.thumbnail_url || (c.youtube_id ? `https://i.ytimg.com/vi/${c.youtube_id}/hqdefault.jpg` : null),
       youtubeId: c.youtube_id, projectId: c.project_id, views: c.view_count,
       url: c.source_url || (c.youtube_id ? `https://www.youtube.com/watch?v=${c.youtube_id}` : `https://ever-mind.dev/search?q=${encodeURIComponent(c.title)}`),
     });
@@ -152,7 +155,7 @@ async function loadIndex(): Promise<Hit[]> {
   for (const [tag, count] of topics) {
     hits.push({ id: `topic:${tag}`, kind: "topics", title: tag, subtitle: `${count}`, tags: [] });
   }
-  return hits;
+  return { hits, more: projects.length === 24 || content.length === 24 || personas.length === 24 };
 }
 
 function SearchPage() {
@@ -183,12 +186,19 @@ function SearchPage() {
   const chooseTopic = (term: string) => { setQ(term); setFilter("all"); remember(term); };
   const discover = !q.trim() && (filter === "all" || filter === "videos");
 
-  const { data: index = [], isLoading } = useQuery({
-    queryKey: ["search-index"],
-    queryFn: loadIndex,
-    staleTime: 30_000,
+  const searchQuery = useInfiniteQuery({
+    queryKey: ["search-index", userId],
+    queryFn: ({ pageParam }) => loadIndex(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => last.more ? pages.length * 24 : undefined,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
   });
+  const isLoading = searchQuery.isPending;
+  const index = useMemo(() => [...new Map((searchQuery.data?.pages.flatMap((page) => page.hits) ?? []).map((hit) => [hit.id, hit])).values()], [searchQuery.data]);
 
+  const [resultPage, setResultPage] = useState(1);
+  useEffect(() => setResultPage(1), [q, filter]);
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return index
@@ -200,8 +210,8 @@ function SearchPage() {
           h.subtitle.toLowerCase().includes(needle) ||
           h.tags.some((tag) => tag.toLowerCase().includes(needle)),
       )
-      .slice(0, 80);
-  }, [index, q, filter, discover]);
+      .slice(0, 24 * resultPage);
+  }, [index, q, filter, discover, resultPage]);
 
   const chips: Filter[] = ["all", "videos", "personas", "projects", "topics"];
   const popularTopics = useMemo(() => index.filter((hit) => hit.kind === "topics")
@@ -235,12 +245,14 @@ function SearchPage() {
         </>}
         {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">{t.loading}</p>}
         {!isLoading && !results.length && <p className="py-12 text-center text-sm text-muted-foreground">{t.empty}</p>}
+
         <SearchResults hits={results} discover={discover} onTopic={chooseTopic} onOpen={(hit) => {
           remember(q);
           if (hit.kind === "videos") void navigate({ to: "/", search: { video: hit.id.replace(/^video:/, ""), project: hit.projectId ?? "" } });
           else if (hit.kind === "personas") void navigate({ to: "/persona/$id", params: { id: hit.id.replace(/^persona:/, "") } });
           else if (hit.kind === "projects") void navigate({ to: "/project/$id", params: { id: hit.id.replace(/^project:/, "") } });
         }} />
+        {(results.length === resultPage * 24 || searchQuery.hasNextPage) && <Button variant="outline" disabled={searchQuery.isFetchingNextPage} onClick={async () => { if (searchQuery.hasNextPage) await searchQuery.fetchNextPage(); setResultPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
       </div>
     </div>
   );

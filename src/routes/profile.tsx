@@ -1,10 +1,13 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Menu, Play, Plus } from "lucide-react";
+import { Folder, Menu, Play, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useSocialMore } from "@/components/social/use-social-more";
+import { SocialSavedGrid } from "@/components/social/social-bookmarks";
+import { socialGridPage } from "@/lib/social-grid";
 import { EntityImage } from "@/components/entity-image";
-import { StoryArchive } from "@/components/story-archive";
+const StoryArchive = lazy(() => import("@/components/story-archive").then((m) => ({ default: m.StoryArchive })));
 import { StoryAvatar } from "@/components/story-avatar";
 import { StoryHighlights } from "@/components/story-highlights";
 import { pickCopy, useLang } from "@/lib/i18n";
@@ -18,19 +21,19 @@ import { socialPageQuery, withAccountFollowingDelta, type SocialPage } from "@/l
 import type { ConnectionDirection } from "@/lib/social-connections";
 
 const copy = {
-  en: { followers: "Followers", following: "Following", projects: "Projects", videos: "Videos", saved: "Saved", edit: "Edit profile", share: "Share profile", menu: "Settings & activity", create: "Create", newPersona: "New", emptyProjects: "No projects yet.", emptyVideos: "No videos yet.", savedHint: "Open your saved videos and Minds.", openSaved: "Open Saved", guest: "Sign in to see your profile.", draft: "Draft" },
-  mn: { followers: "Дагагчид", following: "Дагасан", projects: "Төслүүд", videos: "Бичлэгүүд", saved: "Хадгалсан", edit: "Профайл засах", share: "Хуваалцах", menu: "Тохиргоо ба үйл ажиллагаа", create: "Үүсгэх", newPersona: "Шинэ", emptyProjects: "Төсөл алга.", emptyVideos: "Бичлэг алга.", savedHint: "Хадгалсан бичлэг ба Mind-үүдээ нээх.", openSaved: "Хадгалсан нээх", guest: "Профайлаа харахын тулд нэвтэрнэ үү.", draft: "Ноорог" },
-  ko: { followers: "팔로워", following: "팔로잉", projects: "프로젝트", videos: "영상", saved: "저장됨", edit: "프로필 편집", share: "프로필 공유", menu: "설정 및 활동", create: "만들기", newPersona: "새로 만들기", emptyProjects: "프로젝트가 없습니다.", emptyVideos: "영상이 없습니다.", savedHint: "저장한 영상과 마인드를 엽니다.", openSaved: "저장됨 열기", guest: "프로필을 보려면 로그인하세요.", draft: "초안" },
+  en: { personas: "Personas", emptyPersonas: "No Personas yet.", more: "Load more", followers: "Followers", following: "Following", projects: "Projects", videos: "Videos", saved: "Saved", edit: "Edit profile", share: "Share profile", menu: "Settings & activity", create: "Create", newPersona: "New", emptyProjects: "No projects yet.", emptyVideos: "No videos yet.", savedHint: "Open your saved videos and Minds.", openSaved: "Open Saved", guest: "Sign in to see your profile.", draft: "Draft" },
+  mn: { personas: "Персонууд", emptyPersonas: "Персона алга.", more: "Цааш үзэх", followers: "Дагагчид", following: "Дагасан", projects: "Төслүүд", videos: "Бичлэгүүд", saved: "Хадгалсан", edit: "Профайл засах", share: "Хуваалцах", menu: "Тохиргоо ба үйл ажиллагаа", create: "Үүсгэх", newPersona: "Шинэ", emptyProjects: "Төсөл алга.", emptyVideos: "Бичлэг алга.", savedHint: "Хадгалсан бичлэг ба Mind-үүдээ нээх.", openSaved: "Хадгалсан нээх", guest: "Профайлаа харахын тулд нэвтэрнэ үү.", draft: "Ноорог" },
+  ko: { personas: "페르소나", emptyPersonas: "페르소나가 없습니다.", more: "더 보기", followers: "팔로워", following: "팔로잉", projects: "프로젝트", videos: "영상", saved: "저장됨", edit: "프로필 편집", share: "프로필 공유", menu: "설정 및 활동", create: "만들기", newPersona: "새로 만들기", emptyProjects: "프로젝트가 없습니다.", emptyVideos: "영상이 없습니다.", savedHint: "저장한 영상과 마인드를 엽니다.", openSaved: "저장됨 열기", guest: "프로필을 보려면 로그인하세요.", draft: "초안" },
 } as const;
 
 export const Route = createFileRoute("/profile")({
-  validateSearch: (search: Record<string, unknown>): { create?: "persona" } => ({ ...(search["create"] === "persona" ? { create: "persona" as const } : {}) }),
+  validateSearch: (search: Record<string, unknown> & SearchSchemaInput): { create?: "persona"; tab: "personas" | "projects" | "saved" } => ({ tab: search["tab"] === "projects" || search["tab"] === "saved" ? search["tab"] : "personas", ...(search["create"] === "persona" ? { create: "persona" as const } : {}) }),
   head: () => ({
     meta: [
       { title: "Profile — Evermind" },
-      { name: "description", content: "Your Evermind profile: friends, subscribers, Mind vaults and your own AI keys." },
+      { name: "description", content: "Your Evermind Personas, projects and saved videos." },
       { property: "og:title", content: "Profile — Evermind" },
-      { property: "og:description", content: "Manage friends, vaults and API keys in Evermind." },
+      { property: "og:description", content: "Explore your Personas, projects and saved items on Evermind." },
       { property: "og:type", content: "profile" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -45,7 +48,10 @@ function ProfilePage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<"projects" | "videos" | "saved">("projects");
+  const tab = search.tab;
+  const setTab = (tab: "personas" | "projects" | "saved") => void navigate({ to: "/profile", search: { tab }, replace: true, resetScroll: false });
+  const [gridPage, setGridPage] = useState(1);
+  useEffect(() => setGridPage(1), [tab]);
   const [publicHandle, setPublicHandle] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -54,6 +60,7 @@ function ProfilePage() {
   const [ownerDetails, setOwnerDetails] = useState<AccountEditResult | null>(null);
   const { data: page } = useQuery({ ...socialPageQuery("account", publicHandle ?? "pending"), enabled: Boolean(publicHandle) });
   const account = page?.account;
+  const more = useSocialMore(page, publicHandle ?? "pending");
   useEffect(() => {
     if (search.create === "persona") void navigate({ to: "/settings", search: { panel: "vault", create: "persona" }, replace: true });
   }, [search.create, navigate]);
@@ -110,35 +117,27 @@ function ProfilePage() {
             </div>
           </section>
           {userId && <div className="px-4"><StoryHighlights userId={userId} /></div>}
-          <section className="flex gap-4 overflow-x-auto px-4 py-3" aria-label="Personas">
-            {personas.map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} className="flex w-16 shrink-0 flex-col items-center gap-1">
-              <EntityImage kind="persona" entityId={p.id} src={p.avatarUrl} ownerAvatar={ownerAvatar} name={p.name} className="size-16 rounded-full border border-border" />
-              <span className="w-full truncate text-center text-[11px]">{p.name}</span>
-            </Link>)}
-            <Link to="/settings" search={{ panel: "vault", create: "persona" }} className="flex w-16 shrink-0 flex-col items-center gap-1">
-              <span className="flex size-16 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground"><Plus className="size-6" /></span>
-              <span className="w-full truncate text-center text-[11px] text-muted-foreground">{t.newPersona}</span>
-            </Link>
-          </section>
           <div role="tablist" className="sticky top-14 z-10 grid grid-cols-3 border-b border-border bg-background">
-            {(["projects", "videos", "saved"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)} className={`py-2.5 text-xs font-semibold ${tab === k ? "border-b-2 border-foreground text-foreground" : "text-muted-foreground"}`}>{t[k]}</button>)}
+            {(["personas", "projects", "saved"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)} className={`py-2.5 text-xs font-semibold ${tab === k ? "border-b-2 border-foreground text-foreground" : "text-muted-foreground"}`}>{t[k]}</button>)}
           </div>
-          {tab === "projects" && (projects.length ? <div className="grid grid-cols-3 gap-0.5">{projects.map((p) => {
+          {tab === "projects" && (projects.length ? <div className="grid grid-cols-3 gap-0.5">{socialGridPage(projects, gridPage).map((p) => {
             const first = videos.find((v) => v.projectId === p.id);
             return <Link key={p.id} to="/project/$id" params={{ id: p.id }} aria-label={p.title} className="relative block">
               <EntityImage kind="project" entityId={p.id} src={p.coverUrl} thumbnail={videoThumbnail(first?.youtubeId, first?.thumbnailUrl)} ownerAvatar={ownerAvatar} name={p.title} className="aspect-square w-full" />
               {!p.published && <span className="absolute left-1 top-1 rounded bg-background/85 px-1.5 py-0.5 text-[10px] font-semibold">{t.draft}</span>}
-              <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-background/85 to-transparent px-1.5 pb-1 pt-5 text-[10px] font-medium">{p.title}</span>
+              <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-background/85 to-transparent px-1.5 pb-1 pt-5 text-[10px] font-medium">{p.title} · {p.videoCount ?? videos.filter((v) => v.projectId === p.id).length} <Play className="inline size-3" /></span>
             </Link>;
           })}</div> : <p className="py-16 text-center text-sm text-muted-foreground">{t.emptyProjects}</p>)}
-          {tab === "videos" && (videos.length ? <div className="grid grid-cols-3 gap-0.5">{videos.map((v) => <Link key={v.id} to="/" search={{ video: v.id, project: v.projectId }} aria-label={v.title} className="relative block">
-            <EntityImage kind="video" src={videoThumbnail(v.youtubeId, v.thumbnailUrl)} name={v.title} className="aspect-[3/4] w-full" />
-            <span className="absolute bottom-1 left-1.5 flex items-center gap-1 text-[10px] font-medium text-foreground drop-shadow"><Play className="size-3 fill-current" />{v.viewCount}</span>
-          </Link>)}</div> : <p className="py-16 text-center text-sm text-muted-foreground">{t.emptyVideos}</p>)}
-          {tab === "saved" && <div className="py-12 text-center"><p className="text-sm text-muted-foreground">{t.savedHint}</p><Button asChild variant="secondary" size="sm" className="mt-3"><Link to="/vaults">{t.openSaved}</Link></Button></div>}
+          {tab === "personas" && (personas.length ? <div className="grid grid-cols-3 gap-0.5">{socialGridPage(personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative block min-w-0">
+            <EntityImage kind="persona" entityId={p.id} src={p.avatarUrl} ownerAvatar={ownerAvatar} name={p.name} className="aspect-square w-full" />
+            <span className="absolute inset-x-0 bottom-0 truncate bg-background/85 p-1.5 text-[10px]">{p.name} · {p.projectCount ?? projects.filter((project) => project.personaId === p.id).length} <Folder className="inline size-3" /></span>
+          </Link>)}</div> : <p className="py-16 text-center text-sm text-muted-foreground">{t.emptyPersonas}</p>)}
+          {tab === "saved" && <SocialSavedGrid />}
+          {more.failed && <Button variant="outline" onClick={() => void more.loadMore()}>{t.more}</Button>}
+          {tab !== "saved" && (tab === "personas" ? page?.totals?.personas ?? personas.length : page?.totals?.projects ?? projects.length) > gridPage * 24 && <Button variant="outline" className="my-4" disabled={more.busy} onClick={async () => { if (await more.loadMore()) setGridPage((p) => p + 1); }}>{t.more}</Button>}
         </>}
       </div>
-      {userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
+      {userId && archiveOpen && <Suspense fallback={null}><StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} /></Suspense>}
       {userId && <AccountProfileEditor userId={userId} open={editing} onClose={() => setEditing(false)} fallbackName={ownerName} fallbackHandle={publicHandle ?? ""} fallbackAvatar={ownerAvatar} fallbackBio={ownerBio} onSaved={accountEdited} />}
       {userId && publicHandle && <AccountConnectionsSheet accountId={userId} accountName={ownerName} open={connectionTab !== null} initialTab={connectionTab ?? "followers"} onOpenChange={(open) => { if (!open) setConnectionTab(null); }} onFollowChange={(_id, following) => { queryClient.setQueryData<SocialPage>(["social-page", "account", publicHandle], (current) => current ? withAccountFollowingDelta(current, following ? 1 : -1) : current); }} />}
       {publicHandle && sharing && <ShareModal open onClose={() => setSharing(false)} content={{ kind: "mind", id: userId ?? "", title: ownerName, handle: publicHandle, image: ownerAvatar, url: `/u/${publicHandle}` }} />}

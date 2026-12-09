@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -11,15 +11,16 @@ import type { LangCode } from "@/lib/languages";
 import { LanguageSelector } from "@/components/language-selector";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { FriendsPanel } from "@/components/friends-panel";
-import { SavedMinds } from "@/components/saved-minds";
-import { VaultHub, type VaultPersonaSelection } from "@/components/vault-hub";
+const SavedMinds = lazy(() => import("@/components/saved-minds").then((m) => ({ default: m.SavedMinds })));
+import type { VaultPersonaSelection } from "@/components/vault-hub";
+const VaultHub = lazy(() => import("@/components/vault-hub").then((m) => ({ default: m.VaultHub })));
 import { CreatorProfileEditor } from "@/components/creator-profile-editor";
-import { AiKeysCard } from "@/components/ai-keys-card";
-import { AiRolesCard } from "@/components/ai-roles-card";
-import { TokenUsagePanel } from "@/components/token-usage-panel";
-import { TokenHistory } from "@/components/token-history";
+const AiKeysCard = lazy(() => import("@/components/ai-keys-card").then((m) => ({ default: m.AiKeysCard })));
+const AiRolesCard = lazy(() => import("@/components/ai-roles-card").then((m) => ({ default: m.AiRolesCard })));
+const TokenUsagePanel = lazy(() => import("@/components/token-usage-panel").then((m) => ({ default: m.TokenUsagePanel })));
+const TokenHistory = lazy(() => import("@/components/token-history").then((m) => ({ default: m.TokenHistory })));
 import { CreatorEarnings } from "@/components/payout-setup";
-import { StoryArchive } from "@/components/story-archive";
+const StoryArchive = lazy(() => import("@/components/story-archive").then((m) => ({ default: m.StoryArchive })));
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { AccountProfileEditor } from "@/components/social/account-profile-editor";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
@@ -153,8 +154,8 @@ function SettingsPage() {
           </section>)}
           <div className="mt-5"><ThemeSwitcher /></div>
         </>}
-        {search.panel === "vault" && <VaultPanel lang={lang} create={search.create === "persona"} />}
-        {search.panel === "api" && <ApiPanel t={t} lang={lang} />}
+        {search.panel === "vault" && <Suspense fallback={null}><VaultPanel lang={lang} create={search.create === "persona"} /></Suspense>}
+        {search.panel === "api" && <Suspense fallback={null}><ApiPanel t={t} lang={lang} /></Suspense>}
         {search.panel === "people" && <div className="mt-2"><FriendsPanel /></div>}
         {search.panel === "security" && <SecurityPanel t={t} email={profile?.email ?? ""} />}
         {search.panel === "about" && <div className="mt-2 space-y-2 rounded-xl bg-card p-4 text-sm"><p>{t.aboutText}</p><p className="text-muted-foreground">{t.version} {APP_VERSION}</p></div>}
@@ -166,7 +167,7 @@ function SettingsPage() {
           <AlertDialogFooter><AlertDialogCancel>{t.cancel}</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { void signOut().then(() => navigate({ to: "/" })); }}>{t.signout}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {userId && <StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} />}
+      {userId && archiveOpen && <Suspense fallback={null}><StoryArchive open={archiveOpen} onOpenChange={setArchiveOpen} /></Suspense>}
       {userId && editing && <AccountProfileEditor userId={userId} open onClose={() => setEditing(false)} fallbackName={profile?.displayName ?? ""} fallbackHandle={handle} fallbackAvatar={profile?.avatarUrl ?? null} fallbackBio="" onSaved={() => { void queryClient.invalidateQueries({ queryKey: ["social-page"] }); }} />}
       {interestsOpen && <InterestOnboardingModal initial={interests} onClose={() => setInterestsOpen(false)} onSave={(tags) => {
         writeLocalInterests(tags); setInterestsOpen(false);

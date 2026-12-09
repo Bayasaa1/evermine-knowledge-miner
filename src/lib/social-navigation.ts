@@ -1,10 +1,14 @@
 import type { SocialPage } from "@/lib/social-page";
 import type { SearchSchemaInput } from "@tanstack/react-router";
 
-export type SocialTab = "projects" | "videos" | "saved";
+export type SocialTab = "personas" | "projects" | "videos" | "saved";
 
 export function socialTabSearch(search: Record<string, unknown> & SearchSchemaInput): { tab: SocialTab } {
-  return { tab: search["tab"] === "videos" || search["tab"] === "saved" ? search["tab"] : "projects" };
+  return { tab: search["tab"] === "personas" || search["tab"] === "videos" || search["tab"] === "saved" ? search["tab"] : "projects" };
+}
+
+export function accountTabSearch(search: Record<string, unknown> & SearchSchemaInput): { tab: SocialTab } {
+  return socialTabSearch({ ...search, tab: search["tab"] ?? "personas" });
 }
 
 export function hasInAppBack(historyLength: number, index: unknown): boolean {

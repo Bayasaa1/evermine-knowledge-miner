@@ -31,7 +31,7 @@ export function EntityImage({ kind = "user", entityId, src, thumbnail, ownerAvat
   const image = candidates.find((candidate) => !failed.includes(candidate));
   const reject = (url: string) => setFailed((previous) => previous.includes(url) ? previous : [...previous, url]);
   return <span ref={element} className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground ${className}`}>
-    {image ? <img key={image} src={image} alt={name} loading="lazy" className={`h-full w-full object-cover ${imageClassName}`} style={imageStyle}
+    {image ? <img key={image} src={image} alt={name} loading="lazy" decoding="async" className={`h-full w-full object-cover ${imageClassName}`} style={imageStyle}
       onError={() => reject(image)} onLoad={(event) => { if (image.includes("i.ytimg.com/") && event.currentTarget.naturalWidth <= 120) reject(image); }} />
       : kind === "user" ? imageInitials(name) : kind === "video" ? <Video className="size-5" /> : kind === "room" ? <Users className="size-5" /> : <Bot className="size-5" />}
   </span>;

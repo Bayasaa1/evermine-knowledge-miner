@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
+import { BookmarkButton } from "@/components/social/social-bookmarks";
 import { EntityImage } from "@/components/entity-image";
 import { ShareSheet } from "@/components/share-sheet";
 import { matchesSharedVideo } from "@/lib/share-content";
@@ -1338,6 +1339,7 @@ function FeedCard({
           <Share2 className={railIcon} />
           <span className={railLabel}>Share</span>
         </Button>
+        {isActive && item.contentId && <BookmarkButton rail className={railBtn} item={{ kind: "video", id: item.contentId, title: item.title, image: item.poster, ...(item.projectId ? { projectId: item.projectId } : {}) }} />}
         {has("robot") && purchased && (
           <Button variant="ghost" type="button" onClick={onRobot} title={c.robot} aria-label={c.robot} className={railBtn}>
             <Bot className={railIcon} />

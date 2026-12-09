@@ -6,6 +6,7 @@
  * shows how many videos are being mined right now plus overall progress; it
  * disappears when nothing is running.
  */
+import { memo } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { MiningAutoResume } from "@/components/mining-auto-resume";
@@ -19,7 +20,7 @@ import { useAuth } from "@/hooks/use-auth";
 
 const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_user"];
 
-export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
+export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
   const { isAuthenticated, userId } = useAuth();
   const onFeed = useRouterState({ select: (s) => s.location.pathname === "/" });
   const fetchJobs = useServerFn(listMiningJobs);
@@ -30,7 +31,7 @@ export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
     // The job list is owner-scoped and 401s without a session.
     enabled: isAuthenticated && Boolean(userId),
     // Poll only while something is mining; idle accounts refresh on focus.
-    refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE.includes(j.status)) ? 8_000 : false),
+    refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE.includes(j.status)) ? 15_000 : false),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     // Keep the last known jobs on screen while a refetch is in flight, so the
@@ -67,4 +68,4 @@ export function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
     </Link>
     </>
   );
-}
+});

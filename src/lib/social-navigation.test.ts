@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hasInAppBack, socialParent, socialTabSearch } from "./social-navigation";
+import { accountTabSearch, hasInAppBack, socialParent, socialTabSearch } from "./social-navigation";
 import type { SocialPage } from "./social-page";
 
 const account: SocialPage["account"] = { id: "owner", username: "creator", name: "Creator", avatarUrl: null, bio: "", isOwner: false, isFollowing: false, isMutual: false, projects: 0, followers: 0, following: 0 };
@@ -29,4 +29,7 @@ test("social tabs survive URL navigation and reject invalid tabs", () => {
   assert.deepEqual(socialTabSearch({ __TSearchSchemaInput__: "TSearchSchemaInput", tab: "videos" }), { tab: "videos" });
   assert.deepEqual(socialTabSearch({ __TSearchSchemaInput__: "TSearchSchemaInput", tab: "saved" }), { tab: "saved" });
   assert.deepEqual(socialTabSearch({ __TSearchSchemaInput__: "TSearchSchemaInput", tab: "invalid" }), { tab: "projects" });
+});
+test("account profile defaults to Personas", () => {
+  assert.deepEqual(accountTabSearch({ __TSearchSchemaInput__: "TSearchSchemaInput" }), { tab: "personas" });
 });
