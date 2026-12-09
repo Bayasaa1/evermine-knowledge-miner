@@ -1,0 +1,1 @@
+- /profile is a visual social profile only; account, vault, API, people and earnings tools live in /settings (?panel=), because admin tools cluttered the profile.
