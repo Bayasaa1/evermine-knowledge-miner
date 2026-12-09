@@ -1,3 +1,7 @@
+# Selected security findings — December 9
+- [x] Block suspended administrators from privileged reads and writes; block suspended mining writes and worker execution. 411 tests pass; applied restrictive policies confirmed in the database; signed-in active admin dashboard reads successfully. Suspended authenticated end-to-end checks are unavailable because the sandbox cannot assume that role; policy and guard tests cover the rules.
+- [ ] Persona room cleanup scope awaits owner confirmation: restricting cleanup to owned rooms conflicts with the earlier all-chat deletion choice.
+
 # Video mining recovery — December 9
 - [x] Apply the video-only 3.5 Flash-Lite → 2.5 Flash chain with 25-second abortable attempts and immediate transient/model-error failover; preserve text choices, account keys and denial handling.
 - [x] Re-queue exactly the five identified stale jobs, preserving checkpoints; verify deployed atomic six-minute stale recovery and timestamp-checked writes without changing lease duration.

@@ -1,0 +1,2 @@
+CREATE POLICY "Active owners may insert mining jobs" ON public.mining_jobs AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id AND NOT public.is_banned(auth.uid()));
+CREATE POLICY "Active owners may update mining jobs" ON public.mining_jobs AS RESTRICTIVE FOR UPDATE TO authenticated USING (auth.uid() = user_id AND NOT public.is_banned(auth.uid())) WITH CHECK (auth.uid() = user_id AND NOT public.is_banned(auth.uid()));

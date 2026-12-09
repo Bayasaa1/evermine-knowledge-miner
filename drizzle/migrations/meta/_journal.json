@@ -491,6 +491,13 @@
       "when": 1796829038436,
       "tag": "0069_restrict_bookmark_table_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796829427647,
+      "tag": "0070_deny_suspended_mining_writes",
+      "breakpoints": true
     }
   ]
 }

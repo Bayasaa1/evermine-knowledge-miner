@@ -120,6 +120,14 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
       if (rowError) throw rowError;
       if (!job) return;
       const lease = candidate.updated_at;
+      // Claims use privileged access: recheck suspension before any mining call.
+      const { data: banned, error: banError } = await supabaseAdmin.rpc("is_banned", { _user_id: job.user_id });
+      if (banError || banned !== false) {
+        await supabaseAdmin.from("mining_jobs").update({ status: banError ? "queued" : "stopped" })
+          .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
+        if (banError) throw banError;
+        return;
+      }
       const recoverable = (job.attempts ?? 0) < MAX_ATTEMPTS ||
         /empty video analysis|cannot read properties|quota|gemini key|error code: 52\d|50[234]|timed? ?out|invalid argument|high demand|location is not supported/i.test(job.last_error ?? "");
       if (!recoverable) {

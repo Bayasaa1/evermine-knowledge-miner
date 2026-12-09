@@ -34,12 +34,7 @@ export type ControlSessionData = {
 export const getControlSession = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<ControlSessionData> => {
-    const { data: isAdmin, error: roleErr } = await context.supabase.rpc("has_role", {
-      _user_id: context.userId,
-      _role: "admin",
-    });
-    if (roleErr) throw new Error(roleErr.message);
-    if (!isAdmin) throw new Error("Forbidden");
+    await assertAdmin(context);
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
@@ -145,17 +140,13 @@ export type AdminUserRow = {
   createdAt: string;
 };
 
-/** Verifies the caller holds the admin role, else throws. */
+/** Verifies the caller holds the admin role and is not suspended. */
 async function assertAdmin(context: {
-  supabase: { rpc: (fn: "has_role", args: { _user_id: string; _role: "admin" }) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
+  supabase: { rpc: (fn: never, args: never) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
   userId: string;
 }) {
-  const { data, error } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
-    _role: "admin",
-  });
-  if (error) throw new Error(error.message);
-  if (!data) throw new Error("Forbidden");
+  const { assertActiveAdmin } = await import("./admin-access.server");
+  await assertActiveAdmin(context);
 }
 
 /** Full user roster with moderation flags. Super admin only. */
