@@ -49,6 +49,7 @@ const COPY = {
     empty: "No matches yet. Try another word.",
     start: "Start typing to search the whole Evermind network.",
     loading: "Searching…",
+    failed: "Search failed. Try again.", retry: "Try again",
   },
   mn: {
     title: "Хайлт",
@@ -63,6 +64,7 @@ const COPY = {
     empty: "Илэрц алга. Өөр үг оруулна уу.",
     start: "Хайхын тулд бичиж эхлээрэй.",
     loading: "Хайж байна…",
+    failed: "Хайлт амжилтгүй. Дахин оролдоно уу.", retry: "Дахин оролдох",
   },
   ko: {
     title: "검색",
@@ -77,12 +79,26 @@ const COPY = {
     empty: "결과가 없습니다. 다른 단어로 검색해 보세요.",
     start: "검색을 시작하려면 입력하세요.",
     loading: "검색 중…",
+    failed: "검색에 실패했습니다. 다시 시도해 주세요.", retry: "다시 시도",
   },
 };
 
 type Hit = SearchHit;
 
-async function loadIndex(offset: number): Promise<{ hits: Hit[]; more: boolean }> {
+async function loadIndex(offset: number, query: string, filter: Filter, signal: AbortSignal): Promise<{ hits: Hit[]; more: boolean }> {
+  if (query) {
+    const { data, error } = await supabase.rpc("search_visible_entities", { _query: query, _kind: filter, _offset: offset }).abortSignal(signal);
+    if (error) throw error;
+    const rows = data ?? [];
+    const hits: Hit[] = [];
+    for (const row of rows.slice(0, 24)) {
+      if (row.kind !== "personas" && row.kind !== "projects" && row.kind !== "videos" && row.kind !== "topics") continue;
+      hits.push({ id: row.id, kind: row.kind, title: row.title, subtitle: row.subtitle, tags: row.tags,
+        avatar: row.avatar, youtubeId: row.youtube_id, projectId: row.project_id, views: row.views,
+        url: row.url || (row.youtube_id ? `https://www.youtube.com/watch?v=${row.youtube_id}` : `https://ever-mind.dev/search?q=${encodeURIComponent(row.title)}`) });
+    }
+    return { hits, more: rows.length > 24 };
+  }
   const [projects, content, personas, outlines] = await Promise.all([
     supabase
       .from("projects")
@@ -163,6 +179,11 @@ function SearchPage() {
   const t = pickCopy(COPY, lang);
   const navigate = useNavigate();
   const [q, setQ] = useState(Route.useSearch().q);
+  const [query, setQuery] = useState(q.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(q.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [q]);
   const [filter, setFilter] = useState<Filter>("all");
   const { userId, loading: authLoading } = useAuth();
   const [recent, setRecent] = useState<string[]>([]);
@@ -187,14 +208,14 @@ function SearchPage() {
   const discover = !q.trim() && (filter === "all" || filter === "videos");
 
   const searchQuery = useInfiniteQuery({
-    queryKey: ["search-index", userId],
-    queryFn: ({ pageParam }) => loadIndex(pageParam),
+    queryKey: ["search-index", userId, query, filter],
+    queryFn: ({ pageParam, signal }) => loadIndex(pageParam, query, filter, signal),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => last.more ? pages.length * 24 : undefined,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   });
-  const isLoading = searchQuery.isPending;
+  const isLoading = searchQuery.isPending || query !== q.trim();
   const index = useMemo(() => [...new Map((searchQuery.data?.pages.flatMap((page) => page.hits) ?? []).map((hit) => [hit.id, hit])).values()], [searchQuery.data]);
 
   const [resultPage, setResultPage] = useState(1);
@@ -244,7 +265,8 @@ function SearchPage() {
           {popularTopics.length > 0 && <div aria-label={t.topics} className="mb-4 flex gap-2 overflow-x-auto pb-2">{popularTopics.map((hit) => <Button key={hit.id} variant="secondary" size="sm" className="shrink-0 rounded-full" onClick={() => chooseTopic(hit.title)}><Tag /><Localized text={hit.title} /></Button>)}</div>}
         </>}
         {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">{t.loading}</p>}
-        {!isLoading && !results.length && <p className="py-12 text-center text-sm text-muted-foreground">{t.empty}</p>}
+        {!isLoading && searchQuery.isError && <div className="py-12 text-center text-sm text-muted-foreground">{t.failed}<Button variant="link" onClick={() => void searchQuery.refetch()}>{t.retry}</Button></div>}
+        {!isLoading && !searchQuery.isError && !results.length && <p className="py-12 text-center text-sm text-muted-foreground">{t.empty}</p>}
 
         <SearchResults hits={results} discover={discover} onTopic={chooseTopic} onOpen={(hit) => {
           remember(q);

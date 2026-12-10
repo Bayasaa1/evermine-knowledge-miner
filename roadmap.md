@@ -403,6 +403,7 @@
 - [x] Verify privacy, persistence, tests and mobile/desktop layouts; 381 tests pass and signed-in browser flows completed without leftover Follow records
 
 ## Persona-first profile and mobile performance
+- [x] Verify and fix the three monitoring findings: global search paging, avatar fallback, Robot release metadata; 418 tests pass, old-project search and signed-in empty-directory photo fallback verified. Robot publishing was not performed on real user data.
 - [x] Persona-first three-column account grids and shared swipe carousels with restored position.
 - [x] Owner-private unified persona/project/video bookmarks.
 - [x] Cached social navigation, bounded grid rendering, gentle mining polling and secondary code splitting.

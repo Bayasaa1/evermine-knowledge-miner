@@ -2173,6 +2173,21 @@ export type Database = {
           version_num: number
         }[]
       }
+      search_visible_entities: {
+        Args: { _kind?: string; _offset?: number; _query: string }
+        Returns: {
+          avatar: string
+          id: string
+          kind: string
+          project_id: string
+          subtitle: string
+          tags: string[]
+          title: string
+          url: string
+          views: number
+          youtube_id: string
+        }[]
+      }
       set_room_member_role: {
         Args: { _member: string; _role: string }
         Returns: boolean

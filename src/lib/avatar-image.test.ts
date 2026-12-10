@@ -1,8 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { imageCandidates, imageIdentity, imageInitials, photoDimensions, validPhoto, videoThumbnail } from "./avatar-image";
+import { imageCandidates, imageIdentity, imageInitials, photoDimensions, validPhoto, videoThumbnail, resolvedImageCandidates } from "./avatar-image";
 
 describe("shared photos", () => {
+  test("an empty directory preserves a friend's already loaded avatar", () => {
+    assert.deepEqual(resolvedImageCandidates("user", [], "https://example.org/friend.webp"), ["https://example.org/friend.webp"]);
+  });
+  test("a nonempty directory still supplies the current shared photo", () => {
+    assert.deepEqual(resolvedImageCandidates("user", ["https://example.org/current.webp"], "https://example.org/old.webp"), ["https://example.org/current.webp"]);
+  });
   test("users prefer their current avatar, then their latest published thumbnail", () => {
     assert.deepEqual(imageCandidates("user", "https://example.org/me.webp", "https://example.org/video.jpg", "https://example.org/owner.jpg"), ["https://example.org/me.webp", "https://example.org/video.jpg"]);
   });

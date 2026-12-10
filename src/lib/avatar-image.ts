@@ -28,6 +28,11 @@ export function imageInitials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("").toLocaleUpperCase() || "?";
 }
 
+/** A denied/empty directory lookup must not discard an already authorized caller photo. */
+export function resolvedImageCandidates(kind: ImageKind, directory: string[] | undefined, custom?: string | null, latest?: string | null, owner?: string | null): string[] {
+  return directory?.length ? directory : imageCandidates(kind, custom, latest, owner);
+}
+
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_MAX_EDGE = 512;
 export function validPhoto(file: { type: string; size: number }): boolean {

@@ -22,6 +22,7 @@ import {
 import coverFounder from "@/assets/cover-founder.jpg";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { MasteryChallengeButton } from "@/components/mastery-challenge-panel";
+import { saveRobotRelease } from "@/lib/robot-spec-release";
 
 
 const copy = {
@@ -172,30 +173,13 @@ export function RobotDeploymentStudio({
   const saveSpecs = async (previous: { version: string } | null) => {
     const { data: auth } = await supabase.auth.getUser();
     const uid = auth.user?.id;
-    if (!uid) return;
-    const nodes = chunks.flatMap((c) => c.knowledgeNodes ?? []);
+    if (!uid) throw new Error(t.signIn);
     const seconds = chunks.reduce(
       (sum, c) => sum + Math.max(0, ...(c.knowledgeNodes ?? []).map((n) => toSeconds(n.timestamp_end))),
       0,
     );
-    const accuracy = nodes.length
-      ? (nodes.reduce((s, n) => s + (n.confidence_score ?? 0), 0) / nodes.length) * 100
-      : 0;
-    const m = /v?(\d+)\.(\d+)/.exec(previous?.version ?? "");
-    const version = m ? `v${m[1]}.${Number(m[2]) + 1}` : "v1.0";
-    await supabase.from("mind_specs").upsert(
-      {
-        user_id: uid,
-        mind_id: mindId,
-        training_hours: Number((seconds / 3600).toFixed(2)),
-        version,
-        accuracy_score: Number(accuracy.toFixed(1)),
-        compatibility: ["ROS 2", "Web Voice", "Video Call"],
-        changelog_notes: releaseNotes.trim(),
-        last_updated_at: new Date().toISOString(),
-      },
-      { onConflict: "mind_id" },
-    );
+    await saveRobotRelease({ userId: uid, mindId, seconds, previousVersion: previous?.version ?? null, notes: releaseNotes, updatedAt: new Date().toISOString() },
+      (row) => previous ? supabase.from("mind_specs").update(row).eq("mind_id", mindId).eq("user_id", uid) : supabase.from("mind_specs").insert(row));
   };
 
   const onPublish = async () => {
@@ -215,12 +199,13 @@ export function RobotDeploymentStudio({
     try {
       const next = await pushDeployment({ data: { mindId, title: mindTitle, pkg } });
       setDeployment(next);
-      const { data: prior } = await supabase
+      const { data: prior, error: priorError } = await supabase
         .from("mind_specs")
         .select("version")
         .eq("mind_id", mindId)
         .maybeSingle();
-      await saveSpecs(prior ?? null).catch(() => undefined);
+      if (priorError) throw new Error(priorError.message);
+      await saveSpecs(prior ?? null);
       // Publishing a mind renders it straight onto the global Home Feed.
       await publishToFeed({
         id: `local:${mindId}`,

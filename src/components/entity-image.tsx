@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { useQuery } from "@tanstack/react-query";
 import { Bot, Users, Video } from "lucide-react";
 import { loadAvatarImages } from "@/lib/avatar-directory";
-import { imageCandidates, imageInitials, type ImageKind } from "@/lib/avatar-image";
+import { resolvedImageCandidates, imageInitials, type ImageKind } from "@/lib/avatar-image";
 
 export const ImageAccountContext = createContext<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
@@ -27,7 +27,7 @@ export function EntityImage({ kind = "user", entityId, src, thumbnail, ownerAvat
     enabled: ready && visible && !!entityId && kind !== "room" && kind !== "video",
     staleTime: 60_000, refetchOnWindowFocus: true, retry: false,
   });
-  const candidates = data ?? imageCandidates(kind, src, thumbnail, ownerAvatar);
+  const candidates = resolvedImageCandidates(kind, data, src, thumbnail, ownerAvatar);
   const image = candidates.find((candidate) => !failed.includes(candidate));
   const reject = (url: string) => setFailed((previous) => previous.includes(url) ? previous : [...previous, url]);
   return <span ref={element} className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden bg-muted text-muted-foreground ${className}`}>
