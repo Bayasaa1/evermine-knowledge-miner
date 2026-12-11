@@ -9,6 +9,8 @@ import { formatDuration, jobParts, jobProgress, orderMiningQueue, type MiningJob
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { nativePlaybackUrls } from "@/lib/native-mining.functions";
+import { latestMiningError } from "@/lib/mining-error-label";
+import { MINING_LEASE_STALE_MS } from "@/lib/mining-jobs";
 
 const COPY = {
   en: {
@@ -30,7 +32,8 @@ const COPY = {
     continueNow: "Continue now",
     showParts: "Show parts",
     clear: "Clear history",
-    wake: "⚡ Resume abandoned / delayed jobs",
+    wake: "⚡ Resume / Retry Stuck Jobs",
+    lastError: "Latest error",
     kept: "Finished runs are only history — clearing them never deletes your mined Minds.",
   },
   mn: {
@@ -52,7 +55,8 @@ const COPY = {
     continueNow: "Одоо үргэлжлүүлэх",
     showParts: "Хэсгүүдийг харах",
     clear: "Түүх цэвэрлэх",
-    wake: "⚡ Зогссон / хойшилсон ажлыг сэргээх",
+    wake: "⚡ Гацсан ажлыг сэргээх / дахин оролдох",
+    lastError: "Сүүлийн алдаа",
     kept: "Дууссан бичлэгүүд зөвхөн түүх — цэвэрлэсэн ч олборлосон Mind устахгүй.",
   },
   ko: {
@@ -74,7 +78,8 @@ const COPY = {
     continueNow: "지금 계속",
     showParts: "파트 보기",
     clear: "기록 지우기",
-    wake: "⚡ 중단·지연된 작업 재개",
+    wake: "⚡ 멈춘 작업 재개 / 재시도",
+    lastError: "최근 오류",
     kept: "완료된 작업은 기록일 뿐이며, 지워도 채굴된 Mind는 삭제되지 않습니다.",
   },
 } as const;
@@ -193,6 +198,8 @@ export function MiningMonitor({ lang = "en", embedded = false }: { lang?: Lang; 
     return { live: l, past: p };
   }, [jobs]);
 
+  const latestError = useMemo(() => (mounted ? latestMiningError(jobs.filter((j) => LIVE.includes(j.status) || j.status === "error"), MINING_LEASE_STALE_MS) : null), [jobs, mounted]);
+
   const overall = useMemo(() => {
     if (live.length === 0) return 0;
     const total = live.reduce((s, j) => s + Math.max(1, j.totalChunks), 0);
@@ -297,6 +304,12 @@ export function MiningMonitor({ lang = "en", embedded = false }: { lang?: Lang; 
         <p className="text-sm text-muted-foreground">{t.none}</p>
       ) : null}
 
+      {latestError ? (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+          <p className="min-w-0"><span className="font-semibold">{t.lastError}: </span><span className="rounded bg-destructive/10 px-1 font-mono">{latestError.code}</span> <span className="break-words text-muted-foreground">{latestError.message}</span></p>
+        </div>
+      ) : null}
       <button
         type="button"
         disabled={wake.isPending}

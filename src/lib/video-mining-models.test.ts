@@ -51,6 +51,7 @@ test("provider denial never switches models", async () => {
   assert.equal(attempts, 1);
 });
 test("real Gemini video call forwards cancellation and bypasses legacy discovery on 404", async () => {
+  (await import("./video-mining-models")).resetVideoModelBreaker();
   const originalFetch = globalThis.fetch;
   const urls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -69,4 +70,24 @@ test("real Gemini video call forwards cancellation and bypasses legacy discovery
     assert.ok(urls[0]?.includes("/gemini-3.5-flash-lite:generateContent"));
     assert.ok(urls[1]?.includes("/gemini-2.5-flash:generateContent"));
   } finally { globalThis.fetch = originalFetch; }
+});test("a model with 3 consecutive 503s is skipped for 3 minutes", async () => {
+  const { resetVideoModelBreaker } = await import("./video-mining-models");
+  resetVideoModelBreaker();
+  let t = 0;
+  const clock = () => t;
+  const seen: string[] = [];
+  const failFirst = async (model: string) => {
+    seen.push(model);
+    if (model === VIDEO_MINING_MODELS[0]) throw Object.assign(new Error("busy"), { status: 503 });
+    return "ok";
+  };
+  for (let i = 0; i < 3; i++) await runVideoMiningModels(failFirst, 1000, clock);
+  seen.length = 0;
+  await runVideoMiningModels(failFirst, 1000, clock);
+  assert.deepEqual(seen, [VIDEO_MINING_MODELS[1]]);
+  t = 3 * 60_000 + 1;
+  seen.length = 0;
+  await runVideoMiningModels(failFirst, 1000, clock);
+  assert.deepEqual(seen, [...VIDEO_MINING_MODELS]);
+  resetVideoModelBreaker();
 });

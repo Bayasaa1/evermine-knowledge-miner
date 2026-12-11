@@ -382,15 +382,16 @@ function isBusyError(error: unknown): boolean {
 /** Short rest for a busy key, an hour for a used-up one. */
 function limitCooldown(error: unknown): { status: "ok" | "exhausted"; until: string } {
   if (isBusyError(error)) return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
+  // A 429 rests that key for 60s so the next of the account's keys takes over.
   const minute = error instanceof UserAiError && error.code === "rate_minute";
   if (minute) {
-    const ms = 20_000;
+    const ms = 60_000;
     return { status: "ok", until: new Date(Date.now() + ms).toISOString() };
   }
   // Free-tier Gemini 429s are almost always per-minute bursts, not a used-up
   // day: rest briefly and stay "ok" so the key is never shown as dead.
   if (error instanceof GeminiHttpError && error.status === 429) {
-    return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
+    return { status: "ok", until: new Date(Date.now() + 60_000).toISOString() };
   }
   return { status: "exhausted", until: new Date(Date.now() + 20 * 60 * 1000).toISOString() };
 }
