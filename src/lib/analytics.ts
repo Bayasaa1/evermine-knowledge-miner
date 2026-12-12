@@ -129,10 +129,6 @@ export async function recordGrowth(delta: Omit<GrowthEvent, "at">): Promise<void
   await mutate((a) => ({ ...a, growth: [...a.growth, { at: Date.now(), ...delta }].slice(-500) }));
 }
 
-export async function requestPayout(amount: number, currency: string): Promise<Analytics> {
-  return mutate((a) => ({ ...a, payouts: [...a.payouts, { at: Date.now(), amount, currency }].slice(-100) }));
-}
-
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function sessionMinutes(s: EngagementSession, now = Date.now()): number {

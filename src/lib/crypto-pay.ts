@@ -76,7 +76,9 @@ export function parsePolygonTransfer(
   for (const l of logs) {
     if (l.address.toLowerCase() !== USDT_CONTRACT.usdt_polygon) continue;
     if ((l.topics[0] || "").toLowerCase() !== TRANSFER_TOPIC || l.topics.length < 3) continue;
-    const to = `0x${l.topics[2]!.slice(-40)}`.toLowerCase();
+    const topic = l.topics[2];
+    if (!topic) continue;
+    const to = `0x${topic.slice(-40)}`.toLowerCase();
     if (to !== wallet.toLowerCase()) continue;
     return { token: l.address, to, amountUnits: BigInt(l.data) };
   }

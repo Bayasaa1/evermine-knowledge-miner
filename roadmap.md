@@ -1,3 +1,9 @@
+# Crypto-only direct payments
+- [x] Add owner wallets, private payment intents, atomic replay-safe 30-day entitlement confirmation and paid-price guards; browser write/confirmation privileges denied.
+- [x] Replace legacy checkout and custodial screens with five-network checkout, payout wallets and subscription renewals; retire custodial sending and preserve historical records.
+- [x] Verify RLS and real allocation/confirmation logic on isolated records; 446 tests pass. Signed-in owner wallet and monthly price saves read back, buyer checkout shows exact amount, QR and timer and remains locked without payment; mobile/desktop checks pass. Test records removed. Automatic compilation clean; manual typecheck not run under platform rules.
+- [ ] Verify funded transfers on all five networks and a live paid renewal — requires real payment evidence; no customer funds or AI quota spent.
+
 # Mining progress controls — December 12
 - [x] Remove master/per-job Resume, Retry, Continue Now and Mine Next controls without changing mining execution or permissions.
 - [x] Move saved error details into a collapsed-by-default, localized Show/Hide Log. Signed-in mobile/desktop checks confirm real saved error visibility only when opened; 429 tests pass, compilation clean.

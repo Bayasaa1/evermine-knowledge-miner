@@ -19,6 +19,8 @@ export type SocialAccount = {
 };
 
 export type SocialPersona = {
+  price?: number;
+  currency?: string;
   projectCount?: number;
   id: string;
   name: string;

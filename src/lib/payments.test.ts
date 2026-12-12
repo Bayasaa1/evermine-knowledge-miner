@@ -10,7 +10,7 @@ test("payment reference is EVM- plus 5 unambiguous characters", () => {
 test("only approved orders count as earned; submitted is pending", () => {
   const s = summarizeSales([{ amount: 100, status: "approved" }, { amount: 50, status: "submitted" }, { amount: 30, status: "revoked" }]);
   assert.equal(s.gross, 100);
-  assert.equal(s.net, 80);
+  assert.equal(s.net, 100);
   assert.equal(s.pending, 50);
 });
 
@@ -21,14 +21,14 @@ test("30,000 MNT and 10 USD stay separate in earned and pending totals", () => {
     { amount: 5, currency: "usd", status: "submitted" },
     { amount: 2, currency: "USDT", status: "approved" },
   ]), [
-    { currency: "MNT", gross: 30_000, net: 24_000, pending: 0 },
-    { currency: "USD", gross: 10, net: 8, pending: 5 },
-    { currency: "USDT", gross: 2, net: 1.6, pending: 0 },
+    { currency: "MNT", gross: 30_000, net: 30_000, pending: 0 },
+    { currency: "USD", gross: 10, net: 10, pending: 5 },
+    { currency: "USDT", gross: 2, net: 2, pending: 0 },
   ]);
 });
 
-test("QR and Stripe links must be https", () => {
+test("External links must be https", () => {
   assert.equal(isSafeHttpsUrl("javascript:alert(1)"), false);
   assert.equal(isSafeHttpsUrl("http://x.com"), false);
-  assert.equal(isSafeHttpsUrl("https://buy.stripe.com/abc"), true);
+  assert.equal(isSafeHttpsUrl("https://example.com/payment"), true);
 });

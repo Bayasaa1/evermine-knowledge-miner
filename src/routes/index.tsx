@@ -609,7 +609,7 @@ function HomeFeed() {
     void refreshPurchases();
   }, [refreshPurchases]);
 
-  const subscribe = async (item: FeedItem, plan: PlanLength = "lifetime") => {
+  const subscribe = async (item: FeedItem, plan: PlanLength = "month") => {
     if (!user) {
       toast.error(c.signIn);
       void navigate({ to: "/auth" });
@@ -624,7 +624,7 @@ function HomeFeed() {
       toast.error(error.includes("Checkout is not connected") ? c.checkoutSoon : error);
       return;
     }
-    setOwned((s) => ({ ...s, [key]: true }));
+    await refreshPurchases();
     toast.success(`${c.subscribed} — ${item.creator}`);
   };
 
@@ -654,7 +654,7 @@ function HomeFeed() {
       setPlanPicker(item);
       return;
     }
-    void subscribe(item, "lifetime");
+    void subscribe(item, "month");
   };
 
   const runPrimary = (item: FeedItem) => {

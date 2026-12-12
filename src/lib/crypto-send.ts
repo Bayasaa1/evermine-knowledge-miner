@@ -1,4 +1,4 @@
-/** Pure payout guards shared by the hot-wallet sender and its tests. */
+/** Read-only guards for legacy payment records; no sending implementation exists. */
 import { isCryptoNetwork, isPayoutAddress } from "./crypto-pay";
 
 /** Hard ceiling for one automatic payout; HOT_WALLET_MAX_PAYOUT may lower or raise it. */
@@ -39,7 +39,7 @@ export function checkPayout(
   return { ok: true };
 }
 
-/** Constant-time bearer check for the payout trigger; empty secrets never authorize. */
+/** Constant-time bearer check for scheduled work; empty secrets never authorize. */
 export function isAuthorizedCaller(authHeader: string | null, secret: string | undefined): boolean {
   if (!secret) return false;
   const token = /^Bearer ([^\s,]+)$/.exec(authHeader ?? "")?.[1];

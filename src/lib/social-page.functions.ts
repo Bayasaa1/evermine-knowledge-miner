@@ -21,5 +21,10 @@ export const readSocialPage = createServerFn({ method: "GET" })
     });
     const { data: page, error } = await client.rpc("get_social_page_batch", { _kind: data.kind, _key: data.key, _offset: Math.max(0, Math.floor(data.offset ?? 0)) });
     if (error) throw new Error(error.message);
-    return (page as SocialPage | null) ?? null;
+    const result = (page as SocialPage | null) ?? null;
+    if (result?.persona) {
+      const { data: pricing } = await client.from("creator_personas").select("price,currency").eq("id", result.persona.id).maybeSingle();
+      if (pricing) result.persona = { ...result.persona, price: Number(pricing.price), currency: pricing.currency };
+    }
+    return result;
   });

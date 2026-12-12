@@ -57,7 +57,7 @@ export type CheckoutRequest = {
 };
 
 /** Opens the checkout modal (mounted once by <CheckoutHost />) and waits for it to close.
- *  Paid access is never granted here: it unlocks only after the creator approves the payment. */
+ *  Paid access is never granted here: it unlocks only after the server verifies the direct payment on-chain. */
 export function openCheckout(input: { mindId: string; category: CreationCategory; plan?: PlanLength }): Promise<{ error: string | null }> {
   if (typeof window === "undefined") return Promise.resolve({ error: "Checkout is unavailable" });
   return new Promise((resolve) => {

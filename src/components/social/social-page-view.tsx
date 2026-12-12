@@ -1,9 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, Bot, Copy, ExternalLink, Flag, MessageCircle, MoreHorizontal, Play, Plus, Settings, Share2, Star, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Bookmark, Bot, Copy, DollarSign, ExternalLink, Flag, MessageCircle, MoreHorizontal, Play, Plus, Settings, Share2, Star, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cryptoPaymentCopy } from "@/lib/crypto-payment-copy";
+const CreatorCryptoPricing = lazy(() => import("@/components/crypto-payment-settings").then(m => ({ default: m.CreatorCryptoPricing })));
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useSocialMore } from "@/components/social/use-social-more";
 import { SocialCarousel } from "@/components/social/social-carousel";
@@ -67,6 +70,7 @@ const COPY = {
 export function SocialPageView({ page, selectedTab = "personas", onTabChange }: { page: SocialPage; selectedTab?: SocialTab; onTabChange?: (tab: SocialTab) => void }) {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
+  const paymentT = pickCopy(cryptoPaymentCopy, lang);
   const { userId } = useAuth();
   const navigate = useNavigate();
   const router = useRouter();
@@ -78,6 +82,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
   const [sharing, setSharing] = useState(false);
   const [talk, setTalk] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [pricingOpen, setPricingOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [connectionTab, setConnectionTab] = useState<ConnectionDirection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,6 +98,9 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
       ? { kind: "mind", id: page.persona?.id ?? "", mindId, title: name, handle: account.username, image, url: `/persona/${page.persona?.id ?? ""}` }
       : { kind: "project", id: page.project?.id ?? "", mindId, title: name, creator: page.project?.creatorName, handle: account.username, image, personaId: page.project?.personaId, projectId: page.project?.id, url: `/project/${page.project?.id ?? ""}` };
   const paidProject = page.projects.find((project) => Number(project.price) > 0);
+  const paidTarget = page.kind === "persona" && Number(page.persona?.price) > 0
+    ? { mindId: `persona:${page.persona?.id}`, title: page.persona?.name ?? name }
+    : paidProject ? { mindId: `project:${paidProject.id}`, title: paidProject.title } : null;
   const pageKey = page.kind === "account" ? account.username : page.kind === "persona" ? page.persona?.id : page.project?.id;
 
   const more = useSocialMore(page, pageKey ?? "");
@@ -118,12 +126,12 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
   };
   const subscribeToPaid = async () => {
     if (!userId) { toast.error(t.signin); await navigate({ to: "/auth" }); return; }
-    if (!paidProject || busy) return;
+    if (!paidTarget || busy) return;
     setBusy(true);
     try {
-      const result = await purchaseMind({ mindId: `project:${paidProject.id}`, category: "knowledge", plan: "lifetime" });
+      const result = await purchaseMind({ mindId: paidTarget.mindId, category: "knowledge", plan: "month" });
       if (result.error) throw new Error(result.error);
-      toast.success(`${t.subscribe} — ${paidProject.title}`);
+      toast.success(`${t.subscribe} — ${paidTarget.title}`);
     } catch { toast.error(t.failed); }
     finally { setBusy(false); }
   };
@@ -193,10 +201,12 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
             <Button className="flex-1" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>
           </> : <>
             <Button className="flex-1" disabled={busy} onClick={() => void socialAction()}>{account.isFollowing ? <UserCheck /> : <UserPlus />}{account.isFollowing ? t.followed : t.follow}</Button>
-            {paidProject && <Button variant="outline" className="flex-1" disabled={busy} onClick={() => void subscribeToPaid()}>{t.subscribe}</Button>}
+            {paidTarget && <Button variant="outline" className="flex-1" disabled={busy} onClick={() => void subscribeToPaid()}>{t.subscribe}</Button>}
             <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void startChat()}><MessageCircle />{t.chat}</Button>
           </> : <>
             <Button className="flex-1" onClick={() => setTalk(true)}><MessageCircle />{page.kind === "persona" ? t.talkPersona : t.talkProject}</Button>
+            {paidTarget && !account.isOwner && <Button variant="outline" disabled={busy} onClick={() => void subscribeToPaid()}>{t.subscribe}</Button>}
+            {account.isOwner && <Button variant="outline" size="icon" aria-label={paymentT.pricing} title={paymentT.pricing} onClick={() => setPricingOpen(true)}><DollarSign /></Button>}
             <Button variant="secondary" onClick={() => setSharing(true)}><Share2 />{t.share}</Button>
             <BookmarkButton item={{ kind: page.kind === "persona" ? "persona" : "project", id: pageKey ?? "", title: name, image }} />
           </>}
@@ -225,6 +235,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
       </>}
 
     </div>
+    {account.isOwner && mindId && pricingOpen && <Dialog open onOpenChange={setPricingOpen}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>{paymentT.pricing}</DialogTitle></DialogHeader><Suspense fallback={null}><CreatorCryptoPricing lang={lang} target={{ id: pageKey ?? "", type: page.kind === "persona" ? "persona" : "project", title: name, price: Number(page.kind === "persona" ? page.persona?.price ?? 0 : page.project?.price ?? 0) }} onSaved={() => { setPricingOpen(false); void refresh(); }} /></Suspense></DialogContent></Dialog>}
     {sharing && <ShareModal open onClose={() => setSharing(false)} content={content} />}
     {mindId && <TalkToMindModal open={talk} onClose={() => setTalk(false)} mindId={mindId} mindName={name} />}
     {page.kind === "account" && <AccountConnectionsSheet accountId={account.id} accountName={account.name} open={connectionTab !== null} initialTab={connectionTab ?? "followers"} onOpenChange={(open) => { if (!open) setConnectionTab(null); }} onFollowChange={(_id, following) => {

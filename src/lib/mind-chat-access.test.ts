@@ -6,7 +6,7 @@ import { canChatWithMind } from "./mind-chat-access.server";
 const PROJECT = "11111111-1111-4111-8111-111111111111";
 const PERSONA = "22222222-2222-4222-8222-222222222222";
 type Row = Record<string, unknown>;
-function database(projects: Row[] = [], purchases: Row[] = [], fail = false) {
+function database(projects: Row[] = [], purchases: Row[] = [], fail = false, personas: Row[] = [], subscriptions: Row[] = []) {
   return { from(table: string) {
     const filters: [string, unknown][] = [];
     const query = {
@@ -17,7 +17,7 @@ function database(projects: Row[] = [], purchases: Row[] = [], fail = false) {
     };
     function execute() {
       if (table === "mind_purchases") assert.ok(filters.some(([key, value]) => key === "user_id" && value === "viewer"));
-      const rows = table === "projects" ? projects : purchases;
+      const rows = table === "projects" ? projects : table === "creator_personas" ? personas : table === "subscriptions" ? subscriptions : purchases;
       return { data: rows.filter(row => filters.every(([key, value]) => row[key] === value)), error: fail ? new Error("Unavailable") : null };
     }
     return query;
@@ -49,4 +49,11 @@ test("missing, unpublished and unavailable projects fail closed", async () => {
   assert.equal(await canChatWithMind(database([{ ...project(), published: false }]), "viewer", `project:${PROJECT}`), false);
   assert.equal(await canChatWithMind(database([project("open")], [], true), "viewer", `project:${PROJECT}`), false);
   assert.equal(await canChatWithMind(database([], [purchase("mind_horsemaster")], true), "viewer", "mind_horsemaster"), false);
+});
+test("paid persona requires a current verified persona subscription without changing legacy project grants", async () => {
+  const persona = { id: PERSONA, user_id: "owner", price: 5 };
+  const subscription = { id: "confirmed", user_id: "viewer", target_type: "persona", target_id: PERSONA, expires_at: "2099-01-01" };
+  assert.equal(await canChatWithMind(database([project()], [], false, [persona]), "viewer", `persona:${PERSONA}`), false);
+  assert.equal(await canChatWithMind(database([project()], [], false, [persona], [{ ...subscription, expires_at: "2000-01-01" }]), "viewer", `persona:${PERSONA}`), false);
+  assert.equal(await canChatWithMind(database([project()], [], false, [persona], [subscription]), "viewer", `persona:${PERSONA}`), true);
 });

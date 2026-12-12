@@ -512,6 +512,20 @@
       "when": 1797037608700,
       "tag": "0072_mining_control_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797090728809,
+      "tag": "0073_direct_crypto_creator_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1797091151460,
+      "tag": "0074_harden_direct_crypto_confirmation",
+      "breakpoints": true
     }
   ]
 }

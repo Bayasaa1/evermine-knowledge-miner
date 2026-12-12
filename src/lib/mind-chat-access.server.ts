@@ -14,13 +14,24 @@ export async function canChatWithMind(client: SupabaseClient, userId: string, mi
   const id = mindDatabaseId(mindId);
   if (!id || (!mindId.startsWith("project:") && !mindId.startsWith("persona:"))) return true;
   const persona = mindId.startsWith("persona:");
+  // A newly paid persona requires its own verified pass; legacy free personas keep project-level guards.
+  let personaPass = false;
+  if (persona) {
+    const { data: owner, error: ownerError } = await client.from("creator_personas").select("user_id,price").eq("id", id).maybeSingle();
+    if (ownerError) return false;
+    if (owner && Number(owner.price) > 0 && owner.user_id !== userId) {
+      const { data: pass, error } = await client.from("subscriptions").select("id,expires_at").eq("user_id", userId).eq("target_type", "persona").eq("target_id", id).maybeSingle();
+      personaPass = !error && !!pass && (!pass.expires_at || Date.parse(pass.expires_at) > Date.now());
+      if (!personaPass) return false;
+    }
+  }
   let query = client.from("projects").select("id,user_id,chat_access,published");
   query = persona ? query.eq("persona_id", id).eq("published", true) : query.eq("id", id);
   const { data, error } = await query;
   if (error || !data?.length) return false;
   for (const project of data) {
     if (!project.published) return false;
-    if (project.user_id !== userId && project.chat_access === "subscribers" && !await activePurchase(`project:${project.id}`)) return false;
+    if (project.user_id !== userId && project.chat_access === "subscribers" && !personaPass && !await activePurchase(`project:${project.id}`)) return false;
   }
   return true;
 }

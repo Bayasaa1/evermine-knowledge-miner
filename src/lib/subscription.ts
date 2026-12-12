@@ -1,14 +1,13 @@
 /**
  * Direct creator subscription model (OnlyFans style): the creator offers one or
  * more plan lengths (1 month, 3 months, 1 year, lifetime), each with its own
- * price. The platform keeps a flat 20% commission and the rest is paid out to
- * the creator.
+ * price. New purchases use direct creator-wallet payments and 30-day passes.
  */
 import { supabase } from "@/integrations/supabase/client";
 import { idbGet, idbSet, STORES } from "./store";
 import { scopedKey, whenScopeReady } from "./user-scope";
 
-export const PLATFORM_COMMISSION = 0.2;
+export const PLATFORM_COMMISSION = 0;
 
 /**
  * No price caps: creators type any price they want. 0 means free access.
@@ -40,7 +39,7 @@ export type SubscriptionPlan = {
   currency: string;
   /** Short pitch shown on the subscribe button / paywall. */
   perks: string;
-  /** Stripe Connect account status for payouts. */
+  /** Legacy connection metadata retained only for saved-plan compatibility. */
   connect: { status: "not_connected" | "pending" | "connected"; accountId: string; email: string };
 };
 
@@ -103,7 +102,7 @@ export function normalizePlan(raw: unknown): SubscriptionPlan {
 
 /** Lengths this plan actually sells, in display order. */
 export function offeredTiers(tiers: PlanTiers): Array<{ length: PlanLength; price: number }> {
-  return PLAN_LENGTHS.filter((l) => tiers[l]?.enabled).map((l) => ({ length: l, price: tiers[l].price }));
+  return (["month"] as const).filter((l) => tiers[l]?.enabled).map((l) => ({ length: l, price: tiers[l].price }));
 }
 
 /** When a plan bought now runs out. `null` = lifetime / never expires. */
@@ -117,7 +116,7 @@ export function expiryFor(length: PlanLength, from = new Date()): string | null 
 
 export type Split = { gross: number; commission: number; net: number };
 
-/** Splits a charge into the 20% platform commission and the creator payout. */
+/** Creator receives the full payment; Evermind takes no commission. */
 export function splitRevenue(price: number, subscribers = 1): Split {
   const gross = Math.max(0, price) * Math.max(0, subscribers);
   const commission = round2(gross * PLATFORM_COMMISSION);
@@ -159,20 +158,12 @@ async function publishPlanToProjects(plan: SubscriptionPlan): Promise<void> {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
     const tiers = plan.enabled ? plan.tiers : createTiers(0);
-    await supabase
+    const { error } = await supabase
       .from("projects")
-      .update({ plan_tiers: { enabled: plan.enabled, currency: plan.currency, ...tiers } })
+      .update({ plan_tiers: { enabled: plan.enabled, currency: "USD", ...tiers } })
       .eq("user_id", auth.user.id);
-  } catch {
-    // Offline or signed out: the local copy is still saved.
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    throw error;
   }
-}
-
-/** Local Stripe Connect onboarding stub — flips the account to "connected" on this device. */
-export function connectStripeAccount(email: string): SubscriptionPlan["connect"] {
-  return {
-    status: "connected",
-    accountId: `acct_${Math.random().toString(36).slice(2, 12)}`,
-    email: email.trim(),
-  };
 }

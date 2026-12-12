@@ -431,11 +431,13 @@ export type Database = {
           avatar_url: string | null
           bio: string
           created_at: string
+          currency: string
           greeting: string
           handle: string
           id: string
           is_active: boolean
           name: string
+          price: number
           social_links: NonNullable<Json>
           tags: string[]
           updated_at: string
@@ -446,11 +448,13 @@ export type Database = {
           avatar_url?: string | null
           bio?: string
           created_at?: string
+          currency?: string
           greeting?: string
           handle?: string
           id?: string
           is_active?: boolean
           name?: string
+          price?: number
           social_links?: NonNullable<Json>
           tags?: string[]
           updated_at?: string
@@ -460,11 +464,13 @@ export type Database = {
           avatar_url?: string | null
           bio?: string
           created_at?: string
+          currency?: string
           greeting?: string
           handle?: string
           id?: string
           is_active?: boolean
           name?: string
+          price?: number
           social_links?: NonNullable<Json>
           tags?: string[]
           updated_at?: string
@@ -513,6 +519,89 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      creator_wallets: {
+        Row: {
+          id: string
+          is_enabled: boolean
+          network: string
+          updated_at: string
+          user_id: string
+          wallet_address: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          is_enabled?: boolean
+          network: string
+          updated_at?: string
+          user_id: string
+          wallet_address: string
+        }
+        Update: {
+          id?: string
+          is_enabled?: boolean
+          network?: string
+          updated_at?: string
+          user_id?: string
+          wallet_address?: string
+        }
+        Relationships: []
+      }
+      crypto_payment_intents: {
+        Row: {
+          agreement_version: string
+          base_amount_usd: number
+          buyer_id: string
+          created_at: string
+          creator_id: string
+          expected_token_amount: number
+          expires_at: string
+          id: string
+          network: string
+          recipient_address: string
+          status: string
+          target_id: string
+          target_type: string
+          tx_hash: string | null
+          verified_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          agreement_version?: string
+          base_amount_usd: number
+          buyer_id: string
+          created_at?: string
+          creator_id: string
+          expected_token_amount: number
+          expires_at?: string
+          id?: string
+          network: string
+          recipient_address: string
+          status?: string
+          target_id: string
+          target_type: string
+          tx_hash?: string | null
+          verified_at?: string | null
+        }
+        Update: {
+          agreement_version?: string
+          base_amount_usd?: number
+          buyer_id?: string
+          created_at?: string
+          creator_id?: string
+          expected_token_amount?: number
+          expires_at?: string
+          id?: string
+          network?: string
+          recipient_address?: string
+          status?: string
+          target_id?: string
+          target_type?: string
+          tx_hash?: string | null
+          verified_at?: string | null
+        }
+        Relationships: []
       }
       crypto_payouts: {
         Row: {
@@ -739,6 +828,7 @@ export type Database = {
           expires_at: string | null
           id: string
           mind_id: string
+          payment_intent_id: string | null
           plan: string
           price: number
           updated_at: string
@@ -752,6 +842,7 @@ export type Database = {
           expires_at?: string | null
           id?: string
           mind_id: string
+          payment_intent_id?: string | null
           plan?: string
           price?: number
           updated_at?: string
@@ -764,12 +855,21 @@ export type Database = {
           expires_at?: string | null
           id?: string
           mind_id?: string
+          payment_intent_id?: string | null
           plan?: string
           price?: number
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "mind_purchases_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       mind_qa: {
         Row: {
@@ -1640,6 +1740,51 @@ export type Database = {
         }
         Relationships: []
       }
+      subscriptions: {
+        Row: {
+          created_at: string
+          creator_id: string
+          expires_at: string | null
+          id: string
+          payment_intent_id: string | null
+          target_id: string
+          target_type: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          creator_id: string
+          expires_at?: string | null
+          id?: string
+          payment_intent_id?: string | null
+          target_id: string
+          target_type: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string
+          expires_at?: string | null
+          id?: string
+          payment_intent_id?: string | null
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_payment_intent_id_fkey"
+            columns: ["payment_intent_id"]
+            isOneToOne: false
+            referencedRelation: "crypto_payment_intents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       update_reads: {
         Row: {
           id: string
@@ -2053,6 +2198,41 @@ export type Database = {
         Args: { _friend: string; _room: string }
         Returns: undefined
       }
+      allocate_crypto_intent: {
+        Args: {
+          _address: string
+          _buyer: string
+          _creator: string
+          _network: string
+          _target_id: string
+          _target_type: string
+          _tokens: number
+          _usd: number
+        }
+        Returns: {
+          agreement_version: string
+          base_amount_usd: number
+          buyer_id: string
+          created_at: string
+          creator_id: string
+          expected_token_amount: number
+          expires_at: string
+          id: string
+          network: string
+          recipient_address: string
+          status: string
+          target_id: string
+          target_type: string
+          tx_hash: string | null
+          verified_at: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "crypto_payment_intents"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       block_user: { Args: { _other: string }; Returns: boolean }
       cancel_my_queued_mining: {
         Args: Record<PropertyKey, never>
@@ -2088,6 +2268,26 @@ export type Database = {
       complete_room_question: {
         Args: { _message: string; _room: string }
         Returns: undefined
+      }
+      confirm_crypto_intent: {
+        Args: { _intent_id: string; _paid_at: string; _tx_hash: string }
+        Returns: {
+          created_at: string
+          creator_id: string
+          expires_at: string | null
+          id: string
+          payment_intent_id: string | null
+          target_id: string
+          target_type: string
+          updated_at: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "subscriptions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       finish_room_turn: {
         Args: {

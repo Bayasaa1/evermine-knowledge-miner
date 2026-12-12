@@ -1,4 +1,4 @@
-/** Sends queued hot-wallet payouts (creator shares + cold-wallet sweeps). Cron-only. */
+/** Retired payment schedule; no fund transfers or wallet keys are used. */
 import { createFileRoute } from "@tanstack/react-router";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
@@ -11,9 +11,8 @@ export const Route = createFileRoute("/api/public/cron/crypto-payouts")({
           const { isAuthorizedCaller } = await import("@/lib/crypto-send");
           if (!isAuthorizedCaller(request.headers.get("authorization"), process.env["MINING_CRON_SECRET"])) return denied;
         }
-        const { processPayouts } = await import("@/lib/crypto-send.server");
-        const r = await processPayouts(5);
-        return new Response(JSON.stringify({ ok: true, ...r }), { headers: { "content-type": "application/json" } });
+        // Compatibility endpoint for old schedules: direct payments never send funds.
+        return new Response(JSON.stringify({ ok: true, retired: true, sent: 0 }), { headers: { "content-type": "application/json" } });
       },
     },
   },
