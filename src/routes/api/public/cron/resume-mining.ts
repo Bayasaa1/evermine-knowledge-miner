@@ -48,6 +48,16 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
     const { analyzeYoutubeVideo } = await import("@/lib/youtube-mine.server");
     const { unpackInstructions, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
 
+    // Global switch: while paused or in global backoff, exit before any Gemini call.
+    const { miningGateReason, allKeysResting, GLOBAL_BACKOFF_MS } = await import("@/lib/mining-control");
+    const { data: control } = await supabaseAdmin.from("mining_control").select("mining_paused,backoff_until").eq("id", true).maybeSingle();
+    const gate = miningGateReason(control ?? null);
+    if (gate) return json({ ok: true, skipped: gate, scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
+    const { data: keyRows } = await supabaseAdmin.from("user_ai_keys").select("enabled,status,cooldown_until").eq("provider", "gemini");
+    if (allKeysResting(keyRows ?? [])) {
+      await supabaseAdmin.from("mining_control").update({ backoff_until: new Date(Date.now() + GLOBAL_BACKOFF_MS).toISOString() }).eq("id", true);
+      return json({ ok: true, skipped: "all_keys_resting", scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
+    }
     const deadline = Date.now() + 4 * 60_000;
     const saved = 0;
     // Read readiness without claiming jobs on a save/maintenance invocation.

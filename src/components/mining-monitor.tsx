@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { nativePlaybackUrls } from "@/lib/native-mining.functions";
 import { latestMiningError } from "@/lib/mining-error-label";
 import { MINING_LEASE_STALE_MS } from "@/lib/mining-jobs";
+import { MiningMasterControls } from "./mining-master-controls";
 
 const COPY = {
   en: {
@@ -304,6 +305,7 @@ export function MiningMonitor({ lang = "en", embedded = false }: { lang?: Lang; 
         <p className="text-sm text-muted-foreground">{t.none}</p>
       ) : null}
 
+      {mounted ? <MiningMasterControls lang={lang} userId={userId ?? null} running={jobs.filter((j) => j.status === "running").length} waiting={jobs.filter((j) => ["queued", "paused_user", "paused_quota", "error"].includes(j.status)).length} /> : null}
       {latestError ? (
         <div role="status" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />

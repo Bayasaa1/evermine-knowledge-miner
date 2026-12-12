@@ -1,4 +1,5 @@
 import { isAllowedAiEndpoint } from "@/lib/safe-endpoint";
+import { quotaKeyBackoffMs } from "./mining-control";
 import { runVideoMiningModels } from "@/lib/video-mining-models";
 /**
  * Per-user AI access — the one place every server-side AI call gets its
@@ -296,7 +297,7 @@ export async function runGeminiRoleWithFallback<T>(
           } catch (error) {
             if (!isLimitError(error)) throw error;
             lastError = error;
-            const rest = limitCooldown(error);
+            const rest = limitCooldown(error, key.id);
             await markKeyUnavailable(key.id, rest.status, rest.until);
             skipped.push(key.id);
           }
@@ -324,7 +325,7 @@ export async function runGeminiRoleWithFallback<T>(
     } catch (error) {
       lastError = error;
       if (!isLimitError(error)) throw error;
-      const rest = limitCooldown(error);
+      const rest = limitCooldown(error, key.id);
       await markKeyUnavailable(key.id, rest.status, rest.until);
       skipped.push(key.id);
       if (!key.autoFallback) throw error;
@@ -379,19 +380,18 @@ function isBusyError(error: unknown): boolean {
   return isServerBusyStatus(httpStatusOf(error));
 }
 
-/** Short rest for a busy key, an hour for a used-up one. */
-function limitCooldown(error: unknown): { status: "ok" | "exhausted"; until: string } {
+/** Last quota rest per key in this worker, for 15 → 30 minute exponential backoff. */
+const lastQuotaRest = new Map<string, string>();
+
+/** Short rest for a busy key; a 429 rests that key 15–30 minutes so the worker stops hammering Gemini. */
+function limitCooldown(error: unknown, keyId?: string): { status: "ok" | "exhausted"; until: string } {
   if (isBusyError(error)) return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
-  // A 429 rests that key for 60s so the next of the account's keys takes over.
-  const minute = error instanceof UserAiError && error.code === "rate_minute";
-  if (minute) {
-    const ms = 60_000;
-    return { status: "ok", until: new Date(Date.now() + ms).toISOString() };
-  }
-  // Free-tier Gemini 429s are almost always per-minute bursts, not a used-up
-  // day: rest briefly and stay "ok" so the key is never shown as dead.
-  if (error instanceof GeminiHttpError && error.status === 429) {
-    return { status: "ok", until: new Date(Date.now() + 60_000).toISOString() };
+  const is429 = (error instanceof UserAiError && error.code === "rate_minute") || (error instanceof GeminiHttpError && error.status === 429);
+  if (is429) {
+    const ms = quotaKeyBackoffMs(keyId ? lastQuotaRest.get(keyId) : null);
+    const until = new Date(Date.now() + ms).toISOString();
+    if (keyId) lastQuotaRest.set(keyId, until);
+    return { status: "ok", until };
   }
   return { status: "exhausted", until: new Date(Date.now() + 20 * 60 * 1000).toISOString() };
 }
@@ -622,7 +622,7 @@ export async function generateRoleText(opts: {
       }
       if (limit) {
         // 5xx after same-key retries: brief rest, never "exhausted".
-        const rest = limitCooldown(error);
+        const rest = limitCooldown(error, resolved.id);
         await markKeyUnavailable(resolved.id, rest.status, rest.until);
       }
       if (httpStatusOf(error) === 403 || (error instanceof UserAiError && error.httpStatus === 403) || httpStatusOf(error) === 422) throw error;

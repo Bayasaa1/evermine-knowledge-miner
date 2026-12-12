@@ -1030,6 +1030,31 @@ export type Database = {
           },
         ]
       }
+      mining_control: {
+        Row: {
+          backoff_until: string | null
+          id: boolean
+          mining_paused: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          backoff_until?: string | null
+          id?: boolean
+          mining_paused?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          backoff_until?: string | null
+          id?: boolean
+          mining_paused?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       mining_jobs: {
         Row: {
           ai_credential: string | null
@@ -2029,6 +2054,10 @@ export type Database = {
         Returns: undefined
       }
       block_user: { Args: { _other: string }; Returns: boolean }
+      cancel_my_queued_mining: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       claim_mining_jobs_batch: {
         Args: { p_limit?: number; p_stale_minutes?: number }
         Returns: {
@@ -2188,6 +2217,7 @@ export type Database = {
           youtube_id: string
         }[]
       }
+      set_mining_paused: { Args: { _paused: boolean }; Returns: boolean }
       set_room_member_role: {
         Args: { _member: string; _role: string }
         Returns: boolean
