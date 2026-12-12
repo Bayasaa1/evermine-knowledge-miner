@@ -1,3 +1,7 @@
+# Mining progress controls — December 12
+- [x] Remove master/per-job Resume, Retry, Continue Now and Mine Next controls without changing mining execution or permissions.
+- [x] Move saved error details into a collapsed-by-default, localized Show/Hide Log. Signed-in mobile/desktop checks confirm real saved error visibility only when opened; 429 tests pass, compilation clean.
+
 # Selected security findings — December 9
 - [x] Block suspended administrators from privileged reads and writes; block suspended mining writes and worker execution. 411 tests pass; applied restrictive policies confirmed in the database; signed-in active admin dashboard reads successfully. Suspended authenticated end-to-end checks are unavailable because the sandbox cannot assume that role; policy and guard tests cover the rules.
 - [x] Persona deletion cleans room seats and turns only in rooms the owner owns.
