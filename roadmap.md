@@ -1,3 +1,6 @@
+# Selected security findings — December 15
+- [x] Require verified entitlement for paid persona robot bundles and active-admin-only security/mining reads. Live policy/function readback and 19 focused tests pass; full suite has 450 passes with two unrelated live search checks timing out.
+
 # Crypto-only direct payments
 - [x] Add owner wallets, private payment intents, atomic replay-safe 30-day entitlement confirmation and paid-price guards; browser write/confirmation privileges denied.
 - [x] Replace legacy checkout and custodial screens with five-network checkout, payout wallets and subscription renewals; retire custodial sending and preserve historical records.

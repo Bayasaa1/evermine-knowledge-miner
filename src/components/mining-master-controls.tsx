@@ -23,7 +23,7 @@ export function MiningMasterControls({ lang = "en", userId, running, waiting }: 
     queryFn: async () => (await supabase.from("user_ai_keys").select("label,cooldown_until").gt("cooldown_until", new Date().toISOString())).data ?? [],
     enabled: Boolean(userId),
   });
-  const gate = miningGateReason(control.data ?? null);
+  const gate = control.data ? miningGateReason(control.data) : null;
   const paused = gate === "paused";
   const cancel = useMutation({
     mutationFn: async () => { const { error } = await supabase.rpc("cancel_my_queued_mining"); if (error) throw error; },
@@ -31,13 +31,13 @@ export function MiningMasterControls({ lang = "en", userId, running, waiting }: 
   });
   return (
     <div data-testid="mining-master" className="space-y-2 rounded-xl border border-border bg-card p-3 text-sm">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+      {control.data ? <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <p className="min-w-0">
           <span className="font-semibold">{t.status}: </span>
           <span className={paused ? "text-destructive font-semibold" : "text-primary font-semibold"}>{paused ? t.paused : t.active}</span>
-          {gate === "backoff" && control.data?.backoff_until ? <span className="text-muted-foreground"> · {t.backoff} {new Date(control.data.backoff_until).toLocaleTimeString()}</span> : null}
+          {gate === "backoff" && control.data.backoff_until ? <span className="text-muted-foreground"> · {t.backoff} {new Date(control.data.backoff_until).toLocaleTimeString()}</span> : null}
         </p>
-      </div>
+      </div> : null}
       <p className="text-xs text-muted-foreground tabular-nums">{running} {t.running} · {waiting} {t.waiting} · {cooling.data?.length ?? 0} {t.cooling}</p>
       <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t.confirm)) cancel.mutate(); }}
         className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5">

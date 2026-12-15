@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ipRateLimit } from "@/lib/api-guard.server";
+import { readRobotPackagePrice } from "@/lib/robot-package-access.server";
 
 /**
  * Robot OTA endpoint. A physical robot scans the deployment QR code (or issues a
@@ -50,15 +51,10 @@ export const Route = createFileRoute("/api/public/v1/mind/$token/package.json")(
           .maybeSingle();
         const mindId = owner?.mind_id ?? data.mind_id;
         let price = 0;
-        const projectId = mindId.startsWith("project:") ? mindId.slice(8) : "";
-        if (/^[0-9a-f-]{36}$/i.test(projectId)) {
-          const { data: p } = await supabaseAdmin
-            .from("projects")
-            .select("price, plan_tiers")
-            .eq("id", projectId)
-            .maybeSingle();
-          const tiers = (p?.plan_tiers ?? null) as Record<string, unknown> | null;
-          if (tiers?.["enabled"] === true || Number(p?.price ?? 0) > 0) price = Number(p?.price ?? 0) || 1;
+        try {
+          price = await readRobotPackagePrice(supabaseAdmin, mindId);
+        } catch {
+          return Response.json({ error: "Mind pricing unavailable" }, { status: 502, headers: { ...cors, "Cache-Control": "no-store" } });
         }
         if (price > 0) {
           const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
