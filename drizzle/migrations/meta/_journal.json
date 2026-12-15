@@ -526,6 +526,13 @@
       "when": 1797091151460,
       "tag": "0074_harden_direct_crypto_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797318158037,
+      "tag": "0075_private_connections_and_mining_status",
+      "breakpoints": true
     }
   ]
 }

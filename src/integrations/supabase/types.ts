@@ -2302,6 +2302,13 @@ export type Database = {
         Args: { _id: string; _kind: string }
         Returns: string[]
       }
+      get_mining_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          backoff_until: string
+          mining_paused: boolean
+        }[]
+      }
       get_public_account_handles: { Args: { _ids: string[] }; Returns: Json }
       get_published_mind_package: {
         Args: { _token: string }

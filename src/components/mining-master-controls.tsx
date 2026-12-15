@@ -15,7 +15,7 @@ export function MiningMasterControls({ lang = "en", userId, running, waiting }: 
   const qc = useQueryClient();
   const control = useQuery({
     queryKey: ["mining-control"],
-    queryFn: async () => (await supabase.from("mining_control").select("mining_paused,backoff_until").eq("id", true).maybeSingle()).data ?? null,
+    queryFn: async () => (await supabase.rpc("get_mining_status")).data?.[0] ?? null,
     enabled: Boolean(userId),
   });
   const cooling = useQuery({
