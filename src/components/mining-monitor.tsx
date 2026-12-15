@@ -10,7 +10,7 @@ import { pickCopy, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { nativePlaybackUrls } from "@/lib/native-mining.functions";
 import { latestMiningError } from "@/lib/mining-error-label";
-import { MINING_LEASE_STALE_MS } from "@/lib/mining-jobs";
+import { MINING_LEASE_STALE_MS, miningLeaseState } from "@/lib/mining-jobs";
 import { MiningMasterControls } from "./mining-master-controls";
 import { Button } from "@/components/ui/button";
 import { miningErrorCode } from "@/lib/mining-error-label";
@@ -18,9 +18,9 @@ import { miningErrorCode } from "@/lib/mining-error-label";
 const COPY = {
   en: {
     title: "Live mining",
-    sub: "Checkpoints are saved. Keep an app tab open to continue mining; uploaded videos need their upload tab.",
+    sub: "Mining keeps going by itself, day and night, even when the app is closed. Only videos uploaded from your device need their upload tab open.",
     none: "No mining jobs yet. Start one from the Create wizard.",
-    active: "Working now",
+    active: "Queue progress",
     finished: "Finished",
     chunk: "checkpoint",
     of: "of",
@@ -37,10 +37,10 @@ const COPY = {
     kept: "Finished runs are only history — clearing them never deletes your mined Minds.",
   },
   mn: {
-    title: "Шууд мining",
-    sub: "Хэсгүүд хадгалагдана. Майнинг үргэлжлүүлэхийн тулд аппын цонхоо, хуулсан видеонд хуулах цонхоо нээлттэй байлгаарай.",
+    title: "Шууд майнинг",
+    sub: "Аппаа хаасан ч майнинг өдөр шөнөгүй өөрөө үргэлжилнэ. Зөвхөн төхөөрөмжөөсөө хуулсан видеонд хуулах цонх нээлттэй байх хэрэгтэй.",
     none: "Одоогоор ажил алга. Бүтээх хэсгээс эхлүүлнэ үү.",
-    active: "Ажиллаж байна",
+    active: "Дарааллын явц",
     finished: "Дууссан",
     chunk: "хэсэг",
     of: "/",
@@ -58,9 +58,9 @@ const COPY = {
   },
   ko: {
     title: "실시간 마이닝",
-    sub: "체크포인트는 저장됩니다. 계속하려면 앱 탭을 열어 두세요. 업로드 영상은 업로드 탭이 필요합니다.",
+    sub: "앱을 닫아도 마이닝은 밤낮없이 자동으로 계속됩니다. 기기에서 업로드한 영상만 업로드 탭을 열어 두어야 합니다.",
     none: "아직 작업이 없습니다. 만들기에서 시작하세요.",
-    active: "진행 중",
+    active: "대기열 진행률",
     finished: "완료",
     chunk: "체크포인트",
     of: "/",
@@ -80,7 +80,7 @@ const COPY = {
 
 const STATUS_LABEL: Record<MiningJobStatus, { en: string; mn: string; ko: string }> = {
   queued: { en: "Queued", mn: "Дараалалд", ko: "대기 중" },
-  running: { en: "Mining", mn: "Мining", ko: "마이닝 중" },
+  running: { en: "Mining", mn: "Уншиж байна", ko: "마이닝 중" },
   paused_quota: { en: "Waiting for quota", mn: "Квот хүлээж байна", ko: "사용량 대기" },
   abandoned: { en: "Gave up", mn: "Болисон", ko: "포기됨" },
   paused_user: { en: "Paused", mn: "Түр зогссон", ko: "일시정지됨" },
@@ -253,7 +253,7 @@ export function MiningMonitor({ lang = "en", embedded = false }: { lang?: Lang; 
         <p className="text-sm text-muted-foreground">{t.none}</p>
       ) : null}
 
-      {mounted ? <MiningMasterControls lang={lang} userId={userId ?? null} running={jobs.filter((j) => j.status === "running").length} waiting={jobs.filter((j) => ["queued", "paused_user", "paused_quota", "error"].includes(j.status)).length} /> : null}
+      {mounted ? <MiningMasterControls lang={lang} userId={userId ?? null} running={jobs.filter((j) => miningLeaseState(j.status, j.updatedAt) === "held").length} waiting={jobs.filter((j) => ["queued", "paused_quota", "error"].includes(j.status) || miningLeaseState(j.status, j.updatedAt) === "stale").length} /> : null}
       <div className="border-y border-border py-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t.log}</h3>

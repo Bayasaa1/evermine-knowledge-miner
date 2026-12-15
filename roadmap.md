@@ -1,3 +1,9 @@
+# Mining around the clock — December 15
+- [x] Root cause: the Mind was fully rewritten after every 5-minute part (and waiting videos took turns being rewritten with no new progress), which used up the backend's disk budget and made it unreachable; mining last advanced 12:21 UTC. The global switch was already on.
+- [x] Save the Mind on the first part, every sixth part and on completion; worker remembers each video's last save. An empty save turn now mines instead of idling a minute.
+- [x] Replace contradictory status wording with one headline plus lease-based counts; copy states that mining continues with the app closed (EN/MN/KO).
+- [ ] Confirm new parts are mined with the app closed — waits on the backend becoming reachable again and on publishing this change.
+
 # Selected security findings — December 15
 - [x] Require verified entitlement for paid persona robot bundles and active-admin-only security/mining reads. Live policy/function readback and 19 focused tests pass; full suite has 450 passes with two unrelated live search checks timing out.
 

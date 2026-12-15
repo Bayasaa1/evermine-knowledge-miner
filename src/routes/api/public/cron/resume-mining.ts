@@ -99,7 +99,9 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
             .update({ ...next, cursors: { ...next.cursors, lastWork: "maintenance" } })
             .eq("name", "resume-mining").eq("token", token);
           if (stateError) throw stateError;
-          return json({ ok: true, scanned: 0, resumed: 0, paused: 0, saved: pending.saved, rooted: 0 }, 200);
+          // A save turn with nothing to save mines this minute instead of idling;
+          // real save or repair work keeps its own invocation.
+          if (pending.handled || !ready) return json({ ok: true, scanned: 0, resumed: 0, paused: 0, saved: pending.saved, rooted: 0 }, 200);
         } finally {
           await supabaseAdmin.from("mining_worker_state")
             .update({ token: null, lease_until: new Date().toISOString() })

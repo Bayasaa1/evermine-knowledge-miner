@@ -68,7 +68,7 @@ test("partial Mind refresh uses saved progress without completing or claiming th
   });
   assert.equal(result.saved, 1);
   assert.deepEqual(finalized, [[job, { deferTopics: true, partial: { done: 2, total: 4 } }]]);
-  assert.deepEqual(result.cursors, { partialJob: "partial", partialIndex: "2" });
+  assert.deepEqual(result.cursors, { partialSaved: '{"partial":2}' });
   assert.deepEqual(calls.find(([method]) => method === "in")?.[1], ["status", ["queued", "paused_quota", "error"]]);
 });
 
@@ -80,7 +80,21 @@ test("partial saves exclude unchanged progress but allow the next checkpoint", a
   });
   assert.equal(finalized, false);
   assert.equal(result.handled, false);
-  assert.deepEqual(calls.find(([method]) => method === "or")?.[1], ["id.neq.previous,next_index.neq.2"]);
+  assert.deepEqual(calls.find(([method]) => method === "or")?.[1], ["id.not.in.(previous),and(id.eq.previous,next_index.gte.8)"]);
+});
+
+test("several waiting videos never take turns rewriting unchanged Minds", async () => {
+  const cursors = { partialSaved: '{"a":2,"b":3}' };
+  const idle = pendingAdmin([null, null]);
+  const none = await savePendingMiningMind(idle.admin, cursors, async () => "unexpected");
+  assert.equal(none.handled, false);
+  assert.deepEqual(idle.calls.find(([method]) => method === "or")?.[1], [
+    "id.not.in.(a,b),and(id.eq.a,next_index.gte.8),and(id.eq.b,next_index.gte.9)",
+  ]);
+  const job = { id: "c", status: "queued", next_index: 1, chunks: [{}, {}] };
+  const fresh = pendingAdmin([null, { id: "c", updated_at: "lease" }, job]);
+  const saved = await savePendingMiningMind(fresh.admin, cursors, async () => "vault-c");
+  assert.deepEqual(saved.cursors, { partialSaved: '{"a":2,"b":3,"c":1}' });
 });
 
 test("a concurrently changed candidate is not hydrated or finalized from stale data", async () => {

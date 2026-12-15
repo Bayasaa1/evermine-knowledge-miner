@@ -3,6 +3,27 @@ export function maintenanceTurn(cursors: unknown, hasMiningJobs: boolean) {
   return !hasMiningJobs || (cursors as Record<string, string> | null)?.["lastWork"] === "mining";
 }
 
+import { PARTIAL_SAVE_EVERY } from "@/lib/mining-jobs";
+
+/** How many videos' last mined-so-far save the worker remembers. */
+const PARTIAL_MEMORY = 30;
+
+/** Video id -> part count at its last mined-so-far save (older single-video cursors included). */
+function partialSaved(cursors: Record<string, string>): Record<string, number> {
+  let map: Record<string, unknown> = {};
+  try { map = JSON.parse(cursors["partialSaved"] ?? "{}") as Record<string, unknown>; } catch { /* unreadable memory only costs one extra save */ }
+  if (cursors["partialJob"] && cursors["partialIndex"]) map = { ...map, [cursors["partialJob"]]: Number(cursors["partialIndex"]) };
+  return Object.fromEntries(Object.entries(map).filter((entry): entry is [string, number] =>
+    /^[\w-]+$/.test(entry[0]) && typeof entry[1] === "number" && Number.isFinite(entry[1])));
+}
+
+function rememberPartial(cursors: Record<string, string>, id: string, index: number): Record<string, string> {
+  const { partialJob: _job, partialIndex: _index, ...rest } = cursors;
+  const entries = Object.entries(partialSaved(cursors)).filter(([key]) => key !== id);
+  entries.push([id, index]);
+  return { ...rest, partialSaved: JSON.stringify(Object.fromEntries(entries.slice(-PARTIAL_MEMORY))) };
+}
+
 /** Finished jobs always win; partial saves never claim or finish a mining job. */
 export async function savePendingMiningMind(
   admin: any,
@@ -31,8 +52,15 @@ export async function savePendingMiningMind(
     query = admin.from("mining_jobs").select("id,updated_at")
       .in("status", ["queued", "paused_quota", "error"])
       .is("vault_id", null).gt("next_index", 0).neq("source_kind", "upload");
-    if (cursors["partialJob"] && cursors["partialIndex"]) {
-      query = query.or(`id.neq.${cursors["partialJob"]},next_index.neq.${cursors["partialIndex"]}`);
+    // A saved video comes back only after PARTIAL_SAVE_EVERY more parts, so
+    // several waiting videos can never take turns rewriting unchanged Minds.
+    const saved = partialSaved(cursors);
+    const ids = Object.keys(saved);
+    if (ids.length) {
+      query = query.or([
+        `id.not.in.(${ids.join(",")})`,
+        ...ids.map((id) => `and(id.eq.${id},next_index.gte.${(saved[id] ?? 0) + PARTIAL_SAVE_EVERY})`),
+      ].join(","));
     }
     ({ data: row, error } = await query.order("created_at").limit(1).maybeSingle());
     if (error) throw error;
@@ -51,7 +79,7 @@ export async function savePendingMiningMind(
   return {
     handled: true,
     saved: vaultId ? 1 : 0,
-    cursors: partial && vaultId ? { ...cursors, partialJob: job.id, partialIndex: String(job.next_index) } : nextCursors,
+    cursors: partial && vaultId ? rememberPartial(cursors, job.id, job.next_index) : nextCursors,
   };
 }
 

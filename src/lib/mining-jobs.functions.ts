@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { splitIntoChunks, type Chunk } from "@/lib/chunking";
 import { mergeChunkResults } from "@/lib/merge-results";
 import type { ChunkResult } from "@/lib/gemini";
-import { MINING_LEASE_STALE_MS, isQuotaMessage, packInstructions, quotaRetryAfter, unpackInstructions } from "@/lib/mining-jobs";
+import { MINING_LEASE_STALE_MS, isQuotaMessage, packInstructions, quotaRetryAfter, shouldSaveMind, unpackInstructions } from "@/lib/mining-jobs";
 import type { ChunkStepResult, MiningJob, MiningJobStatus } from "@/lib/mining-jobs";
 
 const assessmentSchema = z.object({
@@ -388,10 +388,12 @@ export const runNextChunk = createServerFn({ method: "POST" })
         return { job: fj, chunk: null, merged: mergeChunkResults(fresh ? storedResults(fresh as JobRow) : results), done: fj.status === "done" };
       }
 
-      // Save what is mined so far (or the finished Mind) right away, so a
-      // stop never hides mined parts.
+      // Every part is already durable on the job. The Mind itself is rewritten
+      // only at milestones: rewriting it after every part used up the database's disk budget.
       const { finalizeMiningJob } = await import("@/lib/finalize-job.server");
-      const { data: full } = await context.supabase.from("mining_jobs").select("*").eq("id", job.id).maybeSingle();
+      const { data: full } = shouldSaveMind(nextIndex, job.totalChunks)
+        ? await context.supabase.from("mining_jobs").select("*").eq("id", job.id).maybeSingle()
+        : { data: null };
       if (full) {
         await finalizeMiningJob(
           context.supabase,

@@ -359,3 +359,11 @@ export function miningLeaseState(
   const age = now - new Date(updatedAt ?? 0).getTime();
   return age > MINING_LEASE_STALE_MS ? "stale" : "held";
 }
+
+/** Parts between two mined-so-far saves of one video; every save rewrites the whole Mind. */
+export const PARTIAL_SAVE_EVERY = 6;
+
+/** Save the finished Mind, the first mined part (early preview), then every PARTIAL_SAVE_EVERY parts. */
+export function shouldSaveMind(done: number, total: number): boolean {
+  return done >= total || done === 1 || (done > 0 && done % PARTIAL_SAVE_EVERY === 0);
+}
