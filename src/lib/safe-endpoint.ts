@@ -52,3 +52,24 @@ export function isAllowedAiEndpoint(raw: string | null | undefined): boolean {
   const host = new URL(raw).hostname.toLowerCase();
   return KNOWN_AI_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
+
+/**
+ * The only sites the server may read a web page from on a user's behalf.
+ * Chosen here, never by the caller, so chat links and web tasks cannot turn
+ * the app into a fetcher for arbitrary third-party sites.
+ */
+export const WEB_PAGE_HOSTS = [
+  "wikipedia.org", "wikimedia.org", "britannica.com", "arxiv.org",
+  "github.com", "gitlab.com", "stackoverflow.com", "stackexchange.com",
+  "developer.mozilla.org", "w3.org", "typescriptlang.org", "nodejs.org", "react.dev",
+  "tanstack.com", "npmjs.com", "pypi.org", "docs.python.org", "docs.rs", "go.dev",
+  "developer.android.com", "developer.apple.com", "learn.microsoft.com",
+  "cloud.google.com", "ai.google.dev", "supabase.com",
+];
+
+/** Public HTTPS AND on the server-chosen list above (exact host or a subdomain). */
+export function isAllowedWebPage(raw: string | null | undefined): boolean {
+  if (!raw || !isSafeEndpoint(raw)) return false;
+  const host = new URL(raw).hostname.toLowerCase();
+  return WEB_PAGE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}

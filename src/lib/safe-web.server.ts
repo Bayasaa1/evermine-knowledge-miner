@@ -1,14 +1,14 @@
-import { isSafeEndpoint } from './safe-endpoint';
+import { isAllowedWebPage } from './safe-endpoint';
 export const WEB_FETCH_TIMEOUT_MS = 4000;
 const MAX_BYTES = 600_000;
-/** Every redirect is checked; no caller cookies/credentials are forwarded. */
+/** Only server-listed sites are fetched; every redirect is checked against the same list; no caller cookies/credentials are forwarded. */
 export async function fetchWebPage(url: string): Promise<{ title: string; body: string } | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEB_FETCH_TIMEOUT_MS);
   try {
     let current = url;
     for (let redirect = 0; redirect <= 3; redirect++) {
-      if (!isSafeEndpoint(current)) return null;
+      if (!isAllowedWebPage(current)) return null;
       const response = await fetch(current, { signal: controller.signal, redirect: 'manual', headers: { Accept: 'text/html,application/xhtml+xml' } });
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get('location');

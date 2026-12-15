@@ -16,3 +16,4 @@
 - Custom AI key addresses must pass isAllowedAiEndpoint (known provider hosts) at save and call time, because a user-chosen host would receive prompts.
 - Identity photos use avatar-directory's read-only get_entity_photo_urls lookup and EntityImage; confirmed PhotoPicker changes use owner-scoped photo-upload with conditional Undo, because current photos must be shared without widening profile/project RLS or exposing private identity fields.
 - Persona deletion goes through deletePersonaWithChoice (src/lib/persona-delete.functions.ts): the owner picks keep (projects move to the main account) or all (projects, vaults and jobs deleted), and both clear the persona's room seats, because a deleted persona left orphaned chat links.
+- Server-side web page reads go only through fetchWebPage, which accepts hosts on the server-chosen WEB_PAGE_HOSTS list (redirects included), because caller-chosen URLs turn the app into an open fetcher.
