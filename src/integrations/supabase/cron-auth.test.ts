@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { authenticateCronRequest } from "./cron-auth";
+
+test("mining can run independently without granting access to other cron jobs", async () => {
+  const keys = ["MINING_CRON_SECRET", "LOVABLE_CRON_SECRET", "LOVABLE_CRON_SECRET_PREVIOUS"];
+  const saved = keys.map((key) => process.env[key]);
+  const check = (authorization: string, scope?: "mining") =>
+    authenticateCronRequest(
+      new Request("https://example.org/", { headers: { authorization } }),
+      scope,
+    );
+  try {
+    for (const key of keys) delete process.env[key];
+    assert.equal((await check("Bearer mine", "mining"))?.status, 500);
+    process.env["MINING_CRON_SECRET"] = "mine";
+    assert.equal(await check("Bearer mine", "mining"), null);
+    assert.equal((await check("Bearer mine"))?.status, 500);
+    for (const invalid of ["", "mine", "Bearer wrong", "Bearer mine,other"]) {
+      assert.equal((await check(invalid, "mining"))?.status, 401);
+    }
+    process.env["LOVABLE_CRON_SECRET"] = "current";
+    process.env["LOVABLE_CRON_SECRET_PREVIOUS"] = "previous";
+    assert.equal((await check("Bearer mine"))?.status, 401);
+    assert.equal(await check("Bearer mine", "mining"), null);
+    for (const token of ["current", "previous"]) {
+      assert.equal(await check(`Bearer ${token}`), null);
+      assert.equal(await check(`Bearer ${token}`, "mining"), null);
+    }
+  } finally {
+    keys.forEach((key, i) => {
+      const value = saved[i];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
+  }
+});

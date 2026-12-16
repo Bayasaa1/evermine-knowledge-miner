@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## W2.4 implemented locally on main at f7bdc5d (2026-12-16)
+
+auth.tsx uses src/auth-mode.ts for strict direct Supabase opt-in. Updated .env.example and hosting.test.ts. resume-mining passes mining scope to cron-auth.ts. Preserve this customization if Lovable regenerates the helper. Added auth-mode and cron-auth tests. TypeScript and build passed. Network-enabled bun test src/ passed 486, skipped 6, failed 0. ESLint and Prettier flag existing route formatting including CRLF. Live OAuth untested. W2.5 remains human-owned.
+
 ## W2.3 complete on main at 9f0487f (2026-12-16)
 
 - Applied `0078_require_active_admin_for_mind_specs` and `0079_connectors_and_agent_runs` (`0080` is a no-op trigger) to personal Supabase project `mkkrcfiyckjgxqfuexqu` via `supabase_mcp`.

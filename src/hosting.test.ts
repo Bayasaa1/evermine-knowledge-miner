@@ -15,6 +15,7 @@ test("independent environment documents only blank values and public browser key
     [
       ...publicKeys,
       ...publicKeys.map((key) => "VITE_" + key),
+      "VITE_DIRECT_SUPABASE_AUTH",
       "SUPABASE_SERVICE_ROLE_KEY",
       "MINING_CRON_SECRET",
       "DATABASE_URL",

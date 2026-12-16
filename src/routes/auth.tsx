@@ -4,7 +4,7 @@ import { Loader2, Mail, Sparkles, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
+import { isDirectSupabaseAuth } from "@/auth-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
@@ -81,9 +81,12 @@ function AuthPage() {
   const social = async (provider: "google" | "apple") => {
     setBusy(provider);
     try {
-      const result = await lovable.auth.signInWithOAuth(provider, {
-        redirect_uri: returnUrl,
-      });
+      const direct = isDirectSupabaseAuth(import.meta.env["VITE_DIRECT_SUPABASE_AUTH"]);
+      const result = direct
+        ? await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: returnUrl } })
+        : await (await import("@/integrations/lovable/index")).lovable.auth.signInWithOAuth(provider, {
+            redirect_uri: returnUrl,
+          });
       if (result.error) {
         toast.error(`Could not continue with ${provider === "google" ? "Google" : "Apple"}`, {
           description: result.error.message,
@@ -91,7 +94,7 @@ function AuthPage() {
         setBusy(null);
         return;
       }
-      if (result.redirected) return;
+      if (direct || ("redirected" in result && result.redirected)) return;
       void navigate({ to: next, replace: true });
     } catch (err) {
       toast.error("Sign-in failed", { description: err instanceof Error ? err.message : String(err) });
