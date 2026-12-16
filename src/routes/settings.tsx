@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronDown, ChevronRight, ChevronUp, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Search, Sparkles, Target, UserCog, Users, Wallet } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronDown, ChevronRight, ChevronUp, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Plug, Search, Sparkles, Target, UserCog, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 import type { LangCode } from "@/lib/languages";
@@ -19,6 +19,7 @@ const AiKeysCard = lazy(() => import("@/components/ai-keys-card").then((m) => ({
 const AiRolesCard = lazy(() => import("@/components/ai-roles-card").then((m) => ({ default: m.AiRolesCard })));
 const TokenUsagePanel = lazy(() => import("@/components/token-usage-panel").then((m) => ({ default: m.TokenUsagePanel })));
 const TokenHistory = lazy(() => import("@/components/token-history").then((m) => ({ default: m.TokenHistory })));
+const ConnectorsHub = lazy(() => import("@/components/connectors-hub").then((m) => ({ default: m.ConnectorsHub })));
 import { CryptoPaymentSettings } from "@/components/crypto-payment-settings";
 const StoryArchive = lazy(() => import("@/components/story-archive").then((m) => ({ default: m.StoryArchive })));
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
@@ -27,27 +28,27 @@ import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functio
 import { readLocalInterests, writeLocalInterests } from "@/lib/feed-interests";
 import { getMyUsername } from "@/lib/friends";
 
-type Panel = "vault" | "api" | "people" | "earnings" | "security" | "about";
-const PANELS: readonly Panel[] = ["vault", "api", "people", "earnings", "security", "about"];
+type Panel = "vault" | "api" | "connectors" | "people" | "earnings" | "security" | "about";
+const PANELS: readonly Panel[] = ["vault", "api", "connectors", "people", "earnings", "security", "about"];
 const APP_VERSION = "1.0";
 
 const COPY = {
   en: { security: "Account & security", about: "About Evermind", sInfo: "More info & support", sLogin: "Login", email: "Email", newPw: "New password", pwSave: "Change password", pwShort: "Use at least 8 characters.", pwDone: "Password changed", pwFail: "Could not change the password. Sign in again and retry.", version: "Version", aboutText: "Evermind turns videos into Minds you can talk to. All AI runs on your own keys.", signoutQ: "Log out of Evermind?", signoutD: "You can sign back in anytime. Your Minds and keys stay saved.", cancel: "Cancel", title: "Settings & activity", back: "Back", search: "Search settings", none: "No settings match.",
     sAccount: "Your account", sEvermind: "Your Evermind", sAi: "AI & tools", sMore: "Subscriptions & Payments",
     account: "Account details & security", language: "Language", vault: "Vault", mining: "Live mining progress", archive: "Story archive", saved: "Saved", interests: "Feed interests", posts: "Posts & stories",
-    api: "API keys", personas: "Manage personas", people: "People", subscriptions: "My Subscriptions", earnings: "Payout Wallets", signout: "Sign out", saveInterests: "Feed interests saved",
+    api: "API keys", connectors: "Connectors & Agents", personas: "Manage personas", people: "People", subscriptions: "My Subscriptions", earnings: "Payout Wallets", signout: "Sign out", saveInterests: "Feed interests saved",
     apiHint: "Your own keys — never shared, never Evermind credits.", roles: "Who runs what", usage: "Tokens & spend", history: "History", priceTitle: "What $10 gets you",
     priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
   mn: { security: "Бүртгэл ба аюулгүй байдал", about: "Evermind-ийн тухай", sInfo: "Мэдээлэл ба тусламж", sLogin: "Нэвтрэлт", email: "Имэйл", newPw: "Шинэ нууц үг", pwSave: "Нууц үг солих", pwShort: "Дор хаяж 8 тэмдэгт.", pwDone: "Нууц үг солигдлоо", pwFail: "Нууц үг солигдсонгүй. Дахин нэвтрээд оролдоно уу.", version: "Хувилбар", aboutText: "Evermind бичлэгүүдийг ярилцах боломжтой Mind болгоно. Бүх AI таны өөрийн түлхүүрээр ажиллана.", signoutQ: "Evermind-аас гарах уу?", signoutD: "Хүссэн үедээ буцаж нэвтэрч болно. Mind, түлхүүрүүд тань хадгалагдана.", cancel: "Болих", title: "Тохиргоо ба үйл ажиллагаа", back: "Буцах", search: "Тохиргоо хайх", none: "Тохирох тохиргоо алга.",
     sAccount: "Таны бүртгэл", sEvermind: "Таны Evermind", sAi: "AI ба хэрэгслүүд", sMore: "Захиалга ба төлбөр",
     account: "Бүртгэлийн мэдээлэл ба аюулгүй байдал", language: "Хэл", vault: "Vault", mining: "Шууд майнингийн явц", archive: "Стори архив", saved: "Хадгалсан", interests: "Фийдийн сонирхол", posts: "Пост & стори",
-    api: "API түлхүүрүүд", personas: "Персонууд удирдах", people: "Хүмүүс", subscriptions: "Миний захиалгууд", earnings: "Төлбөр авах хэтэвчүүд", signout: "Гарах", saveInterests: "Сонирхол хадгалагдлаа",
+    api: "API түлхүүрүүд", connectors: "Холбогч ба Агент", personas: "Персонууд удирдах", people: "Хүмүүс", subscriptions: "Миний захиалгууд", earnings: "Төлбөр авах хэтэвчүүд", signout: "Гарах", saveInterests: "Сонирхол хадгалагдлаа",
     apiHint: "Таны өөрийн түлхүүр — хэзээ ч хуваалцахгүй.", roles: "Хэн юу ажиллуулах", usage: "Токен ба зардал", history: "Түүх", priceTitle: "$10-аар юу амжуулах вэ",
     priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
   ko: { security: "계정 및 보안", about: "Evermind 정보", sInfo: "정보 및 지원", sLogin: "로그인", email: "이메일", newPw: "새 비밀번호", pwSave: "비밀번호 변경", pwShort: "8자 이상 입력하세요.", pwDone: "비밀번호가 변경되었습니다", pwFail: "비밀번호를 변경하지 못했습니다. 다시 로그인 후 시도하세요.", version: "버전", aboutText: "Evermind는 영상을 대화할 수 있는 마인드로 바꿉니다. 모든 AI는 내 키로 실행됩니다.", signoutQ: "Evermind에서 로그아웃할까요?", signoutD: "언제든 다시 로그인할 수 있습니다. 마인드와 키는 저장됩니다.", cancel: "취소", title: "설정 및 활동", back: "뒤로", search: "설정 검색", none: "일치하는 설정이 없습니다.",
     sAccount: "내 계정", sEvermind: "내 Evermind", sAi: "AI 및 도구", sMore: "구독 및 결제",
     account: "계정 정보 및 보안", language: "언어", vault: "볼트", mining: "실시간 마이닝 진행", archive: "스토리 보관함", saved: "저장됨", interests: "피드 관심사", posts: "게시물 & 스토리",
-    api: "API 키", personas: "페르소나 관리", people: "사람들", subscriptions: "내 구독", earnings: "수령 지갑", signout: "로그아웃", saveInterests: "관심사가 저장되었습니다",
+    api: "API 키", connectors: "커넥터 및 에이전트", personas: "페르소나 관리", people: "사람들", subscriptions: "내 구독", earnings: "수령 지갑", signout: "로그아웃", saveInterests: "관심사가 저장되었습니다",
     apiHint: "내 키만 사용 — 공유되지 않습니다.", roles: "누가 무엇을 실행", usage: "토큰과 비용", history: "기록", priceTitle: "$10로 할 수 있는 것",
     priceRows: [["Gemini (무료)", "가벼운 일상 사용, 카드 불필요"], ["Gemini (유료)", "60–70시간 영상 마이닝"], ["DeepSeek", "채팅 + 번역 몇 달"], ["OpenAI", "가장 안정적, 약간 비쌈"], ["Claude", "최고의 글, 가장 빨리 소진"], ["ElevenLabs", "약 60–70분 음성"]] },
 } as const;
@@ -109,6 +110,7 @@ function SettingsPage() {
     ] },
     { title: t.sAi, rows: [
       { key: "api", label: t.api, icon: KeyRound, run: () => open("api") },
+      { key: "connectors", label: t.connectors, icon: Plug, run: () => open("connectors"), kw: "mcp webhook agent connector холбогч агент 커넥터 에이전트" },
       { key: "personas", label: t.personas, icon: Sparkles, run: () => open("vault") },
       { key: "people", label: t.people, icon: Users, run: () => open("people") },
     ] },
@@ -124,7 +126,7 @@ function SettingsPage() {
   const needle = q.trim().toLowerCase();
   const filtered = useMemo(() => sections.map((s) => ({ ...s, rows: s.rows.filter((r) => !needle || r.label.toLowerCase().includes(needle) || r.key.includes(needle) || (r.kw ?? "").toLowerCase().includes(needle) || s.title.toLowerCase().includes(needle)) })).filter((s) => s.rows.length), [sections, needle]);
 
-  const panelTitle = search.panel === "vault" ? t.vault : search.panel === "api" ? t.api : search.panel === "people" ? t.people : search.panel === "earnings" ? t.earnings : search.panel === "security" ? t.security : search.panel === "about" ? t.about : t.title;
+  const panelTitle = search.panel === "vault" ? t.vault : search.panel === "api" ? t.api : search.panel === "connectors" ? t.connectors : search.panel === "people" ? t.people : search.panel === "earnings" ? t.earnings : search.panel === "security" ? t.security : search.panel === "about" ? t.about : t.title;
   const back = () => { if (search.panel) void navigate({ search: {} }); else void navigate({ to: "/profile" }); };
 
   return (
@@ -156,6 +158,7 @@ function SettingsPage() {
         </>}
         {search.panel === "vault" && <Suspense fallback={null}><VaultPanel lang={lang} create={search.create === "persona"} /></Suspense>}
         {search.panel === "api" && <Suspense fallback={null}><ApiPanel t={t} lang={lang} /></Suspense>}
+        {search.panel === "connectors" && <Suspense fallback={null}><div className="mt-2"><ConnectorsHub /></div></Suspense>}
         {search.panel === "people" && <div className="mt-2"><FriendsPanel /></div>}
         {search.panel === "security" && <SecurityPanel t={t} email={profile?.email ?? ""} />}
         {search.panel === "about" && <div className="mt-2 space-y-2 rounded-xl bg-card p-4 text-sm"><p>{t.aboutText}</p><p className="text-muted-foreground">{t.version} {APP_VERSION}</p></div>}

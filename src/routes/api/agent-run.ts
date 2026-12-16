@@ -1,0 +1,130 @@
+/**
+ * Autonomous Evermind Agent API route.
+ * Handles run creation, bounded stepping, human approval/rejection, and cancellation.
+ */
+import { createFileRoute } from "@tanstack/react-router";
+import { guardApi } from "@/lib/api-guard.server";
+import { isValidUuid } from "@/lib/mind-id";
+
+export const Route = createFileRoute("/api/agent-run")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const auth = await guardApi(request, "agent-run", 30);
+        if (auth instanceof Response) return auth;
+
+        const url = new URL(request.url);
+        const runId = url.searchParams.get("runId");
+        const runsDb = await import("@/lib/agent-runs-db.server");
+
+        try {
+          if (runId) {
+            if (!isValidUuid(runId)) {
+              return Response.json({ error: "Invalid runId" }, { status: 400 });
+            }
+            const run = await runsDb.getAgentRun(auth.userId, runId);
+            if (!run) {
+              return Response.json({ error: "Agent run not found" }, { status: 404 });
+            }
+            const steps = await runsDb.listAgentRunSteps(auth.userId, runId);
+            return Response.json({ run, steps });
+          }
+          const runs = await runsDb.listAgentRuns(auth.userId, 20);
+          return Response.json({ runs });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Failed to load agent runs.";
+          return Response.json({ error: msg }, { status: 500 });
+        }
+      },
+      POST: async ({ request }) => {
+        const auth = await guardApi(request, "agent-run", 20);
+        if (auth instanceof Response) return auth;
+
+        let body: Record<string, unknown>;
+        try {
+          body = (await request.json()) as Record<string, unknown>;
+        } catch {
+          return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+        }
+
+        const action = typeof body["action"] === "string" ? body["action"] : "";
+        const rawLang = typeof body["lang"] === "string" ? body["lang"] : "en";
+        const lang = rawLang === "mn" || rawLang === "ko" ? rawLang : "en";
+
+        try {
+          const agent = await import("@/lib/evermind-agent.server");
+
+          if (action === "start") {
+            const goal = typeof body["goal"] === "string" ? body["goal"].trim() : "";
+            if (!goal) {
+              return Response.json({ error: "Agent goal is required" }, { status: 400 });
+            }
+            const operatorMindId =
+              typeof body["operatorMindId"] === "string" ? body["operatorMindId"] : undefined;
+            const connectorIds = Array.isArray(body["connectorIds"])
+              ? body["connectorIds"].filter((id): id is string => typeof id === "string")
+              : undefined;
+            const bundle = await agent.startAutonomousRun(auth.userId, {
+              goal,
+              operatorMindId,
+              connectorIds,
+              lang,
+            });
+            return Response.json(bundle, { status: 201 });
+          }
+
+          const runId = typeof body["runId"] === "string" ? body["runId"] : "";
+          if (!isValidUuid(runId)) {
+            return Response.json({ error: "Invalid runId" }, { status: 400 });
+          }
+
+          if (action === "step") {
+            const bundle = await agent.stepAutonomousRun(auth.userId, runId, lang);
+            return Response.json(bundle);
+          }
+
+          if (action === "approve") {
+            const stepIndex =
+              typeof body["stepIndex"] === "number" ? body["stepIndex"] : Number.NaN;
+            if (!Number.isInteger(stepIndex) || stepIndex < 0) {
+              return Response.json({ error: "Invalid stepIndex" }, { status: 400 });
+            }
+            const bundle = await agent.approveAgentAction(auth.userId, runId, stepIndex, lang);
+            return Response.json(bundle);
+          }
+
+          if (action === "reject") {
+            const stepIndex =
+              typeof body["stepIndex"] === "number" ? body["stepIndex"] : Number.NaN;
+            if (!Number.isInteger(stepIndex) || stepIndex < 0) {
+              return Response.json({ error: "Invalid stepIndex" }, { status: 400 });
+            }
+            const reason = typeof body["reason"] === "string" ? body["reason"] : "";
+            const bundle = await agent.rejectAgentAction(
+              auth.userId,
+              runId,
+              stepIndex,
+              reason,
+              lang,
+            );
+            return Response.json(bundle);
+          }
+
+          if (action === "cancel") {
+            const runsDb = await import("@/lib/agent-runs-db.server");
+            const run = await runsDb.cancelAgentRun(auth.userId, runId);
+            if (!run) {
+              return Response.json({ error: "Agent run not found" }, { status: 404 });
+            }
+            return Response.json({ run });
+          }
+
+          return Response.json({ error: "Unknown action" }, { status: 400 });
+        } catch (err) {
+          const { aiErrorResponse } = await import("@/lib/user-ai.server");
+          return aiErrorResponse(err);
+        }
+      },
+    },
+  },
+});
