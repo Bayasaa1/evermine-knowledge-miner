@@ -18,5 +18,5 @@
 - **Windows `vite build` path separator check in `@lovable.dev/mcp-js`:** Running `vite build` on Windows fails in `assertContains` (`routesDir "src/routes" must resolve under C:/..., got C:\...`). Linux/Lovable CI builds cleanly; on Windows, keep `src/routeTree.gen.ts` synchronized whenever adding routes under `src/routes/`.
 - **Live DB integration tests:** 6 `*.database.test.ts` tests skip automatically when no live Supabase DB connection is configured in the test environment.
 - **Pre-existing roadmap open items (see `roadmap.md`):**
-  - Confirm `0078_connectors_and_agent_runs.sql` applies cleanly in Supabase / Lovable deployment and test `/api/connectors` + `/api/agent-run` end-to-end on `ever-mind.dev`.
+  - Confirm `0079_connectors_and_agent_runs.sql` applies cleanly in Supabase / Lovable deployment and test `/api/connectors` + `/api/agent-run` end-to-end on `ever-mind.dev`.
   - Storage `public_buckets_blocked` for public avatars bucket and live funded 5-network crypto transfer verification remain open in `roadmap.md`.

@@ -5,7 +5,7 @@
 - **Styling & UI:** Tailwind CSS v4, Radix UI primitives (`src/components/ui/`), `lucide-react`, `sonner`
 - **Language & Runtime:** TypeScript 5.8 (strict mode + `exactOptionalPropertyTypes` + `noUncheckedIndexedAccess`), Bun (test runner & package manager)
 - **Database & Auth:** Supabase Postgres + Supabase Auth + Storage (`src/integrations/supabase/`)
-- **Migrations:** Raw SQL migrations in `drizzle/migrations/` (`0000`–`0078+`) with `drizzle/schema.ts` intentionally kept empty; generated types live in `src/integrations/supabase/types.ts`
+- **Migrations:** Raw SQL migrations in `drizzle/migrations/` (`0000`–`0079+`) with `drizzle/schema.ts` intentionally kept empty; generated types live in `src/integrations/supabase/types.ts`
 
 ## 2. Repository Layout
 - `src/routes/` — TanStack Router pages (`index.tsx`, `settings.tsx`, `chats.$roomId.tsx`, `mining.tsx`, `vaults.tsx`, etc.)
@@ -22,6 +22,6 @@
 - **Endpoint & SSRF Safety (`src/lib/safe-endpoint.ts`, `src/lib/safe-web.server.ts`):** Outbound connector URLs must pass `isSafeEndpoint()` (HTTPS only, public hosts, no localhost/private IPs/credentials in URL).
 - **Video Mining (`src/lib/mining-jobs.functions.ts`, `src/lib/youtube-mine.server.ts`):** Lease/claim-guarded 5-minute parts; milestone saves via `shouldSaveMind`.
 - **Autonomous Agent & Connectors (Sprint 1):**
-  - Persistence: `user_connectors`, `agent_runs`, `agent_run_steps` + `claim_agent_run_lease` RPC (`0078_connectors_and_agent_runs.sql`).
+  - Persistence: `user_connectors`, `agent_runs`, `agent_run_steps` + `claim_agent_run_lease` RPC (`0079_connectors_and_agent_runs.sql`).
   - DB layer: `connectors-db.server.ts` (masks `auth_secret` in `ConnectorView`), `agent-runs-db.server.ts` (lease-token-checked updates, `redactKeys` + secret key redaction).
   - Execution: `evermind-agent.server.ts` runs bounded ReAct steps on `role: "assistant"`. Read-only tools run automatically; any non-read-only external tool pauses in `waiting_approval` until confirmed via `/api/agent-run`.

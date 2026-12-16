@@ -7,7 +7,7 @@
 
 ## 1. Completed in Sprint 1
 - **Backend (`agent-db` scope):**
-  - `drizzle/migrations/0078_connectors_and_agent_runs.sql` + `meta/0078_snapshot.json` + `meta/_journal.json`
+  - `drizzle/migrations/0079_connectors_and_agent_runs.sql` + `meta/0079_snapshot.json` + `meta/_journal.json` (renumbered from `0078` after merging remote `b63edfb` `0078_require_active_admin_for_mind_specs`)
   - `src/integrations/supabase/types.ts` updated with `user_connectors`, `agent_runs`, `agent_run_steps`, and `claim_agent_run_lease`
   - `src/lib/connectors-db.server.ts` & `src/lib/connectors-db.test.ts`
   - `src/lib/agent-runs-db.server.ts` & `src/lib/agent-runs-db.test.ts`
@@ -28,7 +28,7 @@
 - `bunx eslint` on all new Sprint 1 files: **0 errors** (9 `react-refresh/only-export-components` warnings in `connectors-hub.tsx` & `agent-runner.tsx` from exported test helpers)
 
 ## 3. Next Recommended Steps (Sprint 2 / Live Verification)
-1. Confirm Lovable pulls `origin/main` and applies `0078_connectors_and_agent_runs.sql` cleanly on Supabase (`ever-mind.dev`).
+1. Confirm Lovable pulls `origin/main` and applies `0079_connectors_and_agent_runs.sql` cleanly on Supabase (`ever-mind.dev`).
 2. Signed-in E2E verification on `ever-mind.dev`:
    - Open Settings → Connectors & Agents, create/test an HTTPS MCP server or Webhook, verify `secretMask` hides raw token.
    - Open Co-Pilot → Autonomous Agent, run a read-only `evermind.*` goal and a mutating `webhook.post` goal to verify `waiting_approval` → Approve/Reject in browser.

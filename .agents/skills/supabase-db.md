@@ -1,7 +1,7 @@
 # Skill: Supabase & Drizzle Migrations (`supabase-db`)
 
 1. **Numbering & Files:**
-   - Check latest migration index in `drizzle/migrations/meta/_journal.json` (currently `0078`).
+   - Check latest migration index in `drizzle/migrations/meta/_journal.json` (currently `0079`).
    - Create `drizzle/migrations/XXXX_descriptive_name.sql`, `drizzle/migrations/meta/XXXX_snapshot.json`, and append entry to `drizzle/migrations/meta/_journal.json`.
    - **Never** populate `drizzle/schema.ts` — keep it empty!
 2. **RLS & Grants Checklist:**

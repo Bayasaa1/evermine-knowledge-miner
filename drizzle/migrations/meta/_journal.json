@@ -551,8 +551,15 @@
     {
       "idx": 78,
       "version": "7",
-      "when": 1797400000000,
-      "tag": "0078_connectors_and_agent_runs",
+      "when": 1797425929829,
+      "tag": "0078_require_active_admin_for_mind_specs",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797430000000,
+      "tag": "0079_connectors_and_agent_runs",
       "breakpoints": true
     }
   ]
