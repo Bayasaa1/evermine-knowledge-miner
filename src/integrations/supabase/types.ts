@@ -51,6 +51,115 @@ export type Database = {
         }
         Relationships: []
       }
+      agent_run_steps: {
+        Row: {
+          connector_id: string | null
+          created_at: string
+          duration_ms: number | null
+          id: string
+          input_json: Json | null
+          kind: string
+          output_json: Json | null
+          run_id: string
+          status: string
+          step_index: number
+          tool_name: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connector_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          id?: string
+          input_json?: Json | null
+          kind: string
+          output_json?: Json | null
+          run_id: string
+          status?: string
+          step_index: number
+          tool_name?: string | null
+          user_id: string
+        }
+        Update: {
+          connector_id?: string | null
+          created_at?: string
+          duration_ms?: number | null
+          id?: string
+          input_json?: Json | null
+          kind?: string
+          output_json?: Json | null
+          run_id?: string
+          status?: string
+          step_index?: number
+          tool_name?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_run_steps_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "agent_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_runs: {
+        Row: {
+          connector_ids: string[]
+          created_at: string
+          current_step: number
+          error_message: string | null
+          final_answer: string | null
+          goal: string
+          id: string
+          lease_token: string | null
+          leased_until: string | null
+          max_steps: number
+          operator_mind_id: string
+          pending_approval: Json | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          connector_ids?: string[]
+          created_at?: string
+          current_step?: number
+          error_message?: string | null
+          final_answer?: string | null
+          goal: string
+          id?: string
+          lease_token?: string | null
+          leased_until?: string | null
+          max_steps?: number
+          operator_mind_id?: string
+          pending_approval?: Json | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          connector_ids?: string[]
+          created_at?: string
+          current_step?: number
+          error_message?: string | null
+          final_answer?: string | null
+          goal?: string
+          id?: string
+          lease_token?: string | null
+          leased_until?: string | null
+          max_steps?: number
+          operator_mind_id?: string
+          pending_approval?: Json | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ai_usage_events: {
         Row: {
           char_count: number
@@ -1943,6 +2052,61 @@ export type Database = {
         }
         Relationships: []
       }
+      user_connectors: {
+        Row: {
+          allowed_tools: NonNullable<Json>
+          auth_header_name: string | null
+          auth_secret: string | null
+          auth_type: string
+          created_at: string
+          enabled: boolean
+          endpoint_url: string
+          id: string
+          kind: string
+          last_error: string | null
+          last_status: string
+          last_tested_at: string | null
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_tools?: NonNullable<Json>
+          auth_header_name?: string | null
+          auth_secret?: string | null
+          auth_type?: string
+          created_at?: string
+          enabled?: boolean
+          endpoint_url: string
+          id?: string
+          kind: string
+          last_error?: string | null
+          last_status?: string
+          last_tested_at?: string | null
+          name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          allowed_tools?: NonNullable<Json>
+          auth_header_name?: string | null
+          auth_secret?: string | null
+          auth_type?: string
+          created_at?: string
+          enabled?: boolean
+          endpoint_url?: string
+          id?: string
+          kind?: string
+          last_error?: string | null
+          last_status?: string
+          last_tested_at?: string | null
+          name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_flags: {
         Row: {
           ban_reason: string
@@ -2237,6 +2401,37 @@ export type Database = {
       cancel_my_queued_mining: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      claim_agent_run_lease: {
+        Args: {
+          _lease_seconds?: number
+          _lease_token: string
+          _run_id: string
+          _user_id: string
+        }
+        Returns: {
+          connector_ids: string[]
+          created_at: string
+          current_step: number
+          error_message: string | null
+          final_answer: string | null
+          goal: string
+          id: string
+          lease_token: string | null
+          leased_until: string | null
+          max_steps: number
+          operator_mind_id: string
+          pending_approval: Json | null
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "agent_runs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       claim_mining_jobs_batch: {
         Args: { p_limit?: number; p_stale_minutes?: number }
