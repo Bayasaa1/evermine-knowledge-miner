@@ -9,7 +9,7 @@
  *
  * Conversation shape: one session-scoped conversation, kept in memory only.
  */
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EntityImage } from "@/components/entity-image";
 import { Bot, Loader2, SendHorizonal, Trash2, X } from "lucide-react";
 import type { ArchitectCard, ArchitectResult } from "@/lib/architect-types";
@@ -32,10 +32,6 @@ import { ArchitectOperator } from "@/components/chat/architect-operator";
 import { operatorIntent, type OperatorSkill } from "@/lib/architect-operator";
 import { detectChatCommand, redactKeys } from "@/lib/chat-commands";
 import { saveUserAiKey } from "@/lib/user-ai-keys.functions";
-
-const AgentRunner = lazy(() =>
-  import("@/components/agent-runner").then((m) => ({ default: m.AgentRunner })),
-);
 
 const RULES_KEY = "evermind:mining-rules";
 const miningRules = () => {
@@ -241,7 +237,6 @@ export function DiagnosticChat({
   const roster = useArchitectRoster();
   const operatorMind = useOperatorMind();
   const [open, setOpen] = useState(initialOpen);
-  const [mode, setMode] = useState<"copilot" | "agent">("copilot");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -832,210 +827,178 @@ export function DiagnosticChat({
             onChange={operatorMind.change}
             disabled={thinking}
           />
-          <div className="flex shrink-0 gap-1 border-b border-border bg-muted/20 px-3 py-1.5">
-            {(["copilot", "agent"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={`flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition-colors ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
-              >
-                {m === "copilot"
-                  ? lang === "mn"
-                    ? "Co-Pilot чат"
-                    : lang === "ko"
-                      ? "코파일럿 채팅"
-                      : "Co-Pilot"
-                  : lang === "mn"
-                    ? "Автоном агент"
-                    : lang === "ko"
-                      ? "자율 에이전트"
-                      : "Autonomous Agent"}
-              </button>
-            ))}
+          <div className="max-h-[55%] shrink-0 overflow-y-auto">
+            <MindRoster
+              operatorMindId={operatorMind.id}
+              ids={roster.ids}
+              onChange={roster.change}
+              refreshToken={errorCount + messages.length}
+              onResult={(r) =>
+                setMessages((m) => [
+                  ...m,
+                  {
+                    role: "model",
+                    text: r.text,
+                    actions: r.actions_taken,
+                    operator: r.operator,
+                  },
+                ])
+              }
+            />
+            <ArchitectOperator
+              key={operatorMind.id}
+              operatorMindId={operatorMind.id}
+              ids={roster.ids}
+              proposal={operatorProposal}
+              onResult={(r) =>
+                setMessages((m) => [
+                  ...m,
+                  {
+                    role: "model",
+                    text: r.text,
+                    actions: r.actions_taken,
+                    cards: r.interactive_cards,
+                    operator: r.operator,
+                  },
+                ])
+              }
+            />
           </div>
-          {mode === "agent" ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <Suspense fallback={null}>
-                <AgentRunner operatorMindId={operatorMind.id} />
-              </Suspense>
+          {errorCount > 0 && (
+            <div className="border-b border-border bg-primary/5 px-4 py-2 text-[11px] text-muted-foreground">
+              {t("botErrorContext")}:{" "}
+              <span className="font-medium text-foreground">{errorCount}</span> —{" "}
+              {getCapturedErrors()
+                .slice(-1)
+                .map((e) => e.message)
+                .join("")}
             </div>
-          ) : (
-            <>
-              <div className="max-h-[55%] shrink-0 overflow-y-auto">
-                <MindRoster
-                  operatorMindId={operatorMind.id}
-                  ids={roster.ids}
-                  onChange={roster.change}
-                  refreshToken={errorCount + messages.length}
-                  onResult={(r) =>
-                    setMessages((m) => [
-                      ...m,
-                      {
-                        role: "model",
-                        text: r.text,
-                        actions: r.actions_taken,
-                        operator: r.operator,
-                      },
-                    ])
-                  }
-                />
-                <ArchitectOperator
-                  key={operatorMind.id}
-                  operatorMindId={operatorMind.id}
-                  ids={roster.ids}
-                  proposal={operatorProposal}
-                  onResult={(r) =>
-                    setMessages((m) => [
-                      ...m,
-                      {
-                        role: "model",
-                        text: r.text,
-                        actions: r.actions_taken,
-                        cards: r.interactive_cards,
-                        operator: r.operator,
-                      },
-                    ])
-                  }
-                />
-              </div>
-              {errorCount > 0 && (
-                <div className="border-b border-border bg-primary/5 px-4 py-2 text-[11px] text-muted-foreground">
-                  {t("botErrorContext")}:{" "}
-                  <span className="font-medium text-foreground">{errorCount}</span> —{" "}
-                  {getCapturedErrors()
-                    .slice(-1)
-                    .map((e) => e.message)
-                    .join("")}
-                </div>
-              )}
-
-              <details className="shrink-0 border-b border-border px-3 py-2">
-                <summary className="cursor-pointer text-xs text-muted-foreground">
-                  {lang === "mn" ? "Бусад хэрэгслүүд" : lang === "ko" ? "기타 도구" : "More tools"}
-                </summary>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    disabled={thinking}
-                    onClick={() => void act(copy.audit, "audit_system", {})}
-                    className="w-full rounded-lg bg-primary px-2 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40"
-                  >
-                    {copy.audit}
-                  </button>
-                  {copy.chips.map((label, i) => (
-                    <button
-                      key={label}
-                      type="button"
-                      disabled={thinking}
-                      onClick={() => {
-                        const topic = i === 0 ? input.trim() : "";
-                        if (topic) setInput("");
-                        void act(label, CHIP_ACTIONS[i] ?? "health", {
-                          ...(topic ? { topic } : {}),
-                          ...(presetProject ? { projectId: presetProject } : {}),
-                        });
-                      }}
-                      className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] text-foreground hover:border-primary disabled:opacity-40"
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </details>
-
-              <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-                {messages.map((m, i) =>
-                  m.role === "user" ? (
-                    <div key={i} className="flex justify-end">
-                      <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm text-primary-foreground">
-                        {m.text}
-                      </div>
-                    </div>
-                  ) : (
-                    <div key={i} className="flex justify-start">
-                      <div className="max-w-[95%] px-1 py-1 text-sm text-foreground">
-                        <div className="whitespace-pre-wrap">{m.text}</div>
-                        {m.actions && m.actions.length > 0 && (
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            ✓ {m.actions.join(" · ")}
-                          </p>
-                        )}
-                        {m.operator?.draft && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={thinking}
-                            onClick={() => void publishDirectiveDraft(m)}
-                          >
-                            {lang === "mn" ? "Нийтлэх" : lang === "ko" ? "게시" : "Publish"}
-                          </Button>
-                        )}
-                        {m.operator?.postId && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={thinking}
-                            onClick={() =>
-                              void act(null, "undo_operator_post", { postId: m.operator?.postId })
-                            }
-                          >
-                            {lang === "mn" ? "Буцаах" : lang === "ko" ? "실행 취소" : "Undo"}
-                          </Button>
-                        )}
-                        {m.cards?.map((c, j) => renderCard(c, `${i}-${j}`))}
-                        {m.keyOffer && (
-                          <button
-                            type="button"
-                            disabled={done[`key-${m.keyOffer.id}`]}
-                            onClick={() => m.keyOffer && void saveKey(m.keyOffer)}
-                            className={btn}
-                          >
-                            {done[`key-${m.keyOffer.id}`]
-                              ? CMD[(lang in CMD ? lang : "en") as keyof typeof CMD].saved
-                              : CMD[(lang in CMD ? lang : "en") as keyof typeof CMD].save}
-                          </button>
-                        )}
-                        {m.provider && (
-                          <p className="mt-1 text-[10px] text-muted-foreground">
-                            {copy.by}: {m.provider}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ),
-                )}
-                {thinking && (
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("botThinking")}
-                  </p>
-                )}
-              </div>
-
-              <form
-                className="flex items-center gap-2 border-t border-border p-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send();
-                }}
-              >
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder={t("botPlaceholder")}
-                  autoFocus
-                  className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-                />
-                <button
-                  type="submit"
-                  disabled={thinking || !input.trim()}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
-                >
-                  <SendHorizonal className="h-4 w-4" />
-                </button>
-              </form>
-            </>
           )}
+
+          <details className="shrink-0 border-b border-border px-3 py-2">
+            <summary className="cursor-pointer text-xs text-muted-foreground">
+              {lang === "mn" ? "Бусад хэрэгслүүд" : lang === "ko" ? "기타 도구" : "More tools"}
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-1">
+              <button
+                type="button"
+                disabled={thinking}
+                onClick={() => void act(copy.audit, "audit_system", {})}
+                className="w-full rounded-lg bg-primary px-2 py-1.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-40"
+              >
+                {copy.audit}
+              </button>
+              {copy.chips.map((label, i) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={thinking}
+                  onClick={() => {
+                    const topic = i === 0 ? input.trim() : "";
+                    if (topic) setInput("");
+                    void act(label, CHIP_ACTIONS[i] ?? "health", {
+                      ...(topic ? { topic } : {}),
+                      ...(presetProject ? { projectId: presetProject } : {}),
+                    });
+                  }}
+                  className="rounded-full border border-border bg-background px-2 py-0.5 text-[10px] text-foreground hover:border-primary disabled:opacity-40"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </details>
+
+          <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div key={i} className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-sm text-primary-foreground">
+                    {m.text}
+                  </div>
+                </div>
+              ) : (
+                <div key={i} className="flex justify-start">
+                  <div className="max-w-[95%] px-1 py-1 text-sm text-foreground">
+                    <div className="whitespace-pre-wrap">{m.text}</div>
+                    {m.actions && m.actions.length > 0 && (
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        ✓ {m.actions.join(" · ")}
+                      </p>
+                    )}
+                    {m.operator?.draft && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={thinking}
+                        onClick={() => void publishDirectiveDraft(m)}
+                      >
+                        {lang === "mn" ? "Нийтлэх" : lang === "ko" ? "게시" : "Publish"}
+                      </Button>
+                    )}
+                    {m.operator?.postId && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={thinking}
+                        onClick={() =>
+                          void act(null, "undo_operator_post", { postId: m.operator?.postId })
+                        }
+                      >
+                        {lang === "mn" ? "Буцаах" : lang === "ko" ? "실행 취소" : "Undo"}
+                      </Button>
+                    )}
+                    {m.cards?.map((c, j) => renderCard(c, `${i}-${j}`))}
+                    {m.keyOffer && (
+                      <button
+                        type="button"
+                        disabled={done[`key-${m.keyOffer.id}`]}
+                        onClick={() => m.keyOffer && void saveKey(m.keyOffer)}
+                        className={btn}
+                      >
+                        {done[`key-${m.keyOffer.id}`]
+                          ? CMD[(lang in CMD ? lang : "en") as keyof typeof CMD].saved
+                          : CMD[(lang in CMD ? lang : "en") as keyof typeof CMD].save}
+                      </button>
+                    )}
+                    {m.provider && (
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {copy.by}: {m.provider}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ),
+            )}
+            {thinking && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t("botThinking")}
+              </p>
+            )}
+          </div>
+
+          <form
+            className="flex items-center gap-2 border-t border-border p-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send();
+            }}
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={t("botPlaceholder")}
+              autoFocus
+              className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+            />
+            <button
+              type="submit"
+              disabled={thinking || !input.trim()}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
+            >
+              <SendHorizonal className="h-4 w-4" />
+            </button>
+          </form>
         </div>
       )}
     </>

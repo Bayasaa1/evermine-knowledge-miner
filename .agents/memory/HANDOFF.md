@@ -5,6 +5,12 @@
 **Latest Sprint 1 Code Commit:** `0e60744` (`Complete Sprint 1: Autonomous Evermind agent, connectors, and UI`)
 **Target Deployment:** Lovable (`ever-mind.dev`) via `origin/main`
 
+## Regular chat integration (main at c786e38, working tree)
+
+- The floating robot is retired. ChatModes in chats.$roomId.tsx and talk-to-mind-modal.tsx hosts Autonomous Agent. Removed the diagnostic-chat.tsx tab. Added chat-mode-copy.ts and its test, localized agent-runner.tsx fallback errors.
+- bun test src/ with network passed 480, skipped 6, failed 0. bunx tsc --noEmit passed. ESLint reported 1248 Prettier errors in the room and modal files and 7 warnings. Avoid sweeping formatting changes.
+- Next verify signed-in mode switching, private approvals and draft preservation on mobile in EN/MN/KO.
+
 ## Settings and CI follow-up (main at e5a5c4d)
 
 - Inspected `src/routes/settings.tsx`. The unfiltered AI & tools menu already opens `?panel=connectors` immediately below API keys. Public /settings HTML included Connectors & Agents and the deployed settings-Dui2Ucih.js contained EN/MN/KO labels. No route edits needed. If still missing, reproduce signed in with an empty Settings search and compare the loaded bundle.
@@ -26,7 +32,7 @@
 - **Frontend (`agent-ui` scope):**
   - `src/components/connectors-hub.tsx` & `src/components/connectors-hub.test.ts`
   - `src/components/agent-runner.tsx` & `src/components/agent-runner.test.ts`
-  - Surgical lazy-loaded hooks in `src/routes/settings.tsx` (`panel=connectors`) and `src/components/diagnostic-chat.tsx` (`Autonomous Agent` tab)
+  - Surgical lazy-loaded hooks in `src/routes/settings.tsx` (`panel=connectors`) and regular chat via ChatModes
 
 ## 2. Verification Snapshot (at commit `0e60744`)
 - `bun test src/`: **476 pass, 0 fail, 6 skip** (6 `.database.test.ts` skipped without live DB)

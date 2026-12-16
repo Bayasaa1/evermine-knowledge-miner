@@ -1,3 +1,4 @@
+import { ChatModes } from "@/components/chat/chat-modes";
 import { useEffect, useRef, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Eraser, FileText, Loader2, Paperclip, Mic, MicOff, Pencil, PhoneOff, Send, Sparkles, Trash2, Video, X, Star, Flag, Play } from "lucide-react";
@@ -509,6 +510,7 @@ export function TalkToMindModal({
           </button>
           </div>
         </div>
+        <ChatModes key={mindId} operatorMindId={operatorMind.id} enabled={isAuthenticated && callMode === "chat"}>
 
         {showLevel && (
           <AiLevelSlider mindId={mindId} level={aiLevel} max={aiLevelMax} lang={lang} onChange={setAiLevel} />
@@ -763,6 +765,7 @@ export function TalkToMindModal({
             <Send className="h-4 w-4" />
           </button>
         </div>
+        </ChatModes>
       </div>
     </div>
   );

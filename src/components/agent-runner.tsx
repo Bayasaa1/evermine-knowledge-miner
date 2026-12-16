@@ -28,6 +28,7 @@ export const AGENT_RUNNER_COPY = {
     title: "Autonomous Evermind Agent",
     subtitle:
       "Runs multi-step reasoning using your Mind and Connectors. External writes always pause for approval.",
+    requestFailed: "Agent request failed",
     goalPh: "Describe what you want Evermind to research, inspect, or prepare…",
     connectors: "Enabled connectors",
     builtIn: "Evermind Vault (built-in)",
@@ -67,6 +68,7 @@ export const AGENT_RUNNER_COPY = {
     title: "Автоном Evermind Агент",
     subtitle:
       "Таны Mind болон холбогчдыг ашиглан олон алхамт үйлдэл гүйцэтгэнэ. Гадаад бичилт бүр зөвшөөрөл асууна.",
+    requestFailed: "Агентын хүсэлт амжилтгүй боллоо",
     goalPh: "Evermind-аар юу судлах, шалгах эсвэл бэлдүүлэхээ бичнэ үү…",
     connectors: "Идэвхтэй холбогчид",
     builtIn: "Evermind Vault (үндсэн)",
@@ -106,6 +108,7 @@ export const AGENT_RUNNER_COPY = {
     title: "자율 Evermind 에이전트",
     subtitle:
       "마인드와 커넥터를 활용해 다단계 작업을 실행합니다. 외부 쓰기 작업은 항상 승인을 요청합니다.",
+    requestFailed: "에이전트 요청에 실패했습니다",
     goalPh: "Evermind가 조사, 점검 또는 준비할 목표를 입력하세요…",
     connectors: "사용할 커넥터",
     builtIn: "Evermind Vault (기본)",
@@ -239,11 +242,11 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
         steps?: AgentStepView[];
         error?: string;
       };
-      if (!res.ok || !data.run) throw new Error(data.error ?? "Failed to load run");
+      if (!res.ok || !data.run) throw new Error(data.error ?? t.requestFailed);
       setActiveRun(data.run);
       setSteps(data.steps ?? []);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load run");
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
     } finally {
       setBusy(false);
     }
@@ -268,7 +271,7 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
         if (data.code === "no_credential" || data.code === "quota") {
           setNeedsKey(true);
         }
-        throw new Error(data.error ?? `Agent error (${res.status})`);
+        throw new Error(data.error ?? `${t.requestFailed} (${res.status})`);
       }
       if (data.run) {
         setActiveRun(data.run);
@@ -276,7 +279,7 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
         setRuns((prev) => [data.run!, ...prev.filter((r) => r.id !== data.run!.id)].slice(0, 20));
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Agent request failed");
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
     } finally {
       setBusy(false);
     }

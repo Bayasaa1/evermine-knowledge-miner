@@ -1,5 +1,9 @@
 # Evermine / Evermind System Architecture
 
+## Regular chat and Autonomous Agent
+
+The floating robot launcher is retired. The room route and signed-in TalkToMindModal text chat share src/components/chat/chat-modes.tsx. Chat stays mounted during mode changes. Autonomous Agent lazy-loads AgentRunner with the selected operator. Runs and approvals remain account-private and never enter the room transcript. DiagnosticChatHost only opens Co-Pilot on explicit requests.
+
 ## 1. Tech Stack
 - **Framework:** TanStack Start (`@tanstack/react-start`) + TanStack Router (`@tanstack/react-router`) + React 19 + Vite 8 + Nitro
 - **Styling & UI:** Tailwind CSS v4, Radix UI primitives (`src/components/ui/`), `lucide-react`, `sonner`

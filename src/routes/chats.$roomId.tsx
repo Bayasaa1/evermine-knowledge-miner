@@ -1,3 +1,4 @@
+import { ChatModes } from "@/components/chat/chat-modes";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bot, Copy, Download, ImagePlus, Loader2, Paperclip, Pause, Play, Rocket, Send, Settings, Trash2, X } from "lucide-react";
@@ -320,6 +321,7 @@ function RoomPage() {
               : <div className="flex min-w-0 flex-1 items-center gap-2">{headerIdentity}</div>}
         <Button variant="ghost" size="icon" aria-label={t.settings} onClick={() => { setShowSettings(true); setName(room.title); void listInvitableMinds().then(setInvitable); void loadGraph().then((g) => setFriends(g.friends)).catch((e) => toast.error(e.message)); }}><Settings className="h-5 w-5" /></Button>
       </header>
+      <ChatModes key={roomId} operatorMindId={operatorMind.id}>
 
       <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
         {messages.map((m, idx) => {
@@ -377,6 +379,7 @@ function RoomPage() {
         </div>
         <Button type="submit" size="icon" disabled={(!input.trim() && !attachment) || sending || uploading || (!!speaking && !room.moderator_mode)} aria-label="Send"><Send /></Button>
       </form>
+      </ChatModes>
       {inviteContent && <ShareModal open onClose={() => { setInviteContent(null); void reload(); }} content={inviteContent} targetRoomId={roomId} />}
       {openMind && <TalkToMindModal open={!!openMind} onClose={() => setOpenMind(null)} mindId={openMind} mindName={messages.find((m) => m.attachment?.kind === "mind" && m.attachment.share?.mindId === openMind)?.attachment?.name || invitable.find((m) => m.mindId === openMind)?.name || minds.find((m) => m.mind_id === openMind)?.mind_name || "Mind"} />}
 
