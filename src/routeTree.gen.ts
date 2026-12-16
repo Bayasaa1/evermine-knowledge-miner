@@ -515,7 +515,9 @@ export interface RootRouteChildren {
   VaultsRoute: typeof VaultsRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   AdminControlSessionRoute: typeof AdminControlSessionRoute
+  ApiAgentRunRoute: typeof ApiAgentRunRoute
   ApiChatAttachRoute: typeof ApiChatAttachRoute
+  ApiConnectorsRoute: typeof ApiConnectorsRoute
   ApiDiagnoseChatRoute: typeof ApiDiagnoseChatRoute
   ApiMindChatRoute: typeof ApiMindChatRoute
   ApiMindCoachRoute: typeof ApiMindCoachRoute
