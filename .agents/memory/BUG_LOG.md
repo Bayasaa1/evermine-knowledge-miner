@@ -1,5 +1,16 @@
 # Bug Log & Known Constraints
 
+## Resolved in Domain A Audit (2026-12-16 / 2026-12-17)
+1. **Restored Supabase project `mkkrcfiyckjgxqfuexqu` retained `anon`/`authenticated` `EXECUTE` grants on service-only RPCs**
+   - *Cause:* Database restore/export reset function default privileges, leaving `claim_mining_jobs_batch`, `claim_mining_worker`, and `get_published_mind_package` callable by `anon`/`authenticated` even though `0041`/`0057` had revoked them.
+   - *Fix:* Added idempotent `drizzle/migrations/0081_lock_down_service_only_and_anon_rpc_execute.sql` and applied it via `supabase_mcp` to `mkkrcfiyckjgxqfuexqu`.
+2. **`crypto-payouts.ts` bypassed `cron-auth.ts` `scope === "mining"` isolation**
+   - *Cause:* Legacy `isAuthorizedCaller(..., MINING_CRON_SECRET)` fallback remained after `W2.4`.
+   - *Fix:* Removed the fallback in `src/routes/api/public/cron/crypto-payouts.ts` and added proof test in `cron-auth.test.ts`.
+3. **`auth.tsx` redirect sanitization and direct OAuth onboarding skip**
+   - *Cause:* `sanitizeNext()` allowed `/\evil.com` / control chars, and `VITE_DIRECT_SUPABASE_AUTH=true` redirected straight to `next`, skipping `AuthPage` `InterestOnboardingModal`.
+   - *Fix:* Extracted `sanitizeNext` and `buildOAuthRedirectUrl` to `src/auth-mode.ts` with proof tests in `src/auth-mode.test.ts`.
+
 ## Windows MCP build — resolved 2026-12-16
 
 MCP 3.6.0 rejected src/routes because Vite supplies a slash-separated root and Windows resolves native backslashes. Normalize a copy of the root for the Windows configResolved hook only. Vercel file tracing also needs parent directory readlink access. Sandbox ECONNREFUSED in search-visible.database.test.ts cleared with network access.

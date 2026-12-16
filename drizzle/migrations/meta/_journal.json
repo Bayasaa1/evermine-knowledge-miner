@@ -568,6 +568,13 @@
       "when": 1797433130829,
       "tag": "0080_apply_pending_connectors_and_agent_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797436998238,
+      "tag": "0081_lock_down_service_only_and_anon_rpc_execute",
+      "breakpoints": true
     }
   ]
 }

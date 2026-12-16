@@ -23,6 +23,15 @@ test("mining can run independently without granting access to other cron jobs", 
     process.env["LOVABLE_CRON_SECRET_PREVIOUS"] = "previous";
     assert.equal((await check("Bearer mine"))?.status, 401);
     assert.equal(await check("Bearer mine", "mining"), null);
+    const { Route } = await import("../../routes/api/public/cron/crypto-payouts");
+    const { POST } = Route.options.server!.handlers as {
+      POST(ctx: { request: Request }): Promise<Response>;
+    };
+    const request = new Request("https://example.org/api/public/cron/crypto-payouts", {
+      method: "POST",
+      headers: { authorization: "Bearer mine" },
+    });
+    assert.equal((await POST({ request })).status, 401);
     for (const token of ["current", "previous"]) {
       assert.equal(await check(`Bearer ${token}`), null);
       assert.equal(await check(`Bearer ${token}`, "mining"), null);

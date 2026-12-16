@@ -1,5 +1,12 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Domain A Audit complete on main (2026-12-17)
+
+- Completed `/audit` Domain A (Security, Auth, DB Schema, Migrations & RLS) with Hydrogen + Astra debate and fixes (`AUDIT_REPORT.md` + `BUG_LOG.md`).
+- Created `drizzle/migrations/0081_lock_down_service_only_and_anon_rpc_execute.sql` and applied it live to `mkkrcfiyckjgxqfuexqu` (`anon_exec=false, auth_exec=false` verified on `claim_mining_jobs_batch`, `claim_mining_worker`, `get_published_mind_package`, `allocate_crypto_intent`, `confirm_crypto_intent`, and triggers).
+- Isolated `crypto-payouts.ts` from `MINING_CRON_SECRET`, hardened `sanitizeNext` + direct OAuth onboarding redirect (`src/auth-mode.ts`), and added `ipRateLimit` + `isProjectMindId` guards to `/api/mind-face` & `/api/mind-level`.
+- Verified `bunx tsc --noEmit` (0), `bun test src/` (491 pass, 6 skip, 0 fail), and `bun run build` (0). Next `/audit` target: **Domain B**.
+
 ## W2.4 implemented locally on main at f7bdc5d (2026-12-16)
 
 auth.tsx uses src/auth-mode.ts for strict direct Supabase opt-in. Updated .env.example and hosting.test.ts. resume-mining passes mining scope to cron-auth.ts. Preserve this customization if Lovable regenerates the helper. Added auth-mode and cron-auth tests. TypeScript and build passed. Network-enabled bun test src/ passed 486, skipped 6, failed 0. ESLint and Prettier flag existing route formatting including CRLF. Live OAuth untested. W2.5 remains human-owned.

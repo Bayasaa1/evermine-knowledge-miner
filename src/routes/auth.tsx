@@ -4,7 +4,7 @@ import { Loader2, Mail, Sparkles, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { isDirectSupabaseAuth } from "@/auth-mode";
+import { buildOAuthRedirectUrl, isDirectSupabaseAuth, sanitizeNext } from "@/auth-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
@@ -32,11 +32,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 type Mode = "signin" | "signup" | "magic";
-
-function sanitizeNext(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
-  return value;
-}
 
 function AuthPage() {
   const navigate = useNavigate();
@@ -82,10 +77,11 @@ function AuthPage() {
     setBusy(provider);
     try {
       const direct = isDirectSupabaseAuth(import.meta.env["VITE_DIRECT_SUPABASE_AUTH"]);
+      const oauthUrl = buildOAuthRedirectUrl(window.location.origin, next, direct);
       const result = direct
-        ? await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: returnUrl } })
+        ? await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: oauthUrl } })
         : await (await import("@/integrations/lovable/index")).lovable.auth.signInWithOAuth(provider, {
-            redirect_uri: returnUrl,
+            redirect_uri: oauthUrl,
           });
       if (result.error) {
         toast.error(`Could not continue with ${provider === "google" ? "Google" : "Apple"}`, {

@@ -1,3 +1,5 @@
+import { ipRateLimit } from "@/lib/api-guard.server";
+import { isProjectMindId } from "@/lib/mind-id";
 import { createFileRoute } from "@tanstack/react-router";
 
 /**
@@ -8,10 +10,12 @@ export const Route = createFileRoute("/api/mind-level")({
   server: {
     handlers: {
       GET: async ({ request }) => {
+        const limited = ipRateLimit(request, "mind-level");
+        if (limited) return limited;
         const mindId = new URL(request.url).searchParams.get("mindId") ?? "";
         let def = 100;
         let max = 100;
-        if (mindId.startsWith("project:")) {
+        if (isProjectMindId(mindId)) {
           try {
             const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
             const { data } = await supabaseAdmin

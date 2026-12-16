@@ -7,3 +7,6 @@ export function mindDatabaseId(id: unknown): string | null {
   const raw = id.replace(/^(project|persona):/, "");
   return isValidUuid(raw) ? raw : null;
 }
+export function isProjectMindId(mindId: string): boolean {
+  return mindId.length <= 120 && mindId.startsWith("project:") && isValidUuid(mindId.slice(8));
+}

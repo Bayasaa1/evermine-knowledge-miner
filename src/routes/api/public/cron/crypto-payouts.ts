@@ -7,10 +7,7 @@ export const Route = createFileRoute("/api/public/cron/crypto-payouts")({
     handlers: {
       POST: async ({ request }) => {
         const denied = await authenticateCronRequest(request);
-        if (denied) {
-          const { isAuthorizedCaller } = await import("@/lib/crypto-send");
-          if (!isAuthorizedCaller(request.headers.get("authorization"), process.env["MINING_CRON_SECRET"])) return denied;
-        }
+        if (denied) return denied;
         // Compatibility endpoint for old schedules: direct payments never send funds.
         return new Response(JSON.stringify({ ok: true, retired: true, sent: 0 }), { headers: { "content-type": "application/json" } });
       },
