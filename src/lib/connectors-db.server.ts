@@ -259,7 +259,7 @@ export async function createUserConnector(
       auth_type: authType,
       auth_header_name: authHeaderName,
       auth_secret: authSecret,
-      allowed_tools: allowedTools as unknown as Json,
+      allowed_tools: allowedTools as unknown as NonNullable<Json>,
       enabled: input.enabled ?? true,
     })
     .select("*")
@@ -326,7 +326,7 @@ export async function updateUserConnector(
     patch.endpoint_url = validateEndpointUrl(input.endpointUrl);
   }
   if (input.allowedTools !== undefined) {
-    patch.allowed_tools = parseConnectorTools(input.allowedTools) as unknown as Json;
+    patch.allowed_tools = parseConnectorTools(input.allowedTools) as unknown as NonNullable<Json>;
   }
   if (input.enabled !== undefined) {
     patch.enabled = Boolean(input.enabled);
@@ -375,7 +375,7 @@ export async function recordConnectorHealth(
     updated_at: new Date().toISOString(),
   };
   if (tools) {
-    patch.allowed_tools = parseConnectorTools(tools) as unknown as Json;
+    patch.allowed_tools = parseConnectorTools(tools) as unknown as NonNullable<Json>;
   }
   const { data, error } = await sb
     .from("user_connectors")
