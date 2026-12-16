@@ -12,13 +12,24 @@ export function isSafeEndpoint(raw: string | null | undefined): boolean {
   }
   if (url.protocol !== "https:") return false;
   if (url.username || url.password) return false;
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "").replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return false;
   if (!host.includes(".") && !host.includes(":")) return false;
   // IPv6 literals: block loopback, link-local, unique-local and mapped.
   if (host.includes(":")) {
-    if (host === "::" || host === "::1" || /^(fe8|fe9|fea|feb|fc|fd)/.test(host) || host.startsWith("::ffff:")) return false;
-    return true;
+    // URL already validated the literal and converted dotted IPv4 tails to hex.
+    const [left, right] = host.split("::");
+    const words = (part: string) => part ? part.split(":").map((x) => parseInt(x, 16)) : [];
+    const head = words(left ?? "");
+    const tail = words(right ?? "");
+    const ip = [...head, ...Array(8 - head.length - tail.length).fill(0), ...tail];
+    const [a, b, c, d, e, f] = ip;
+    if ((a & 0xffc0) === 0xfe80 || (a & 0xfe00) === 0xfc00 || a >= 0xff00) return false;
+    if (a === 0x2001 && b === 0xdb8 || (a & 0xfff0) === 0x3ff0) return false;
+    if (a === 0x100 && !(b | c | d)) return false;
+    if (a === 0x64 && b === 0xff9b && (!(c | d | e | f) || c === 1)) return false;
+    // Reject deprecated compatible and mapped addresses, including :: and ::1.
+    return !!(a | b | c | d | e) || (f !== 0 && f !== 0xffff);
   }
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (m) {
@@ -49,7 +60,7 @@ export const KNOWN_AI_HOSTS = [
 export function isAllowedAiEndpoint(raw: string | null | undefined): boolean {
   if (!raw) return true;
   if (!isSafeEndpoint(raw)) return false;
-  const host = new URL(raw).hostname.toLowerCase();
+  const host = new URL(raw).hostname.toLowerCase().replace(/\.+$/, "");
   return KNOWN_AI_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
@@ -70,6 +81,6 @@ export const WEB_PAGE_HOSTS = [
 /** Public HTTPS AND on the server-chosen list above (exact host or a subdomain). */
 export function isAllowedWebPage(raw: string | null | undefined): boolean {
   if (!raw || !isSafeEndpoint(raw)) return false;
-  const host = new URL(raw).hostname.toLowerCase();
+  const host = new URL(raw).hostname.toLowerCase().replace(/\.+$/, "");
   return WEB_PAGE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }

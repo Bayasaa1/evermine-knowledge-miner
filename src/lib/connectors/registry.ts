@@ -55,6 +55,8 @@ export async function safeConnectorFetch(
     timeoutMs?: number;
     maxBytes?: number;
     allowAuthHeader?: boolean;
+    allowRedirect?: boolean;
+    isAllowedRedirectUrl?: (nextUrl: string) => boolean;
     fetchImpl?: typeof fetch;
   } = {},
 ): Promise<SafeFetchResult> {
@@ -88,8 +90,12 @@ export async function safeConnectorFetch(
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
         await response.body?.cancel();
+        if (opts.allowRedirect === false) throw new Error("Connector redirect blocked.");
         if (!location) throw new Error("Redirect missing Location header.");
         current = new URL(location, current).toString();
+        if (opts.isAllowedRedirectUrl && !opts.isAllowedRedirectUrl(current)) {
+          throw new Error("Redirect outside connector host.");
+        }
         continue;
       }
 

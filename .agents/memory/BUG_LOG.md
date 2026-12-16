@@ -1,5 +1,16 @@
 # Bug Log & Known Constraints
 
+## Resolved in Domain C Audit (2026-12-17)
+1. **`listConnectorsForExecution(userId, [])` leaked all enabled connectors when user selected none**
+   - *Cause:* Empty `connectorIds` array fell through the `connectorIds.length > 0` branch and omitted the `.in("id", ...)` filter.
+   - *Fix:* Empty `connectorIds` (`Array.isArray(connectorIds) && connectorIds.length === 0`) now returns `[]` immediately; URL edits also reset `last_status` to `"untested"`.
+2. **Initialization rejections & non-executing turns corrupted `agent_runs` state**
+   - *Cause:* `listConnectorsForExecution` / `hydrateMcpToolsIfEmpty` / `appendAgentStep("approval_decision")` ran outside `try/catch`, `!decision.action`/`!matched` only updated in-memory `stepIndex`, and `/api/agent-run` sent app errors through `aiErrorResponse`.
+   - *Fix:* Moved init inside `try`, persisted `currentStep` consistently, added `current_step` predicate to `claimApprovalTransition`, and added `AgentRunError` (`400`/`404`/`409`).
+3. **SSRF/Redirect gaps in `safe-endpoint.ts`, `webhook.ts`, and `mcp-client.ts`**
+   - *Cause:* Expanded/IPv4-compatible IPv6 & trailing dots bypassed `isSafeEndpoint`, `web_allowlist` allowed cross-host redirects, `POST` calls followed 3xx redirects, and MCP didn't enforce `allowedTools`.
+   - *Fix:* Added 8-hextet IPv6 normalization + trailing-dot stripping, `allowRedirect: false` on mutating POSTs, `isAllowedRedirectUrl` host pinning for `web.read_page`, and `allowedTools` membership guard in `callMcpConnectorTool`.
+
 ## Resolved in Domain B Audit (2026-12-17)
 1. **Maintenance cursor rollback & stuck `doneJob` starvation (`resume-mining.ts`)**
    - *Cause:* Falling through from maintenance to mining overwrote newly committed `cursors` with the pre-maintenance `state.cursors` snapshot, and updated via `.is("token", null)` instead of claiming through `claim_mining_worker`.

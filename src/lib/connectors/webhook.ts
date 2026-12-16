@@ -11,7 +11,7 @@ export type HttpCallOptions = {
   safeFetch: (
     url: string,
     init: RequestInit,
-    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean },
+    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean; allowRedirect?: boolean; isAllowedRedirectUrl?: (nextUrl: string) => boolean },
   ) => Promise<{ status: number; headers: Headers; text: string }>;
 };
 
@@ -112,7 +112,7 @@ export async function executeWebhookTool(
     const res = await opts.safeFetch(
       connector.endpointUrl,
       { method: "POST", headers, body: JSON.stringify(payload) },
-      { timeoutMs: 10_000, maxBytes: 256 * 1024, allowAuthHeader: true },
+      { timeoutMs: 10_000, maxBytes: 256 * 1024, allowAuthHeader: true, allowRedirect: false },
     );
     if (res.status < 200 || res.status >= 300) {
       return { ok: false, error: `Webhook POST returned HTTP ${res.status}` };
@@ -154,7 +154,12 @@ export async function executeWebAllowlistTool(
   const res = await opts.safeFetch(
     requestedRaw,
     { method: "GET", headers: { Accept: "text/html,application/json,text/plain" } },
-    { timeoutMs: 6_000, maxBytes: 400 * 1024, allowAuthHeader: false },
+    { timeoutMs: 6_000, maxBytes: 400 * 1024, allowAuthHeader: false,
+      isAllowedRedirectUrl: (nextUrl) => {
+        const host = new URL(nextUrl).hostname.toLowerCase();
+        return host === baseHost || host.endsWith("." + baseHost);
+      },
+    },
   );
   if (res.status < 200 || res.status >= 300) {
     return { ok: false, error: `Page fetch returned HTTP ${res.status}` };

@@ -1,3 +1,4 @@
+import { agentRunErrorResponse } from "@/lib/agent-run-error";
 /**
  * Autonomous Evermind Agent API route.
  * Handles run creation, bounded stepping, human approval/rejection, and cancellation.
@@ -47,6 +48,9 @@ export const Route = createFileRoute("/api/agent-run")({
           return Response.json({ error: "Invalid JSON body" }, { status: 400 });
         }
 
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+          return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+        }
         const action = typeof body["action"] === "string" ? body["action"] : "";
         const rawLang = typeof body["lang"] === "string" ? body["lang"] : "en";
         const lang = rawLang === "mn" || rawLang === "ko" ? rawLang : "en";
@@ -116,13 +120,16 @@ export const Route = createFileRoute("/api/agent-run")({
             if (!run) {
               return Response.json({ error: "Agent run not found" }, { status: 404 });
             }
+            if (run.status !== "cancelled") {
+              return Response.json({ error: "Agent run cannot be cancelled." }, { status: 409 });
+            }
             return Response.json({ run });
           }
 
           return Response.json({ error: "Unknown action" }, { status: 400 });
         } catch (err) {
           const { aiErrorResponse } = await import("@/lib/user-ai.server");
-          return aiErrorResponse(err);
+          return agentRunErrorResponse(err, aiErrorResponse);
         }
       },
     },

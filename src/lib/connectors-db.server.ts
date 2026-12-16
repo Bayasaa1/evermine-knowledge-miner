@@ -214,11 +214,13 @@ export async function getConnectorForExecution(
 export async function listConnectorsForExecution(
   userId: string,
   connectorIds?: string[],
+  getDb = db,
 ): Promise<ConnectorExecutionRecord[]> {
   if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
-  const sb = await db();
+  if (connectorIds?.length === 0) return [];
+  const sb = await getDb();
   let query = sb.from("user_connectors").select("*").eq("user_id", userId).eq("enabled", true);
-  if (connectorIds && connectorIds.length > 0) {
+  if (connectorIds !== undefined) {
     const validIds = connectorIds.filter((id) => isValidUuid(id));
     if (validIds.length === 0) return [];
     query = query.in("id", validIds);
@@ -271,11 +273,12 @@ export async function createUserConnector(
 export async function updateUserConnector(
   userId: string,
   input: UpdateConnectorInput,
+  getDb = db,
 ): Promise<ConnectorView> {
   if (!isValidUuid(userId) || !isValidUuid(input.id)) {
     throw new Error("Invalid connector ID.");
   }
-  const sb = await db();
+  const sb = await getDb();
   const { data: existing, error: readErr } = await sb
     .from("user_connectors")
     .select("*")
@@ -324,6 +327,11 @@ export async function updateUserConnector(
   }
   if (input.endpointUrl !== undefined) {
     patch.endpoint_url = validateEndpointUrl(input.endpointUrl);
+    if (patch.endpoint_url !== existing.endpoint_url) {
+      patch.last_status = "untested";
+      patch.last_error = null;
+      patch.last_tested_at = null;
+    }
   }
   if (input.allowedTools !== undefined) {
     patch.allowed_tools = parseConnectorTools(input.allowedTools) as unknown as NonNullable<Json>;

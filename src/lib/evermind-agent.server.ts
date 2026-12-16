@@ -1,3 +1,4 @@
+import { AgentRunError } from "@/lib/agent-run-error";
 /**
  * Autonomous Evermind Agent execution engine.
  *
@@ -218,15 +219,11 @@ async function hydrateMcpToolsIfEmpty(
   return Promise.all(
     connectors.map(async (c) => {
       if (c.kind !== "mcp_server" || c.allowedTools.length > 0) return c;
-      try {
-        const discovered = await discoverFn(c, {
-          buildHeaders: buildConnectorAuthHeaders,
-          safeFetch: safeConnectorFetch,
-        });
-        return { ...c, allowedTools: discovered };
-      } catch {
-        return c;
-      }
+      const discovered = await discoverFn(c, {
+        buildHeaders: buildConnectorAuthHeaders,
+        safeFetch: safeConnectorFetch,
+      });
+      return { ...c, allowedTools: discovered };
     }),
   );
 }
@@ -249,11 +246,10 @@ async function runClaimedLoop(
   const execTool = deps.executeTool ?? executeResolvedTool;
   const discoverMcp = deps.discoverMcpTools ?? listMcpConnectorTools;
 
-  let rawConnectors = await store.listConnectorsForExecution(userId, claimedRun.connectorIds);
-  rawConnectors = await hydrateMcpToolsIfEmpty(rawConnectors, discoverMcp);
-  const secrets = connectorSecrets(rawConnectors);
-
   try {
+    let rawConnectors = await store.listConnectorsForExecution(userId, claimedRun.connectorIds);
+    rawConnectors = await hydrateMcpToolsIfEmpty(rawConnectors, discoverMcp);
+    const secrets = connectorSecrets(rawConnectors);
     const tools = resolveAvailableTools(rawConnectors);
     const operator = await resolveOp(userId, claimedRun.operatorMindId);
     const systemPrompt = buildAgentSystemPrompt(operator.prompt, tools, lang);
@@ -261,6 +257,14 @@ async function runClaimedLoop(
     let run = claimedRun;
     let steps = await store.listAgentRunSteps(userId, run.id);
     let stepIndex = run.currentStep;
+    const advanceStep = async () => {
+      stepIndex += 1;
+      const progressed = await store.updateRunWithLease(userId, run.id, leaseToken, {
+        currentStep: stepIndex,
+      });
+      if (!progressed) throw new AgentRunError("Agent run lease lost.", 409);
+      run = progressed;
+    };
 
     while (stepIndex < run.maxSteps) {
       if (Date.now() - startedAt > LOOP_TIME_BUDGET_MS) {
@@ -338,7 +342,7 @@ async function runClaimedLoop(
       }
 
       if (!decision.action) {
-        stepIndex += 1;
+        await advanceStep();
         continue;
       }
 
@@ -364,7 +368,7 @@ async function runClaimedLoop(
           secrets,
         );
         steps = [...steps, missingStep];
-        stepIndex += 1;
+        await advanceStep();
         continue;
       }
 
@@ -442,11 +446,7 @@ async function runClaimedLoop(
       );
       steps = [...steps, resStep];
 
-      stepIndex += 1;
-      const progressed = await store.updateRunWithLease(userId, run.id, leaseToken, {
-        currentStep: stepIndex,
-      });
-      if (progressed) run = progressed;
+      await advanceStep();
     }
 
     const fallbackAnswer =
@@ -508,7 +508,7 @@ export async function stepAutonomousRun(
   const claimed = await store.claimRunLease(userId, runId, leaseToken, LEASE_SECONDS);
   if (!claimed) {
     const existing = await store.getAgentRun(userId, runId);
-    if (!existing) throw new Error("Agent run not found.");
+    if (!existing) throw new AgentRunError("Agent run not found.", 404);
     const steps = await store.listAgentRunSteps(userId, runId);
     return { run: existing, steps };
   }
@@ -532,31 +532,31 @@ export async function approveAgentAction(
     LEASE_SECONDS,
   );
   if (!transition) {
-    throw new Error("No matching pending approval for this agent run.");
+    if (!(await store.getAgentRun(userId, runId))) throw new AgentRunError("Agent run not found.", 404);
+    throw new AgentRunError("No matching pending approval for this agent run.", 409);
   }
 
   const execTool = deps.executeTool ?? executeResolvedTool;
   const discoverMcp = deps.discoverMcpTools ?? listMcpConnectorTools;
-  let rawConnectors = await store.listConnectorsForExecution(userId, transition.run.connectorIds);
-  rawConnectors = await hydrateMcpToolsIfEmpty(rawConnectors, discoverMcp);
-  const secrets = connectorSecrets(rawConnectors);
-
-  const { approval } = transition;
-  await store.appendAgentStep(
-    userId,
-    runId,
-    {
-      stepIndex: approval.stepIndex,
-      kind: "approval_decision",
-      connectorId: approval.connectorId,
-      toolName: approval.toolName,
-      status: "approved",
-      outputJson: { approved: true },
-    },
-    secrets,
-  );
-
   try {
+    let rawConnectors = await store.listConnectorsForExecution(userId, transition.run.connectorIds);
+    rawConnectors = await hydrateMcpToolsIfEmpty(rawConnectors, discoverMcp);
+    const secrets = connectorSecrets(rawConnectors);
+
+    const { approval } = transition;
+    await store.appendAgentStep(
+      userId,
+      runId,
+      {
+        stepIndex: approval.stepIndex,
+        kind: "approval_decision",
+        connectorId: approval.connectorId,
+        toolName: approval.toolName,
+        status: "approved",
+        outputJson: { approved: true },
+      },
+      secrets,
+    );
     const result = await execTool(
       userId,
       rawConnectors,
@@ -599,6 +599,7 @@ export async function approveAgentAction(
       return { run: finalRun ?? updated ?? transition.run, steps };
     }
 
+    // The loop owns cleanup once its promise is returned.
     return runClaimedLoop(
       userId,
       updated ?? { ...transition.run, currentStep: nextStep },
@@ -631,7 +632,8 @@ export async function rejectAgentAction(
   const leaseToken = crypto.randomUUID();
   const transition = await store.claimApprovalTransition(userId, runId, stepIndex, leaseToken, 30);
   if (!transition) {
-    throw new Error("No matching pending approval for this agent run.");
+    if (!(await store.getAgentRun(userId, runId))) throw new AgentRunError("Agent run not found.", 404);
+    throw new AgentRunError("No matching pending approval for this agent run.", 409);
   }
 
   const { approval } = transition;

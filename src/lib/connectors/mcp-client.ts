@@ -10,7 +10,7 @@ export type McpCallOptions = {
   safeFetch: (
     url: string,
     init: RequestInit,
-    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean },
+    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean; allowRedirect?: boolean; isAllowedRedirectUrl?: (nextUrl: string) => boolean },
   ) => Promise<{ status: number; headers: Headers; text: string }>;
 };
 
@@ -66,7 +66,7 @@ async function rpcCall(
         params,
       }),
     },
-    { timeoutMs: 10_000, maxBytes: 512 * 1024, allowAuthHeader: true },
+    { timeoutMs: 10_000, maxBytes: 512 * 1024, allowAuthHeader: true, allowRedirect: false },
   );
 
   if (res.status < 200 || res.status >= 300) {
@@ -139,6 +139,9 @@ export async function callMcpConnectorTool(
   args: Record<string, unknown>,
   opts: McpCallOptions,
 ): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  if (connector.allowedTools.length && !connector.allowedTools.some((tool) => tool.name === toolName)) {
+    return { ok: false, error: "MCP tool is not in allowedTools." };
+  }
   const sessionId = await initSession(connector, opts);
   const { rpc } = await rpcCall(
     connector,

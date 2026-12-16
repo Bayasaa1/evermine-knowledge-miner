@@ -1,3 +1,4 @@
+import { AgentRunError } from "@/lib/agent-run-error";
 /**
  * Server-only persistence for agent_runs and agent_run_steps.
  * Uses lease-token-checked updates so concurrent turns cannot corrupt a run.
@@ -160,9 +161,9 @@ export async function createAgentRun(
     maxSteps?: number | undefined;
   },
 ): Promise<AgentRunView> {
-  if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
+  if (!isValidUuid(userId)) throw new AgentRunError("Invalid user ID.", 400);
   const goal = (typeof input.goal === "string" ? input.goal.trim() : "").slice(0, 4000);
-  if (!goal) throw new Error("Agent goal is required.");
+  if (!goal) throw new AgentRunError("Agent goal is required.", 400);
   const operatorMindId =
     typeof input.operatorMindId === "string" && input.operatorMindId.trim()
       ? input.operatorMindId.trim().slice(0, 100)
@@ -188,9 +189,9 @@ export async function createAgentRun(
   return toAgentRunView(data);
 }
 
-export async function getAgentRun(userId: string, runId: string): Promise<AgentRunView | null> {
+export async function getAgentRun(userId: string, runId: string, getDb = db): Promise<AgentRunView | null> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return null;
-  const sb = await db();
+  const sb = await getDb();
   const { data, error } = await sb
     .from("agent_runs")
     .select("*")
@@ -202,7 +203,7 @@ export async function getAgentRun(userId: string, runId: string): Promise<AgentR
 }
 
 export async function listAgentRuns(userId: string, limit = 20): Promise<AgentRunView[]> {
-  if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
+  if (!isValidUuid(userId)) throw new AgentRunError("Invalid user ID.", 400);
   const sb = await db();
   const { data, error } = await sb
     .from("agent_runs")
@@ -236,7 +237,7 @@ export async function claimRunLease(
 ): Promise<AgentRunView | null> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return null;
   if (!leaseToken || leaseToken.trim().length < 8) {
-    throw new Error("Invalid lease token.");
+    throw new AgentRunError("Invalid lease token.", 400);
   }
   const sb = await db();
   const { data, error } = await sb.rpc("claim_agent_run_lease", {
@@ -304,13 +305,14 @@ export async function claimApprovalTransition(
   stepIndex: number,
   leaseToken: string,
   leaseSeconds = 60,
+  getDb = db,
 ): Promise<{ run: AgentRunView; approval: PendingApproval } | null> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return null;
-  const current = await getAgentRun(userId, runId);
+  const current = await getAgentRun(userId, runId, getDb);
   if (!current || current.status !== "waiting_approval" || !current.pendingApproval) return null;
   if (current.pendingApproval.stepIndex !== stepIndex) return null;
 
-  const sb = await db();
+  const sb = await getDb();
   const leasedUntil = new Date(
     Date.now() + Math.max(10, Math.min(300, leaseSeconds)) * 1000,
   ).toISOString();
@@ -326,6 +328,7 @@ export async function claimApprovalTransition(
     .eq("id", runId)
     .eq("user_id", userId)
     .eq("status", "waiting_approval")
+    .eq("current_step", stepIndex)
     .select("*")
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -370,7 +373,7 @@ export async function appendAgentStep(
   extraSecrets: string[] = [],
 ): Promise<AgentStepView> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) {
-    throw new Error("Invalid run or user ID.");
+    throw new AgentRunError("Invalid run or user ID.", 400);
   }
   const sb = await db();
   const { data, error } = await sb

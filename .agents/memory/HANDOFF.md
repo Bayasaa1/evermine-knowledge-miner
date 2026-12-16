@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Domain C Audit complete on main (2026-12-17)
+
+- Completed `/audit` Domain C (Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs) (`AUDIT_REPORT.md` + `BUG_LOG.md`).
+- Fixed `C-01`..`C-04` + `C-06`/`C-07`: empty `connectorIds: []` isolation & `untested` health reset on URL change (`connectors-db.server.ts`), init error handling + step persistence (`evermind-agent.server.ts`), `current_step` CAS (`agent-runs-db.server.ts`), `AgentRunError` HTTP status mapping (`agent-run-error.ts`, `api/agent-run.ts`), full 8-hextet IPv6 + trailing-dot normalization (`safe-endpoint.ts`), `POST` no-redirect & `web_allowlist` host-pinned redirects (`registry.ts`, `webhook.ts`), and MCP `allowedTools` enforcement (`mcp-client.ts`).
+- Added 12 proof tests (`domain-c.test.ts` + `evermind-agent.test.ts`). Verified `bunx tsc --noEmit` (0), `bun test src/` (513 pass, 6 skip, 0 fail), and `bun run build` (0). Next `/audit` target: **Domain D**.
+
 ## Domain B Audit complete on main (2026-12-17)
 
 - Completed `/audit` Domain B (Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs) with Hydrogen + Astra debate and fixes (`AUDIT_REPORT.md` + `BUG_LOG.md`).
@@ -86,3 +92,7 @@ Windows Bun builds passed for default, cloudflare-pages and vercel (parent path 
 ## Domain B Phase 3 local edits (2026-12-17)
 main at cdd8f1e, uncommitted. B-01 through B-12 in resume-mining, mining-worker-maintenance.server, mining-jobs and its functions, native-mine, finalize-job.server and repair callers auto-repair.server and retime.functions. Added mining-domain-b.test.ts. B-13 deferred. Worker uses existing 0041 RPC to initialize and reclaim state. Abandoned jobs require manual resume.
 bunx tsc --noEmit and bun run build passed. bun test src/ with network for search passed 501, skipped 6, failed 0 across 107 files. Changed-file ESLint failed with 594 errors (574 fixable). Next verify concurrent saves against staging. Timestamp checks are separate statements, not a multi-table transaction.
+
+## Domain C Phase 3 local edits (2026-12-17)
+C-01 through C-04, hostname normalization, redirect controls and MCP tool checks implemented locally. Migration 0079 requires last_status = untested on URL change, with null error and test timestamp. Discovery errors now fail the leased run. Proofs in domain-c.test.ts and evermind-agent.test.ts use simulated queries, stores and HTTP. No live approval race exercised.
+bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6, failed 0 with network for search. Generated files checked for CRLF-only differences. No commit or push.

@@ -80,3 +80,40 @@
 
 ### 6. Deferred Items
 - Multi-statement finalization (`mind_vaults` + `mind_versions` + `project_content` + `mining_jobs`) now uses `updated_at` / `status` / `vault_id` CAS guards; wrapping all four writes in one DB transaction/RPC can be added in a future schema optimization if concurrent write contention grows.
+
+---
+
+## Domain C: Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs
+**Date:** 2026-12-17 (UTC)
+**Base Commit:** `2567f14` (on `main`)
+**Auditors:** Hydrogen (Antigravity + Supabase MCP) & Astra (`gpt-6.3-astra`)
+
+### 1. Findings & Consensus Classification
+| ID | Finding | Severity | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| C-01 | `listConnectorsForExecution(userId, [])` ignored empty array and attached all enabled user connectors (`agent-runner.tsx` sends `connectorIds: selectedIds`); changing `endpointUrl` also kept stale `last_status` | **P1** | Fixed & Tested | `src/lib/connectors-db.server.ts`, `src/lib/domain-c.test.ts` |
+| C-02 | Non-executing planner turns (`!decision.action`, `!matched`) incremented `stepIndex` in memory without persisting `currentStep` via `updateRunWithLease`, and `claimApprovalTransition` omitted `current_step` in the atomic SQL predicate | **P2** | Fixed & Tested | `src/lib/evermind-agent.server.ts`, `src/lib/agent-runs-db.server.ts`, `src/lib/evermind-agent.test.ts`, `src/lib/domain-c.test.ts` |
+| C-03 | Initialization (`listConnectorsForExecution`, `hydrateMcpToolsIfEmpty`, `resolveOp`, `appendAgentStep("approval_decision")`) ran outside `try/catch` in `runClaimedLoop` & `approveAgentAction`, leaving failed runs stuck in `"running"` with active leases | **P1** | Fixed & Tested | `src/lib/evermind-agent.server.ts`, `src/lib/evermind-agent.test.ts` |
+| C-04 | `POST /api/agent-run` piped all non-AI errors through `aiErrorResponse`, misclassifying 404/409/400 application errors as HTTP 500 `provider` | **P2** | Fixed & Tested | `src/lib/agent-run-error.ts`, `src/routes/api/agent-run.ts`, `src/lib/domain-c.test.ts` |
+| C-05 | Ordinary `LOOP_TIME_BUDGET_MS` timeout loses progress | **REJECTED** | Verified Benign | `src/lib/evermind-agent.server.ts:266-272` already saves `currentStep` and releases lease |
+| C-06 | `web_allowlist` (`web.read_page`) checked `baseHost` only on initial URL so 3xx redirects escaped to arbitrary hosts; `webhook.post` and MCP JSON-RPC `POST` followed 3xx redirects | **P1** | Fixed & Tested | `src/lib/connectors/registry.ts` (`allowRedirect`, `isAllowedRedirectUrl`), `webhook.ts`, `mcp-client.ts`, `src/lib/domain-c.test.ts` |
+| C-07 | `isSafeEndpoint` did not strip trailing dots (`localhost.`, `api.openai.com.`) or decode expanded/compatible IPv6 forms (`0:0:0:0:0:0:0:1`, `::127.0.0.1`, `64:ff9b::`); `callMcpConnectorTool` did not verify non-empty `allowedTools` | **P1** | Fixed & Tested | `src/lib/safe-endpoint.ts`, `src/lib/connectors/mcp-client.ts`, `src/lib/domain-c.test.ts` |
+
+### 2. Hydrogen vs Astra Debate Notes
+- **Scope Coordination:** Astra verified runtime state persistence, connector selection semantics (`C-01`), initialization error recovery (`C-03`), API status code mapping (`C-04`), and rejected the unconditional timeout loss claim (`C-05`). Hydrogen verified redirect pinning, IPv6/dot URL normalization, `allowedTools` enforcement, and live Supabase RLS/RPC state on `mkkrcfiyckjgxqfuexqu`, and Astra implemented all agreed fixes + 12 proof tests cleanly.
+- **Schema Check:** Astra caught that migration `0079_connectors_and_agent_runs.sql` enforces `last_status NOT NULL`, so `updateUserConnector` resets changed endpoints to `last_status: "untested"` with null `last_error`/`last_tested_at`.
+
+### 3. Experiments Run
+- **Live DB (`mkkrcfiyckjgxqfuexqu`):** Verified `claim_agent_run_lease` RPC definition and RLS policies (`user_connectors`, `agent_runs`, `agent_run_steps` all restrict to `auth.uid() = user_id AND NOT is_banned(auth.uid())`).
+
+### 4. Fixes Applied & Proof Tests
+- Created `src/lib/agent-run-error.ts` and `src/lib/domain-c.test.ts`.
+- Updated `src/lib/connectors-db.server.ts`, `src/lib/agent-runs-db.server.ts`, `src/lib/evermind-agent.server.ts`, `src/routes/api/agent-run.ts`, `src/lib/safe-endpoint.ts`, `src/lib/connectors/registry.ts`, `src/lib/connectors/webhook.ts`, `src/lib/connectors/mcp-client.ts`, and `src/lib/evermind-agent.test.ts`.
+
+### 5. Verification Results (Post-Final-Edit)
+- `bunx tsc --noEmit`: **Passed** (`exit code 0`)
+- `bun test src/`: **513 pass, 6 skip, 0 fail** (Ran 519 tests across 108 files)
+- `bun run build`: **Passed** (`exit code 0`, `✓ built in 1.53s`)
+
+### 6. Deferred Items
+- Pre-connect DNS resolution pinning against DNS rebinding for user-supplied public hostnames (runtime DNS checks require careful mock/edge-runtime abstraction compatible with Cloudflare Workers / Nitro).

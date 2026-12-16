@@ -279,3 +279,73 @@ describe("evermind-agent.server", () => {
     assert.ok(rejected.run.finalAnswer?.includes("rejected"));
   });
 });
+
+const resolveTestOperator = async () => ({ id: "test", name: "test", prompt: "test" });
+
+for (const approving of [false, true]) {
+  test(
+    "initialization failure releases lease during " + (approving ? "approval" : "start"),
+    async () => {
+      const { store } = createInMemoryStore([webhookConn]);
+      const user = webhookConn.userId;
+      const deps = {
+        store,
+        resolveOperator: resolveTestOperator,
+        planStep: async () =>
+          JSON.stringify({ action: { connectorId: webhookConn.id, toolName: "webhook.post" } }),
+      };
+      const start = () => startAutonomousRun(user, { goal: "send" }, deps);
+      const pending = approving ? await start() : null;
+      const update = store.updateRunWithLease!;
+      let released = false;
+      store.updateRunWithLease = async (u, id, token, patch) => {
+        const row = await update(u, id, token, patch);
+        assert.equal(row?.status, "failed");
+        assert.equal(row?.errorMessage, "init failed");
+        released = patch.releaseLease === true;
+        return row;
+      };
+      store.listConnectorsForExecution = async () => {
+        throw new Error("init failed");
+      };
+      await assert.rejects(
+        pending ? approveAgentAction(user, pending.run.id, 0, "en", deps) : start(),
+        /init failed/,
+      );
+      assert.ok(released);
+    },
+  );
+}
+
+test("plan-only and unknown actions persist progress before replanning", async () => {
+  const { store, getSteps } = createInMemoryStore([]);
+  const user = webhookConn.userId;
+  let id = "";
+  const create = store.createAgentRun!;
+  store.createAgentRun = async (u, input) => {
+    const run = await create(u, input);
+    id = run.id;
+    return run;
+  };
+  let turn = 0;
+  await startAutonomousRun(
+    user,
+    { goal: "plan" },
+    {
+      store,
+      resolveOperator: resolveTestOperator,
+      planStep: async () => {
+        assert.equal((await store.getAgentRun!(user, id))?.currentStep, turn);
+        if (turn === 1) assert.equal(getSteps(id)[0]?.kind, "plan");
+        return JSON.stringify(
+          [
+            { thought: "thinking" },
+            { action: { connectorId: "missing", toolName: "unknown" } },
+            { finalAnswer: "done" },
+          ][turn++],
+        );
+      },
+    },
+  );
+  assert.equal(turn, 3);
+});
