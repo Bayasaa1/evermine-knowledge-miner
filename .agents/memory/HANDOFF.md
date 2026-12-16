@@ -1,5 +1,10 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## W2.3 complete on main at 9f0487f (2026-12-16)
+
+- Applied `0078_require_active_admin_for_mind_specs` and `0079_connectors_and_agent_runs` (`0080` is a no-op trigger) to personal Supabase project `mkkrcfiyckjgxqfuexqu` via `supabase_mcp`.
+- Verified `list_tables` confirms `public.user_connectors`, `public.agent_runs`, and `public.agent_run_steps` exist with `rls_enabled: true`, and `get_issues` reported zero security findings on those tables/functions.
+
 ## W2.2 complete locally on main at 7822624 (2026-12-16)
 
 Added .env.example, wrangler.toml, vercel.json and src/hosting{,.test}.ts. vite.config.ts enables src/server.ts forwarding normalization only for cloudflare-pages and vercel. Set PUBLIC_ORIGIN to the canonical HTTPS origin or validate Host at ingress. Configure Pages output as dist externally because Nitro merges root Wrangler settings into the default module build.
