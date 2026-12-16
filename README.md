@@ -50,3 +50,12 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Multi-Agent Workflow & Sync (`ever-mind.dev`)
+
+This repository shares persistent memory, role boundaries, and skill playbooks across **Antigravity**, **OpenAI Codex**, and **Lovable**:
+
+- **Read first on every session:** `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (plus `ARCHITECTURE.md`, `DECISIONS.md`, and `BUG_LOG.md`).
+- **Roles (`.agents/roles/`):** `lead.md` (`main`), `backend.md` (`agent-db`), `connector.md` (`agent-connector`), and `frontend.md` (`agent-ui`).
+- **Skills (`.agents/skills/`):** `supabase-db.md`, `connector-builder.md`, `fast-ui-ux.md`, `session-handoff.md`, `qa-verifier.md`, and `safe-deploy.md`.
+- **Rules:** Follow `AGENTS.md`, `src/lib/AGENTS.md`, and `GEMINI.md`. Run `bun test src/` and `bunx tsc --noEmit` before pushing to `origin/main` (which syncs to Lovable and deploys to `ever-mind.dev`).

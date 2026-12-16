@@ -9,6 +9,11 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
+## Multi-Agent & Cross-Tool Handoff (Antigravity, OpenAI Codex, Lovable)
+- Before taking any action, read `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (along with `ARCHITECTURE.md`, `DECISIONS.md`, `BUG_LOG.md`).
+- Follow your assigned role in `.agents/roles/` and playbooks in `.agents/skills/`.
+- Before ending a session, run `bun test src/` + `bunx tsc --noEmit` and update `.agents/memory/HANDOFF.md` (and `BUG_LOG.md` if needed) so the next agent resumes with zero context loss.
+
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.
 - Chat prompt knowledge is query-ranked to eight topic chunks with a bounded system context, while structured conversation history remains separate and intact.
