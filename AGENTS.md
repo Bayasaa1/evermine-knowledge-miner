@@ -14,23 +14,23 @@
 - Follow your assigned role in `.agents/roles/` and playbooks in `.agents/skills/`.
 - Before ending a session, run `bun test src/` + `bunx tsc --noEmit` and update `.agents/memory/HANDOFF.md` (and `BUG_LOG.md` if needed) so the next agent resumes with zero context loss.
 
-## `/auto` Orchestrator Loop (triggered by `/auto` or `ажлаа хий`)
-When the user types `/auto` (or `ажлаа хий`), execute up to **3 tasks** per run in strict sequence:
+## `/auto` Continuous Orchestrator Loop (triggered by `/auto` or `ажлаа хий`)
+When the user types `/auto` (or `ажлаа хий`), loop continuously through all unchecked `[astra]` and `[hydrogen]` tasks in `.agents/memory/TASK_QUEUE.md` without artificial batch limits:
 1. Run `git pull origin main`.
-2. Read `.agents/memory/TASK_QUEUE.md` and pick the first unchecked `- [ ]` task.
-3. If tagged `[human]`: **STOP immediately** and report in Mongolian the exact 1–2 external actions needed from the user.
+2. Read `.agents/memory/TASK_QUEUE.md` and pick the next unchecked `- [ ]` task.
+3. If tagged `[human]`: do **NOT** halt the whole pipeline — skip it and continue executing any downstream `[astra]`/`[hydrogen]` tasks that do not strictly depend on it.
 4. If tagged `[astra]`: delegate implementation to `codex exec --approve-for-me` (do NOT write the code yourself).
 5. If tagged `[hydrogen]`: execute directly (UI/i18n/docs/Supabase MCP/QA/git).
-6. Run QA (`bunx tsc --noEmit`, `bun test src/`, `bun run build`). If QA fails twice on the same task, log the failure in `.agents/memory/BUG_LOG.md` and **STOP**.
+6. Run QA (`bunx tsc --noEmit`, `bun test src/`, `bun run build`). If QA fails **3 consecutive times** on the same task, log the failure in `.agents/memory/BUG_LOG.md` and **STOP**.
 7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin main`.
-8. Automatically continue to the next unchecked task (up to 3 completed tasks per `/auto` run to protect rate limits), then report a concise summary in Mongolian.
+8. Only valid stop conditions: (a) all remaining unchecked items in the queue are `[human]`-only (or everything is `[x]`), (b) `codex exec` returns a usage/rate-limit error, or (c) 3 consecutive QA failures on the same task. Report a concise summary in Mongolian when done.
 
-## `/audit` Deep Audit, Debate & Auto-Fix Loop (triggered by `/audit` or `шалгаад зас`)
-When the user writes `/audit` (or `шалгаад зас`):
+## `/audit` Continuous Deep Audit, Debate & Auto-Fix Loop (triggered by `/audit` or `шалгаад зас`)
+When the user writes `/audit` (or `шалгаад зас`), loop automatically through **every unchecked `- [ ]` domain** in `.agents/memory/AUDIT_QUEUE.md` back-to-back without stopping between domains:
 1. Run `git pull origin main`.
 2. Pick the next unchecked `- [ ]` domain in `.agents/memory/AUDIT_QUEUE.md`.
-3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that **1 domain** (Phase 1 independent scan & experiment by Hydrogen + Astra, Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus, Phase 3 surgical fixes & proof tests, Phase 4 `tsc`/`bun test`/`bun run build` verification, `AUDIT_REPORT.md` + `BUG_LOG.md` + `AUDIT_QUEUE.md` + `HANDOFF.md` updates, commit, and `git push origin main`).
-4. Give a concise Mongolian summary of what both models debated, fixed, and proved.
+3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that domain (Phase 1 independent scan & experiment by Hydrogen + Astra `codex exec` -> Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus -> Phase 3 surgical fixes & proof tests -> Phase 4 `bunx tsc --noEmit`, `bun test src/`, `bun run build` verification -> `AUDIT_REPORT.md`, `BUG_LOG.md`, `AUDIT_QUEUE.md`, `HANDOFF.md` updates -> commit & `git push origin main`).
+4. Immediately continue to the next unchecked domain until all domains are `[x]` (or a valid stop condition above is reached), then give a concise Mongolian summary of what both models debated, fixed, and proved.
 
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.
