@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## W2.2 complete locally on main at 7822624 (2026-12-16)
+
+Added .env.example, wrangler.toml, vercel.json and src/hosting{,.test}.ts. vite.config.ts enables src/server.ts forwarding normalization only for cloudflare-pages and vercel. Set PUBLIC_ORIGIN to the canonical HTTPS origin or validate Host at ingress. Configure Pages output as dist externally because Nitro merges root Wrangler settings into the default module build.
+
+TypeScript, ESLint and Prettier passed. Bun tests passed 484, skipped 6, failed 0 with network access. Default, Pages and Vercel builds passed locally (Vercel tracing needed parent access). No deployment or push. Verify MCP discovery on provider previews before cutover. W2.3 remains untouched.
+
 ## Week 2 Step 1 — independent build preparation complete (2026-12-16)
 
 Working tree on main at d43ca2c. See LOVABLE_EXIT.md for inventory and preview setup. vite.config.ts normalizes the Windows MCP root, drizzle.config.ts prefers DATABASE_URL, .gitignore excludes Vercel output and .github/workflows/ci.yml builds on every push and PRs targeting main. Generated routes have no content diff.

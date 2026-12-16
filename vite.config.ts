@@ -25,6 +25,11 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    define: {
+      __INDEPENDENT_HOST__: JSON.stringify(
+        ["cloudflare-pages", "vercel"].includes(process.env["NITRO_PRESET"] ?? ""),
+      ),
+    },
     plugins: [mcp],
   },
 });
