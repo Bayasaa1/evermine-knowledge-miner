@@ -5,6 +5,12 @@
 **Latest Sprint 1 Code Commit:** `0e60744` (`Complete Sprint 1: Autonomous Evermind agent, connectors, and UI`)
 **Target Deployment:** Lovable (`ever-mind.dev`) via `origin/main`
 
+## Settings and CI follow-up (main at e5a5c4d)
+
+- Inspected `src/routes/settings.tsx`. The unfiltered AI & tools menu already opens `?panel=connectors` immediately below API keys. Public /settings HTML included Connectors & Agents and the deployed settings-Dui2Ucih.js contained EN/MN/KO labels. No route edits needed. If still missing, reproduce signed in with an empty Settings search and compare the loaded bundle.
+- Added `.github/workflows/ci.yml` for pushes and pull requests targeting main. Verify the first GitHub Actions run after push.
+- Local checks passed. `bun test src/` had 479 pass, 6 skip, 0 fail with network access (two Supabase search tests failed offline). `bunx tsc --noEmit` exited 0. Prettier passed on the workflow. ESLint ignored YAML with one warning and zero errors.
+
 ## 1. Completed in Sprint 1
 - **Backend (`agent-db` scope):**
   - `drizzle/migrations/0079_connectors_and_agent_runs.sql` + `meta/0079_snapshot.json` + `meta/_journal.json` (renumbered from `0078` after merging remote `b63edfb` `0078_require_active_admin_for_mind_specs`)
