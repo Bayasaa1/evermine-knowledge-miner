@@ -6,6 +6,17 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
+import { normalize } from "node:path";
+
+const mcp = mcpPlugin();
+// MCP 3.6 compares Vite's slash-separated root with native resolved paths.
+// Give only this plugin a Windows-native root, preserving route generation.
+const resolveMcpConfig = mcp.configResolved;
+if (process.platform === "win32" && typeof resolveMcpConfig === "function") {
+  mcp.configResolved = function (config) {
+    return resolveMcpConfig.call(this, { ...config, root: normalize(config.root) });
+  };
+}
 
 export default defineConfig({
   tanstackStart: {
@@ -14,6 +25,6 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
-    plugins: [mcpPlugin()],
+    plugins: [mcp],
   },
 });

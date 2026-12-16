@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## Windows MCP build — resolved 2026-12-16
+
+MCP 3.6.0 rejected src/routes because Vite supplies a slash-separated root and Windows resolves native backslashes. Normalize a copy of the root for the Windows configResolved hook only. Vercel file tracing also needs parent directory readlink access. Sandbox ECONNREFUSED in search-visible.database.test.ts cleared with network access.
+
 ## Resolved in Sprint 1 (2026-12-16)
 1. **`isSafeEndpoint("")` returns `true` for optional AI endpoints**
    - *Cause:* `src/lib/safe-endpoint.ts` allows empty custom AI endpoint strings (`if (!raw) return true;`).

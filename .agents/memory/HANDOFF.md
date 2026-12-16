@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Week 2 Step 1 — independent build preparation complete (2026-12-16)
+
+Working tree on main at d43ca2c. See LOVABLE_EXIT.md for inventory and preview setup. vite.config.ts normalizes the Windows MCP root, drizzle.config.ts prefers DATABASE_URL, .gitignore excludes Vercel output and .github/workflows/ci.yml builds on every push and PRs targeting main. Generated routes have no content diff.
+
+Windows Bun builds passed for default, cloudflare-pages and vercel (parent path access required). Nonblocking Vite plugin, chunk size and Nitro bundling warnings remain. bun test src/ passed 480, skipped 6, failed 0 with network access. bunx tsc --noEmit and ESLint on both configs exited 0. Next verify GitHub Actions and separate provider previews including OAuth, MCP forwarded headers and cron before cutover. No push, deployment or migration performed.
+
 **Last Updated:** 2026-12-16
 **Branch:** `main`
 **Latest Sprint 1 Code Commit:** `0e60744` (`Complete Sprint 1: Autonomous Evermind agent, connectors, and UI`)
