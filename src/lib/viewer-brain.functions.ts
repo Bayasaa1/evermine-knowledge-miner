@@ -193,7 +193,35 @@ export const mergeSession = createServerFn({ method: "POST" })
     return next;
   });
 
-const BrainPayloadInput = z.object({ mindId: z.string(), payload: z.custom<Partial<ViewerBrainPayload>>() });
+const BrainFactInput = z.object({
+  id: z.string(),
+  key: z.string(),
+  value: z.string(),
+  editedByUser: z.boolean().optional(),
+  createdAt: z.string(),
+}).strict();
+
+export const BrainPayloadInput = z.object({
+  mindId: z.string(),
+  payload: z.object({
+    aboutMe: z.array(BrainFactInput).optional(),
+    topics: z.array(z.string()).optional(),
+    blockedTopics: z.array(z.string()).optional(),
+    summary: z.string().optional(),
+    level: z.string().optional(),
+    goals: z.array(z.string()).optional(),
+  }),
+});
+
+export function toEditedBrainFact(fact: z.infer<typeof BrainFactInput>): BrainFact {
+  return {
+    id: fact.id,
+    key: fact.key,
+    value: fact.value,
+    editedByUser: true,
+    createdAt: fact.createdAt,
+  };
+}
 
 export const updateBrainPayload = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -209,8 +237,7 @@ export const updateBrainPayload = createServerFn({ method: "POST" })
     if (!existing) throw new Error("Brain not found");
     const merged = ensurePayload(existing.payload);
     const patch = data.payload;
-    const aboutMe: BrainFact[] =
-      patch.aboutMe?.map((f) => ({ ...f, editedByUser: true })) ?? merged.aboutMe;
+    const aboutMe: BrainFact[] = patch.aboutMe?.map(toEditedBrainFact) ?? merged.aboutMe;
     const next: ViewerBrainPayload = {
       aboutMe,
       topics: patch.topics ?? merged.topics,

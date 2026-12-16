@@ -547,6 +547,13 @@
       "when": 1797340007647,
       "tag": "0077_featured_minds_admin_only_read",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1797425929829,
+      "tag": "0078_require_active_admin_for_mind_specs",
+      "breakpoints": true
     }
   ]
 }
