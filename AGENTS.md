@@ -25,6 +25,13 @@ When the user types `/auto` (or `ажлаа хий`), execute up to **3 tasks** 
 7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin main`.
 8. Automatically continue to the next unchecked task (up to 3 completed tasks per `/auto` run to protect rate limits), then report a concise summary in Mongolian.
 
+## `/audit` Deep Audit, Debate & Auto-Fix Loop (triggered by `/audit` or `шалгаад зас`)
+When the user writes `/audit` (or `шалгаад зас`):
+1. Run `git pull origin main`.
+2. Pick the next unchecked `- [ ]` domain in `.agents/memory/AUDIT_QUEUE.md`.
+3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that **1 domain** (Phase 1 independent scan & experiment by Hydrogen + Astra, Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus, Phase 3 surgical fixes & proof tests, Phase 4 `tsc`/`bun test`/`bun run build` verification, `AUDIT_REPORT.md` + `BUG_LOG.md` + `AUDIT_QUEUE.md` + `HANDOFF.md` updates, commit, and `git push origin main`).
+4. Give a concise Mongolian summary of what both models debated, fixed, and proved.
+
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.
 - Chat prompt knowledge is query-ranked to eight topic chunks with a bounded system context, while structured conversation history remains separate and intact.
