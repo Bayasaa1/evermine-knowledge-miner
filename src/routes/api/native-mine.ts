@@ -43,19 +43,14 @@ export const Route = createFileRoute("/api/native-mine")({
           .eq("source_kind", "upload")
           .maybeSingle();
         if (!job) return json({ error: "Mining record not found." }, 404);
-        if (job.status === "stopped" || job.status === "paused_user") return json({ error: "This mining was stopped." }, 409);
+        const { claimBlock, miningFailure, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
+        const blocked = claimBlock(job.status, job.updated_at, job.retry_after);
+        if (blocked === 429) return json({ error: "Retry after the cooldown." }, 429);
+        if (blocked) return json({ error: "This job cannot be claimed." }, 409);
         const plan = (Array.isArray(job.chunks) ? job.chunks : []) as { start: number; end: number }[];
         const results = (Array.isArray(job.results) ? job.results : []) as unknown[];
         // Parts are saved strictly in order, so a retried request never doubles a part.
         if (index < job.next_index) {
-          if (job.next_index >= plan.length && !job.vault_id) {
-            try {
-              const { finalizeMiningJob } = await import("@/lib/finalize-job.server");
-              const vault = await finalizeMiningJob(supabaseAdmin, job as never);
-              if (!vault) throw new Error("Could not save the Mind.");
-              await supabaseAdmin.from("mining_jobs").update({ status: "done", vault_id: vault, last_error: null }).eq("id", jobId);
-            } catch (err) { return json({ error: err instanceof Error ? err.message : "Could not save the Mind." }, 500); }
-          }
           return json({ ok: true, skipped: true, nextIndex: job.next_index, total: plan.length }, 200);
         }
         if (index !== job.next_index || !plan[index]) return json({ error: "Parts must be mined in order." }, 409);
@@ -71,11 +66,9 @@ export const Route = createFileRoute("/api/native-mine")({
           : [];
         const audioWav = typeof body.audioWav === "string" && body.audioWav ? body.audioWav : null;
         if (!frames.length && !audioWav) return json({ error: "No readable frames or audio in this part." }, 400);
-        const { MINING_LEASE_STALE_MS, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
-        if (job.status === "running" && Date.now() - Date.parse(job.updated_at) <= MINING_LEASE_STALE_MS) return json({ error: "This part is already being mined." }, 409);
         const { data: claim, error: claimError } = await supabaseAdmin.from("mining_jobs")
           .update({ status: "running", last_error: null })
-          .eq("id", jobId).eq("user_id", auth.userId).eq("updated_at", job.updated_at)
+          .eq("id", jobId).eq("user_id", auth.userId).eq("status", job.status).eq("updated_at", job.updated_at)
           .eq("next_index", index).select("updated_at").maybeSingle();
         if (claimError) return json({ error: claimError.message }, 500);
         if (!claim) return json({ error: "This part is already being mined." }, 409);
@@ -98,10 +91,10 @@ export const Route = createFileRoute("/api/native-mine")({
           const message = err instanceof Error ? err.message : "Mining failed";
           const quota = isQuotaMessage(message);
           if ((err as { status?: number; httpStatus?: number })?.status === 403 || (err as { httpStatus?: number })?.httpStatus === 403) {
-            await supabaseAdmin.from("mining_jobs").update({ status: "stopped", last_error: message.slice(0, 500), retry_after: null }).eq("id", jobId).eq("status", "running").eq("updated_at", claim.updated_at);
+            await supabaseAdmin.from("mining_jobs").update({ status: "stopped", last_error: message.slice(0, 500), retry_after: null }).eq("id", jobId).eq("user_id", auth.userId).eq("status", "running").eq("updated_at", claim.updated_at);
             return aiErrorResponse(err);
           }
-          await supabaseAdmin.from("mining_jobs").update({ status: quota ? "paused_quota" : "error", last_error: message.slice(0, 500), retry_after: quotaRetryAfter(message), attempts: quota ? job.attempts : job.attempts + 1 }).eq("id", jobId).eq("status", "running").eq("updated_at", claim.updated_at);
+          await supabaseAdmin.from("mining_jobs").update({ ...miningFailure(job.attempts, quota), last_error: message.slice(0, 500), retry_after: quotaRetryAfter(message) }).eq("id", jobId).eq("user_id", auth.userId).eq("status", "running").eq("updated_at", claim.updated_at);
           if (err instanceof Error && !/quota|rate|key/i.test(err.message)) return json({ error: err.message }, 502);
           return aiErrorResponse(err);
         }
@@ -112,7 +105,7 @@ export const Route = createFileRoute("/api/native-mine")({
         const { data: saved, error: saveError } = await supabaseAdmin
           .from("mining_jobs")
           .update({ results: nextResults as never, next_index: nextIndex, status: finished ? "done" : "queued", last_error: null, retry_after: null, attempts: 0 })
-          .eq("id", jobId)
+          .eq("id", jobId).eq("user_id", auth.userId)
           .eq("status", "running")
           .eq("updated_at", claim.updated_at)
           .eq("next_index", index)
@@ -126,15 +119,17 @@ export const Route = createFileRoute("/api/native-mine")({
           const { finalizeMiningJob } = await import("@/lib/finalize-job.server");
           let vaultId: string | null;
           try {
-            vaultId = await finalizeMiningJob(supabaseAdmin, { ...saved, vault_id: null } as never);
+            vaultId = await finalizeMiningJob(supabaseAdmin, saved as never);
             if (!vaultId) throw new Error("Video parts saved, but saving the Mind failed.");
           } catch (err) {
             const message = err instanceof Error ? err.message : "Could not save the Mind.";
-            await supabaseAdmin.from("mining_jobs").update({ status: "error", last_error: message.slice(0, 500) }).eq("id", jobId);
+            // Keep done jobs eligible for deterministic worker recovery.
+            await supabaseAdmin.from("mining_jobs").update({ last_error: message.slice(0, 500) })
+              .eq("id", jobId).eq("user_id", auth.userId).eq("status", "done")
+              .is("vault_id", null).eq("updated_at", saved.updated_at);
             return json({ error: message }, 500);
           }
           if (vaultId) {
-            await supabaseAdmin.from("mining_jobs").update({ vault_id: vaultId }).eq("id", jobId);
             const sourceType = body.sourceType === "camera_record" ? "camera_record" : "native_upload";
             const thumbPath = typeof body.thumbnailPath === "string" ? body.thumbnailPath : "";
             const thumb = thumbPath.replace(/^(creator-videos|user_media|user-media):\//, "").startsWith(`${auth.userId}/`) ? thumbPath : null;

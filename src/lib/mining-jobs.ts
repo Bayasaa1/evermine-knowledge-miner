@@ -367,3 +367,17 @@ export const PARTIAL_SAVE_EVERY = 6;
 export function shouldSaveMind(done: number, total: number): boolean {
   return done >= total || done === 1 || (done > 0 && done % PARTIAL_SAVE_EVERY === 0);
 }
+
+export const MAX_ATTEMPTS = 4;
+
+export function miningFailure(attempts: number, quota: boolean) {
+  const next = quota ? attempts : attempts + 1;
+  return { attempts: next, status: quota ? "paused_quota" as const :
+    next >= MAX_ATTEMPTS ? "abandoned" as const : "error" as const };
+}
+
+export function claimBlock(status: string, updated: string, retry: string | null, now = Date.now()) {
+  if (status === "running" ? !(now - Date.parse(updated) > MINING_LEASE_STALE_MS)
+    : !["queued", "paused_quota", "error"].includes(status)) return 409;
+  return retry && Date.parse(retry) > now ? 429 : null;
+}

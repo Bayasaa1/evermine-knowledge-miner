@@ -263,16 +263,18 @@ export const fixMinedVideo = createServerFn({ method: "POST" })
     }
 
     if (remined) {
-      const { error: saveErr } = await context.supabase.from("mining_jobs").update({ results: results as never }).eq("id", job.id).eq("user_id", context.userId);
+      const { data: saved, error: saveErr } = await context.supabase.from("mining_jobs").update({ results: results as never }).eq("id", job.id).eq("user_id", context.userId)
+        .eq("updated_at", job.updated_at).select("updated_at").single();
       if (saveErr) throw new Error(saveErr.message);
+      job.updated_at = saved.updated_at;
     }
 
     const { finalizeMiningJob } = await import("@/lib/finalize-job.server");
     const done = lite.next_index >= plan.length;
     await finalizeMiningJob(
       context.supabase,
-      { ...job, results, vault_id: null } as never,
-      done ? {} : { partial: { done: lite.next_index, total: plan.length } },
+      { ...job, results } as never,
+      done ? { rebuild: true } : { partial: { done: lite.next_index, total: plan.length } },
     );
 
     const fresh = await loadContent(ctx, data.contentId);

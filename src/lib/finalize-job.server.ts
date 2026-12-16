@@ -19,6 +19,8 @@ import { packMiningCheckpoints } from "./mining-checkpoint-archive";
 
 type JobRow = {
   id: string;
+  status?: string;
+  updated_at?: string;
   user_id: string;
   source_url: string;
   source_label: string;
@@ -50,11 +52,24 @@ export async function finalizeMiningJob(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   admin: any,
   job: JobRow,
-  opts: { partial?: { done: number; total: number }; deferTopics?: boolean } = {},
+  opts: { partial?: { done: number; total: number }; deferTopics?: boolean; rebuild?: boolean } = {},
 ): Promise<string | null> {
   // A partial save never marks the job finished, so the final save still runs.
-  if (job.vault_id) return job.vault_id;
+  if (job.vault_id && !opts.rebuild) return job.vault_id;
   const partial = opts.partial;
+  if (job.status && (partial ? job.status === "done" : job.status !== "done")) return null;
+  let stamp = job.updated_at;
+  function eligible(query: any) {
+    query = query.eq("id", job.id).eq("user_id", job.user_id);
+    query = partial ? query.in("status", ["queued", "paused_quota", "error"]) : query.eq("status", "done");
+    query = opts.rebuild && job.vault_id ? query.eq("vault_id", job.vault_id) : query.is("vault_id", null);
+    return stamp ? query.eq("updated_at", stamp) : query;
+  }
+  async function current() {
+    const { data, error } = await eligible(admin.from("mining_jobs").select("id")).maybeSingle();
+    if (error) throw error;
+    return !!data;
+  }
   // Older results do not record their part; the job's own plan says where each one sits.
   const plan = (Array.isArray(job.chunks) ? job.chunks : []) as { start?: number; end?: number }[];
   const results = ((Array.isArray(job.results) ? job.results : []) as ChunkResult[]).map((r, i) => {
@@ -152,7 +167,7 @@ export async function finalizeMiningJob(
   } else if (job.source_kind === "upload" && job.source_url) {
     const { data } = await admin
       .from("project_content")
-      .select("id,project_id")
+      .select("id,project_id,mind_id")
       .eq("user_id", job.user_id)
       .eq("source_url", job.source_url)
       .limit(1)
@@ -179,8 +194,16 @@ export async function finalizeMiningJob(
   // 3. Mind vault + version row. One vault per source video: a second mining
   //    pass of the same link updates the existing brain instead of creating a
   //    duplicate card in Saved Minds.
+  // A timestamp CAS elects one writer for a completed checkpoint snapshot.
+  if (!partial) {
+    const { data, error } = await eligible(admin.from("mining_jobs").update({ status: "done" }))
+      .select("updated_at").maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    stamp = data.updated_at;
+  }
   let vault: { id: string } | null = null;
-  if (videoId) {
+  if (videoId || (job.source_kind === "upload" && job.source_url)) {
     // Indexed lookups only: the video card's own vault id first, then the exact
     // source link. A LIKE scan over every payload exhausted database disk I/O.
     let existingVault: { id: string } | null = null;
@@ -203,7 +226,8 @@ export async function finalizeMiningJob(
       existingVault = data ?? null;
     }
     if (existingVault) {
-      const { data: updated, error: updateError } = await admin
+      if (!await current()) return null;
+      let write = admin
         .from("mind_vaults")
         .update({
           title,
@@ -212,17 +236,19 @@ export async function finalizeMiningJob(
           project_id: projectId,
         })
         .eq("id", existingVault.id)
-        .eq("user_id", job.user_id)
-        .select("id")
-        .single();
+        .eq("user_id", job.user_id);
+      if (partial) write = write.or("payload->>status.is.null,payload->>status.neq.mined");
+      const { data: updated, error: updateError } = await write.select("id").maybeSingle();
       if (updateError || !updated) return null;
       vault = updated;
     }
   }
   if (!vault) {
+    if (!await current()) return null;
     const { data: inserted, error: vaultErr } = await admin
       .from("mind_vaults")
       .insert({
+        ...(job.source_kind === "upload" && job.source_url ? { id: await uploadVaultId(job.user_id, job.source_url) } : {}),
         user_id: job.user_id,
         title,
         kind: "mine",
@@ -332,6 +358,7 @@ export async function finalizeMiningJob(
   // Mined-so-far saves only refresh the Mind; version history, knowledge map
   // and publishing happen once, when every part is done.
   if (partial) {
+    if (!await current()) return null;
     await upsertContent(false);
     return savedVault.id as string;
   }
@@ -344,6 +371,7 @@ export async function finalizeMiningJob(
     .limit(1)
     .maybeSingle();
   const versionNum = (last?.version_num ?? 0) + 1;
+  if (!await current()) return null;
   await admin.from("mind_versions").update({ is_active: false }).eq("vault_id", savedVault.id).eq("is_active", true);
   await admin.from("mind_versions").insert({
     user_id: job.user_id,
@@ -357,18 +385,16 @@ export async function finalizeMiningJob(
     is_active: true,
   });
 
+  if (!await current()) return null;
   await upsertContent(true);
 
-  const { data: completed, error: completionError } = await admin
+  const { data: completed, error: completionError } = await eligible(admin
     .from("mining_jobs")
-    .update({ vault_id: savedVault.id, status: "done" })
-    .eq("id", job.id)
-    .eq("user_id", job.user_id)
-    .eq("status", "done")
+    .update({ vault_id: savedVault.id, status: "done", last_error: null }))
     .select("id")
     .maybeSingle();
   if (completionError) throw completionError;
-  if (!completed) return savedVault.id as string;
+  if (!completed) return null;
   await clearFinalizedJobResults(admin, job.id, job.user_id, savedVault.id);
 
   // Roots grow by themselves once a video is fully mined; never blocks the save.
@@ -428,4 +454,11 @@ async function indexVideoConcepts(
       .eq("user_id", userId);
   }
   if (fresh.size) await admin.from("project_concepts").insert([...fresh.values()]);
+}
+
+// Concurrent first saves share a primary key even before the content card exists.
+export async function uploadVaultId(owner: string, url: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([owner, url])));
+  const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), "8" + hex.slice(13, 16), "a" + hex.slice(17, 20), hex.slice(20, 32)].join("-");
 }

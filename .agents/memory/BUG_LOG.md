@@ -1,5 +1,16 @@
 # Bug Log & Known Constraints
 
+## Resolved in Domain B Audit (2026-12-17)
+1. **Maintenance cursor rollback & stuck `doneJob` starvation (`resume-mining.ts`)**
+   - *Cause:* Falling through from maintenance to mining overwrote newly committed `cursors` with the pre-maintenance `state.cursors` snapshot, and updated via `.is("token", null)` instead of claiming through `claim_mining_worker`.
+   - *Fix:* Extracted `workerTurn` in `src/lib/mining-worker-maintenance.server.ts` so every worker invocation acquires/releases the DB lease atomically via `claim_mining_worker` and preserves cursor updates.
+2. **Duplicate upload vaults & unsafe finalization / partial-clobber races (`finalize-job.server.ts`, `native-mine.ts`)**
+   - *Cause:* `finalizeMiningJob` skipped vault reuse when `videoId` was empty (`source_kind === "upload"`), wrote vaults/versions before verifying `status = "done"` & `vault_id IS NULL`, and allowed late partial writes to overwrite `"mined"` vaults.
+   - *Fix:* Added deterministic `uploadVaultId`, upload `mind_id` lookup, `updated_at`/`status`/`vault_id` CAS guards across finalization and repair callers (`auto-repair.server.ts`, `retime.functions.ts`), and `payload->>status != 'mined'` protection for partial saves.
+3. **Retry-budget infinite loops & global backoff blocking completed Mind saves**
+   - *Cause:* `listMiningJobs` reset `error` rows to `attempts: 0` on polling, `runNextChunk` never incremented `attempts`, `resume-mining.ts` endlessly revived `abandoned` jobs by error regex, and `allKeysResting` skipped `savePendingMiningMind`.
+   - *Fix:* Centralized `claimBlock`/`miningFailure` in `src/lib/mining-jobs.ts`, removed polling error resets, removed unbounded abandoned revival, and let `workerTurn` flush done Minds during AI backoff.
+
 ## Resolved in Domain A Audit (2026-12-16 / 2026-12-17)
 1. **Restored Supabase project `mkkrcfiyckjgxqfuexqu` retained `anon`/`authenticated` `EXECUTE` grants on service-only RPCs**
    - *Cause:* Database restore/export reset function default privileges, leaving `claim_mining_jobs_batch`, `claim_mining_worker`, and `get_published_mind_package` callable by `anon`/`authenticated` even though `0041`/`0057` had revoked them.

@@ -37,3 +37,46 @@
 ### 6. Deferred Items
 - Enable Supabase **Leaked Password Protection** (`auth_leaked_password_protection` advisor warning) in the Supabase Auth dashboard when configuring production/staging auth.
 - Live Google/Apple direct OAuth round-trip on `dev.ever-mind.dev` (`W2.5` `[human]` dependency).
+
+---
+
+## Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs
+**Date:** 2026-12-17 (UTC)
+**Base Commit:** `cdd8f1e` (on `main`)
+**Auditors:** Hydrogen (Antigravity + Supabase MCP) & Astra (`gpt-6.3-astra`)
+
+### 1. Findings & Consensus Classification
+| ID | Finding | Severity | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| B-01 | `resume-mining.ts` overwrote newly committed maintenance `cursors` (`doneJob`, `skipDone`, `partialSaved`) with the pre-maintenance `state.cursors` snapshot when falling through to mining, and used `.is("token", null)` which silently failed on expired stale tokens | **P1** | Fixed & Tested | `src/lib/mining-worker-maintenance.server.ts` (`workerTurn`), `src/routes/api/public/cron/resume-mining.ts`, `src/lib/mining-domain-b.test.ts` |
+| B-02 | Missing `mining_worker_state` row could permanently prevent maintenance from claiming/seeding (`0041` `ON CONFLICT DO NOTHING` was skipped when `maintenanceTurn` returned `false`) | **P1** | Fixed & Tested | `workerTurn` always claims via `claim_mining_worker` RPC (`src/lib/mining-worker-maintenance.server.ts`) |
+| B-03 | Upload finalization (`source_kind === "upload"`) lacked `mind_id` selection on `project_content` and skipped vault reuse (`if (videoId)`), causing duplicate `mind_vaults` rows if native + maintenance finalized concurrently | **P1** | Fixed & Tested | `src/lib/finalize-job.server.ts` (`uploadVaultId`, upload reuse branch), `src/lib/mining-domain-b.test.ts` |
+| B-04 | `finalizeMiningJob` mutated `mind_vaults`/`mind_versions`/`project_content` before checking `.eq("status", "done")` and lacked `vault_id IS NULL` / `updated_at` CAS; `native-mine.ts` also performed unguarded job-ID-only updates | **P1** | Fixed & Tested | `src/lib/finalize-job.server.ts` (`eligible`/`stamp` CAS + caller updates in `auto-repair.server.ts`, `retime.functions.ts`), `src/routes/api/native-mine.ts` |
+| B-05 | Stale partial finalization could overwrite a completed (`"mined"`) vault or job already transitioned to `"done"` | **P1** | Fixed & Tested | `src/lib/finalize-job.server.ts` (`payload->>status != 'mined'` guard + `current()` job eligibility check) |
+| B-06 | `allKeysResting` / global `backoff_until` aborted `resume-mining` before flushing already-completed (`status = 'done'`, `vault_id IS NULL`) Minds | **P1** | Fixed & Tested | `src/routes/api/public/cron/resume-mining.ts` + `workerTurn(..., blocked)` separates AI backoff from deterministic Mind saving |
+| B-07 | Infinite retry budget reset: `runNextChunk` did not increment `attempts`, `listMiningJobs` reset `error` -> `queued, attempts: 0` on read polling, and `resume-mining.ts` recovered `abandoned` jobs indefinitely via error-regex match | **P1** | Fixed & Tested | `src/lib/mining-jobs.ts` (`miningFailure`), `src/lib/mining-jobs.functions.ts`, `src/routes/api/public/cron/resume-mining.ts` |
+| B-08 | Unresolvable partial job (`finalize` returning `null`) never called `rememberPartial` and returned `handled: true`, monopolizing maintenance indefinitely | **P1** | Fixed & Tested | `src/lib/mining-worker-maintenance.server.ts` (`savePendingMiningMind` always calls `rememberPartial` on partial turn) |
+| B-09 / B-10 | `runNextChunk` accepted dead `respectLease` param, lacked terminal/abandoned status gate, and mutated legacy `chunks` before lease claim | **P2** | Fixed & Tested | `src/lib/mining-jobs.ts` (`claimBlock`), `src/lib/mining-jobs.functions.ts` |
+| B-11 | `/api/native-mine` did not enforce terminal statuses (`abandoned`, `done`, `stopped`, `paused_user`) or `retry_after` before claiming | **P2** | Fixed & Tested | `src/lib/mining-jobs.ts` (`claimBlock`), `src/routes/api/native-mine.ts` |
+| B-12 | `runOutlineBackfill` ignored DB read error on `project_outlines` and preserved stale `outlineError` after subsequent video succeeded | **P2** | Fixed & Tested | `src/lib/mining-worker-maintenance.server.ts` |
+| B-13 | Browser (`shouldSaveMind` at part 1, 6, 12...) vs maintenance (`PARTIAL_SAVE_EVERY = 6`) schedule divergence | **REJECTED** | Deferred | Intentional tested milestone contract (`mining-save-milestones.test.ts` + `mining-worker-maintenance.test.ts`) |
+
+### 2. Hydrogen vs Astra Debate Notes
+- **Root Cause of Live `10719da7-...` Starvation (B-01):** Hydrogen initially suspected `doneJob = "b4205303..."` (with `project_id: null, persona_id: null`) trapped the finished-job cursor by itself. Astra proved `savePendingMiningMind` already skips null-project/persona rows (`doneJob`), and traced the actual starvation to `resume-mining.ts` falling through to mining and writing the pre-maintenance `state.cursors` snapshot — restoring `doneJob: "b4205303..."` over `skipDone: "1"` every cycle so UUIDs sorting before `"b42..."` (like `"10719da7..."`) were never visited.
+- **Preserved Tested Contracts:** Hydrogen & Astra rejected `B-13` and preserved `outline backfill keeps its place when free keys are exhausted` (`mining-worker-maintenance.test.ts`) and `miningGateReason` (`mining-control.test.ts`). Also updated repair callers (`auto-repair.server.ts`, `retime.functions.ts`) to pass `{ rebuild: true }` and `updated_at` CAS instead of stripping `vault_id: null`.
+
+### 3. Experiments Run
+- **Live DB (`mkkrcfiyckjgxqfuexqu`) pre-audit SQL:** Inspected `mining_worker_state`, `mining_control`, `mining_jobs` counts (`done: 500, queued: 224, abandoned: 14, error: 5, stopped: 2, running: 1`), and found `done_no_vault = 3` including `10719da7-2dc3-456c-845b-16b2dea91908` (`< "b42..."` while `cursors.doneJob` was stuck at `"b4205303..."`), plus `outlineError` persisted in `mining_worker_state.cursors`.
+
+### 4. Fixes Applied & Proof Tests
+- Created deterministic helpers `workerTurn` (`src/lib/mining-worker-maintenance.server.ts`), `claimBlock` + `miningFailure` (`src/lib/mining-jobs.ts`), and `uploadVaultId` (`src/lib/finalize-job.server.ts`).
+- Updated `src/routes/api/public/cron/resume-mining.ts`, `src/routes/api/native-mine.ts`, `src/lib/mining-jobs.functions.ts`, `src/lib/finalize-job.server.ts`, `src/lib/mining-worker-maintenance.server.ts`, `src/lib/auto-repair.server.ts`, and `src/lib/retime.functions.ts`.
+- Added 10 unit proof tests in `src/lib/mining-domain-b.test.ts` covering B-01..B-12.
+
+### 5. Verification Results (Post-Final-Edit)
+- `bunx tsc --noEmit`: **Passed** (`exit code 0`)
+- `bun test src/`: **501 pass, 6 skip, 0 fail** (Ran 507 tests across 107 files)
+- `bun run build`: **Passed** (`exit code 0`, `✓ built in 1.49s`)
+
+### 6. Deferred Items
+- Multi-statement finalization (`mind_vaults` + `mind_versions` + `project_content` + `mining_jobs`) now uses `updated_at` / `status` / `vault_id` CAS guards; wrapping all four writes in one DB transaction/RPC can be added in a future schema optimization if concurrent write contention grows.

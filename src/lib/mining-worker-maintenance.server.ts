@@ -79,7 +79,7 @@ export async function savePendingMiningMind(
   return {
     handled: true,
     saved: vaultId ? 1 : 0,
-    cursors: partial && vaultId ? rememberPartial(cursors, job.id, job.next_index) : nextCursors,
+    cursors: partial ? rememberPartial(cursors, job.id, job.next_index) : nextCursors,
   };
 }
 
@@ -157,14 +157,16 @@ export async function runOutlineBackfill(
     if (!row) { const { "5": _w, ...rest } = cursors; return rest; }
     // Read only this video's version and artifact list, never the whole outline blob.
     const path = `outline->videos->${row.id}`;
-    const { data: entry } = await admin.from("project_outlines").select(`ver:${path}->coverage->>extractionVersion,code:${path}->codeSnippets,av:${path}->>artifactsVersion`).eq("project_id", row.project_id).maybeSingle();
+    const { data: entry, error: outlineErr } = await admin.from("project_outlines").select(`ver:${path}->coverage->>extractionVersion,code:${path}->codeSnippets,av:${path}->>artifactsVersion`).eq("project_id", row.project_id).maybeSingle();
+    if (outlineErr) return { ...cursors, outlineError: String(outlineErr.message ?? outlineErr).slice(0, 200) };
     // Covered = audited at the current version and already carrying the deterministic artifacts.
     const covered = String(entry?.ver ?? "") === String(OUTLINE_EXTRACTION_VERSION) && Array.isArray(entry?.code) && String(entry?.av ?? "") === String(ARTIFACTS_VERSION);
     if (covered) { cursor = row.id; continue; }
     try {
       const result = await step(row.user_id, row.project_id, row.id);
+      const { outlineError: _error, ...clean } = cursors;
       // Stay on an unfinished video so its next segment resumes from the checkpoint.
-      return result.done ? { ...cursors, "5": row.id } : cursor ? { ...cursors, "5": cursor } : (({ "5": _c, ...rest }) => rest)(cursors);
+      return result.done ? { ...clean, "5": row.id } : cursor ? { ...clean, "5": cursor } : (({ "5": _c, ...rest }) => rest)(clean);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       // Exhausted or missing free keys: retry the same video later instead of skipping it.
@@ -175,4 +177,45 @@ export async function runOutlineBackfill(
     }
   }
   return cursor ? { ...cursors, "5": cursor } : cursors;
+}
+
+/** Null means this invocation may run a mining batch. */
+export async function workerTurn(admin: any, ready: boolean, blocked: boolean, save = savePendingMiningMind) {
+  // Always claim the cursor row, even for a mining marker. The RPC seeds
+  // missing state and replaces expired tokens atomically on the DB clock.
+  const token = crypto.randomUUID();
+  const { data: leases, error: leaseError } = await admin.rpc("claim_mining_worker", { p_token: token });
+  if (leaseError) throw leaseError;
+  const maintenance = leases?.[0];
+  // A busy maintenance lease does not block other users' mining checkpoints.
+  if (maintenance) {
+    try {
+      const maintain = blocked || maintenanceTurn(maintenance.cursors, ready);
+      const cursors = { ...(maintenance.cursors as Record<string, string> ?? {}) };
+      const pending = maintain ? await save(admin, cursors)
+        : { handled: false, saved: 0, cursors };
+      // Claimed jobs disappear from readiness; they still consume their owners' quota.
+      const { data: activeJob, error: activeError } = !blocked && !ready && !pending.handled
+        ? await admin.from("mining_jobs").select("id").eq("status", "running")
+          .neq("source_kind", "upload").limit(1).maybeSingle()
+        : { data: null, error: null };
+      if (activeError) throw activeError;
+      // AI-using maintenance never competes with queued or running mining.
+      const next = pending.handled || (blocked ? maintenance.phase % 6 > 1 : ready || activeJob)
+        ? { phase: maintenance.phase, cursors: pending.cursors }
+        : await runMiningMaintenance(admin, { ...maintenance, cursors: pending.cursors });
+      const { error: stateError } = await admin.from("mining_worker_state")
+        .update({ ...next, cursors: { ...next.cursors, lastWork: !blocked && ready && !pending.handled ? "mining" : "maintenance" } })
+        .eq("name", "resume-mining").eq("token", token);
+      if (stateError) throw stateError;
+      // A save turn with nothing to save mines this minute instead of idling;
+      // real save or repair work keeps its own invocation.
+      if (blocked || pending.handled || !ready) return { saved: pending.saved };
+    } finally {
+      await admin.from("mining_worker_state")
+        .update({ token: null, lease_until: new Date().toISOString() })
+        .eq("name", "resume-mining").eq("token", token);
+    }
+  }
+  return blocked ? { saved: 0 } : null;
 }

@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { splitIntoChunks, type Chunk } from "@/lib/chunking";
 import { mergeChunkResults } from "@/lib/merge-results";
 import type { ChunkResult } from "@/lib/gemini";
-import { MINING_LEASE_STALE_MS, isQuotaMessage, packInstructions, quotaRetryAfter, shouldSaveMind, unpackInstructions } from "@/lib/mining-jobs";
+import { claimBlock, miningFailure, MINING_LEASE_STALE_MS, isQuotaMessage, packInstructions, quotaRetryAfter, shouldSaveMind, unpackInstructions } from "@/lib/mining-jobs";
 import type { ChunkStepResult, MiningJob, MiningJobStatus } from "@/lib/mining-jobs";
 
 const assessmentSchema = z.object({
@@ -71,7 +71,7 @@ type JobRow = {
 };
 
 const SELECT =
-  "id, source_url, source_kind, source_label, playlist_id, queue_position, video_context, primary_focus, custom_instructions, chunks, results, next_index, total_chunks, status, vault_id, last_error, retry_after, updated_at, created_at, persona_id";
+  "id, source_url, source_kind, source_label, playlist_id, queue_position, video_context, primary_focus, custom_instructions, chunks, results, next_index, total_chunks, attempts, status, vault_id, last_error, retry_after, updated_at, created_at, persona_id";
 
 /**
  * List view without the huge `results` column (full AI output per chunk).
@@ -240,9 +240,7 @@ export const runNextChunk = createServerFn({ method: "POST" })
       .object({
         jobId: z.string().uuid(),
         apiKey: z.string().max(200).optional(),
-        // Playlist auto-resume: skip a job another tab or the background
-        // worker touched in the last 3 minutes.
-        respectLease: z.boolean().optional(),
+        // Legacy respectLease inputs are stripped. Every caller respects the six-minute lease.
         /** Parallel lane: each lane starts on a different Gemini key. */
         lane: z.number().int().min(0).max(20).optional(),
       })
@@ -263,26 +261,6 @@ export const runNextChunk = createServerFn({ method: "POST" })
     let job = toJob(row as JobRow);
     const results = storedResults(row as JobRow);
 
-    // Jobs planned with the old 20-minute guess: re-read the real length and
-    // add the missing parts. Mined parts stay exactly as they are.
-    const lastEnd = job.chunks[job.chunks.length - 1]?.end ?? 0;
-    if (job.chunks.length > 0 && Math.abs(lastEnd - 1200) < 1) {
-      const vid = /(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{6,})/.exec(job.sourceUrl ?? "")?.[1];
-      if (vid) {
-        const { fetchVideoMeta } = await import("@/lib/youtube-meta.server");
-        const meta = await fetchVideoMeta(vid).catch(() => null);
-        if (meta && meta.durationSec > lastEnd + 10) {
-          const chunks = splitIntoChunks(meta.durationSec);
-          const { error: planErr } = await context.supabase
-            .from("mining_jobs")
-            .update({ chunks: chunks as never, total_chunks: chunks.length })
-            .eq("id", job.id)
-            .eq("user_id", context.userId);
-          if (!planErr) job = { ...job, chunks, totalChunks: chunks.length };
-        }
-      }
-    }
-
     // Uploaded videos live in storage, not YouTube; only the browser that holds
     // the file can cut and mine them (see /api/native-mine).
     if (job.sourceKind === "upload" || !/^https?:\/\//i.test(job.sourceUrl ?? "")) {
@@ -297,27 +275,52 @@ export const runNextChunk = createServerFn({ method: "POST" })
       return { job: { ...job, status: "done" }, chunk: null, merged: mergeChunkResults(results), done: true };
     }
 
-    if (job.status === "running" && Date.now() - new Date(job.updatedAt).getTime() <= MINING_LEASE_STALE_MS) {
+    const blocked = claimBlock(job.status, job.updatedAt, job.retryAfter ?? null);
+    if (blocked === 409) {
       return { job, chunk: null, merged: null, done: false, busy: true };
     }
-    if (job.retryAfter && new Date(job.retryAfter).getTime() > Date.now()) {
+    if (blocked === 429) {
       // Still waiting for tokens — no call is made.
       return { job: { ...job, status: "paused_quota" }, chunk: null, merged: null, done: false };
     }
 
     // Atomic claim: one conditional update, so two tabs/lanes or the
     // background worker can never mine the same part at the same moment.
-    let claim = context.supabase
+    const claim = context.supabase
       .from("mining_jobs")
       .update({ status: "running" })
       .eq("id", job.id)
+      .eq("status", job.status)
       .eq("updated_at", job.updatedAt)
       .eq("user_id", context.userId);
     const { data: claimed, error: claimError } = await claim.select("updated_at");
     if (claimError) throw new Error(claimError.message);
-    const lease = claimed?.[0]?.updated_at;
+    let lease = claimed?.[0]?.updated_at;
     if (!lease) {
       return { job, chunk: null, merged: null, done: false, busy: true };
+    }
+
+    // Jobs planned with the old 20-minute guess: re-read the real length and
+    // add the missing parts. Mined parts stay exactly as they are.
+    const lastEnd = job.chunks[job.chunks.length - 1]?.end ?? 0;
+    if (job.chunks.length > 0 && Math.abs(lastEnd - 1200) < 1) {
+      const vid = /(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{6,})/.exec(job.sourceUrl ?? "")?.[1];
+      if (vid) {
+        const { fetchVideoMeta } = await import("@/lib/youtube-meta.server");
+        const meta = await fetchVideoMeta(vid).catch(() => null);
+        if (meta && meta.durationSec > lastEnd + 10) {
+          const chunks = splitIntoChunks(meta.durationSec);
+          const { data: planned, error: planErr } = await context.supabase
+            .from("mining_jobs")
+            .update({ chunks: chunks as never, total_chunks: chunks.length })
+            .eq("id", job.id)
+            .eq("user_id", context.userId).eq("status", "running").eq("updated_at", lease)
+            .select("updated_at").maybeSingle();
+          if (planErr || !planned) return { job, chunk: null, merged: null, done: false, busy: true };
+          lease = planned.updated_at;
+          job = { ...job, chunks, totalChunks: chunks.length };
+        }
+      }
     }
 
     const chunk = job.chunks[job.nextIndex];
@@ -397,8 +400,7 @@ export const runNextChunk = createServerFn({ method: "POST" })
       if (full) {
         await finalizeMiningJob(
           context.supabase,
-          // A stale vault link from an earlier pass must never skip saving this one.
-          { ...full, vault_id: null } as never,
+          full as never,
           status === "done" ? {} : { partial: { done: nextIndex, total: job.totalChunks } },
         ).catch(() => null);
       }
@@ -421,11 +423,12 @@ export const runNextChunk = createServerFn({ method: "POST" })
       const quota = isQuotaMessage(message);
       const { httpStatusOf } = await import("@/lib/retry");
       const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
-      const status: MiningJobStatus = providerStatus === 403 || providerStatus === 422 ? "stopped" : quota ? "paused_quota" : "error";
+      const failure = miningFailure(row.attempts, quota);
+      const status: MiningJobStatus = providerStatus === 403 || providerStatus === 422 ? "stopped" : failure.status;
       const retryAfter = quotaRetryAfter(message);
       await context.supabase
         .from("mining_jobs")
-        .update({ status, last_error: message.slice(0, 500), retry_after: retryAfter })
+        .update({ status, attempts: failure.attempts, last_error: message.slice(0, 500), retry_after: retryAfter })
         .eq("id", job.id)
         .eq("status", "running")
         .eq("updated_at", lease)
@@ -500,23 +503,7 @@ export const miningLaneCount = createServerFn({ method: "GET" })
 export const listMiningJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MiningJob[]> => {
-    // Recovery writes run only when this account actually has a stale running
-    // or errored job; idle polls stay read-only.
-    const { data: needs } = await context.supabase.from("mining_jobs").select("id")
-      .eq("user_id", context.userId).in("status", ["running", "error"]).limit(1);
-    if (needs?.length) {
-      const { error: recoveryError } = await context.supabase.from("mining_jobs")
-        .update({ status: "queued", retry_after: null, attempts: 0 })
-        .eq("user_id", context.userId).eq("status", "running")
-        .lt("updated_at", new Date(Date.now() - MINING_LEASE_STALE_MS).toISOString());
-      if (recoveryError) throw new Error(recoveryError.message);
-      // Self-heal: videos parked as "error" by a temporary provider/network
-      // problem go back in line automatically.
-      await context.supabase.from("mining_jobs")
-        .update({ status: "queued", retry_after: null, attempts: 0 })
-        .eq("user_id", context.userId).eq("status", "error")
-        .or("last_error.ilike.%location is not supported%,last_error.ilike.%error code: 52%,last_error.ilike.%high demand%,last_error.ilike.%timed out%,last_error.ilike.%timeout%,last_error.ilike.%unavailable%");
-    }
+    // Polling is read-only. Claimers recover stale running rows by timestamp.
     const { data, error } = await context.supabase
       .from("mining_jobs")
       .select(SELECT_LIST)

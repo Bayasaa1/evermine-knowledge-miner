@@ -4,7 +4,7 @@
 > One domain is audited, debated, fixed, proven with tests, and reported per `/audit` run.
 
 - [x] Domain A: Security, Auth (Lovable + Direct Supabase), DB Schema, Migrations & RLS
-- [ ] Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs
+- [x] Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs
 - [ ] Domain C: Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs
 - [ ] Domain D: Core Product Logic (Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets)
 - [ ] Domain E: Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments

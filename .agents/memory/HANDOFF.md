@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Domain B Audit complete on main (2026-12-17)
+
+- Completed `/audit` Domain B (Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs) with Hydrogen + Astra debate and fixes (`AUDIT_REPORT.md` + `BUG_LOG.md`).
+- Fixed `B-01`..`B-12` across `src/lib/mining-worker-maintenance.server.ts` (`workerTurn`, `rememberPartial`, outline DB error guard), `src/routes/api/public/cron/resume-mining.ts`, `src/lib/finalize-job.server.ts` (`uploadVaultId`, upload reuse, `done`/`vault_id`/`updated_at` CAS, partial non-clobber), `src/lib/mining-jobs.ts` (`claimBlock`, `miningFailure`), `src/lib/mining-jobs.functions.ts`, `src/routes/api/native-mine.ts`, `src/lib/auto-repair.server.ts`, and `src/lib/retime.functions.ts`.
+- Added 10 unit proof tests in `src/lib/mining-domain-b.test.ts`. Verified `bunx tsc --noEmit` (0), `bun test src/` (501 pass, 6 skip, 0 fail), and `bun run build` (0). Next `/audit` target: **Domain C**.
+
 ## Domain A Audit complete on main (2026-12-17)
 
 - Completed `/audit` Domain A (Security, Auth, DB Schema, Migrations & RLS) with Hydrogen + Astra debate and fixes (`AUDIT_REPORT.md` + `BUG_LOG.md`).
@@ -76,3 +82,7 @@ Windows Bun builds passed for default, cloudflare-pages and vercel (parent path 
    - Wire OAuth workspace connectors (Google Drive / Gmail / Calendar / Notion) into `user_connectors` and `cloud-storage-hub.tsx`.
    - Add scheduled/background autonomous agent triggers using existing cron patterns (`src/routes/api/public/cron/*`) with explicit user-configured rules.
 4. Note on parallel worktrees (`evermine-ui`, `evermine-db`, `evermine-connector`): They are currently still at `e01feb3`; fast-forward or recreate them from `main` before starting Sprint 2 parallel work.
+
+## Domain B Phase 3 local edits (2026-12-17)
+main at cdd8f1e, uncommitted. B-01 through B-12 in resume-mining, mining-worker-maintenance.server, mining-jobs and its functions, native-mine, finalize-job.server and repair callers auto-repair.server and retime.functions. Added mining-domain-b.test.ts. B-13 deferred. Worker uses existing 0041 RPC to initialize and reclaim state. Abandoned jobs require manual resume.
+bunx tsc --noEmit and bun run build passed. bun test src/ with network for search passed 501, skipped 6, failed 0 across 107 files. Changed-file ESLint failed with 594 errors (574 fixable). Next verify concurrent saves against staging. Timestamp checks are separate statements, not a multi-table transaction.

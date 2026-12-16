@@ -91,10 +91,12 @@ export async function autoRepairFinishedVideos(admin: any, deadline: number, sel
       changed = true;
     }
     if (!changed) continue;
-    const { error: saveError } = await admin.from("mining_jobs").update({ results: results as never }).eq("id", job.id);
+    const { data: saved, error: saveError } = await admin.from("mining_jobs").update({ results: results as never }).eq("id", job.id)
+      .eq("status", "done").eq("updated_at", job.updated_at).select("updated_at").maybeSingle();
     if (saveError) { if (selectedJobId) throw new Error(saveError.message); continue; }
     const { finalizeMiningJob } = await import("@/lib/finalize-job.server");
-    try { await finalizeMiningJob(admin, { ...job, results, vault_id: null } as never, { deferTopics: !!selectedJobId }); }
+    if (!saved) continue;
+    try { await finalizeMiningJob(admin, { ...job, results, updated_at: saved.updated_at } as never, { rebuild: true, deferTopics: !!selectedJobId }); }
     catch (error) { if (selectedJobId) throw error; }
   }
   return fixedParts;

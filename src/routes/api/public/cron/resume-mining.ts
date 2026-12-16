@@ -10,7 +10,7 @@ import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
 import { MAX_JOBS_PER_RUN, runMiningBatch } from "@/lib/mining-batch";
 /** Permanent failures (bad link, unsupported video) stop after this many tries. */
-const MAX_ATTEMPTS = 4;
+import { MAX_ATTEMPTS } from "@/lib/mining-jobs";
 
 export const Route = createFileRoute("/api/public/cron/resume-mining")({
   server: {
@@ -22,11 +22,7 @@ export const Route = createFileRoute("/api/public/cron/resume-mining")({
         // Always await the mining pass: a background promise after an early
         // 202 is killed by the runtime and leaves the job locked with no progress.
         try {
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { data: state, error } = await supabaseAdmin.from("mining_worker_state")
-            .select("phase,cursors,token").eq("name", "resume-mining").maybeSingle();
-          if (error) throw error;
-          return await runMiningWorker(state ?? { phase: 0, cursors: {}, token: null });
+          return await runMiningWorker();
         } catch (err) {
           // PostgREST errors are plain objects; String(err) would log "[object Object]".
           const message = err instanceof Error ? err.message : (() => { try { return JSON.stringify(err); } catch { return String(err); } })();
@@ -38,7 +34,7 @@ export const Route = createFileRoute("/api/public/cron/resume-mining")({
 });
 
 /** One checkpoint or one independent maintenance unit per invocation. */
-async function runMiningWorker(state: { phase: number; cursors: unknown; token: string | null }): Promise<Response> {
+async function runMiningWorker(): Promise<Response> {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { analyzeYoutubeVideo } = await import("@/lib/youtube-mine.server");
     const { unpackInstructions, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
@@ -47,11 +43,11 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
     const { miningGateReason, allKeysResting, GLOBAL_BACKOFF_MS } = await import("@/lib/mining-control");
     const { data: control } = await supabaseAdmin.from("mining_control").select("mining_paused,backoff_until").eq("id", true).maybeSingle();
     const gate = miningGateReason(control ?? null);
-    if (gate) return json({ ok: true, skipped: gate, scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
-    const { data: keyRows } = await supabaseAdmin.from("user_ai_keys").select("enabled,status,cooldown_until").eq("provider", "gemini");
-    if (allKeysResting(keyRows ?? [])) {
+    if (gate === "paused") return json({ ok: true, skipped: gate, scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
+    const { data: keyRows } = gate ? { data: [] } : await supabaseAdmin.from("user_ai_keys").select("enabled,status,cooldown_until").eq("provider", "gemini");
+    const blocked = gate || (allKeysResting(keyRows ?? []) ? "all_keys_resting" : null);
+    if (blocked === "all_keys_resting") {
       await supabaseAdmin.from("mining_control").update({ backoff_until: new Date(Date.now() + GLOBAL_BACKOFF_MS).toISOString() }).eq("id", true);
-      return json({ ok: true, skipped: "all_keys_resting", scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
     }
     const deadline = Date.now() + 4 * 60_000;
     const saved = 0;
@@ -65,54 +61,13 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
       .or(`retry_after.is.null,retry_after.lte.${new Date().toISOString()}`)
       .limit(1).maybeSingle();
     if (readyError) throw readyError;
-    const { maintenanceTurn, savePendingMiningMind, runMiningMaintenance } = await import("@/lib/mining-worker-maintenance.server");
-    if (maintenanceTurn(state.cursors, !!ready)) {
-      const token = crypto.randomUUID();
-      const { data: leases, error: leaseError } = await supabaseAdmin.rpc("claim_mining_worker", { p_token: token });
-      if (leaseError) throw leaseError;
-      const maintenance = leases?.[0];
-      // A busy maintenance lease does not block other users' mining checkpoints.
-      if (maintenance) {
-        try {
-          await supabaseAdmin.from("mining_jobs")
-            .update({ status: "queued", attempts: 0, retry_after: null })
-            .eq("status", "abandoned").neq("source_kind", "upload")
-            .or("last_error.ilike.%location is not supported%,last_error.ilike.%high demand%,last_error.ilike.%error code: 52%,last_error.ilike.%invalid argument%,last_error.ilike.%timed out%,last_error.ilike.%timeout%");
-          const cursors = { ...(maintenance.cursors as Record<string, string> ?? {}) };
-          const pending = await savePendingMiningMind(supabaseAdmin, cursors);
-          // Claimed jobs disappear from readiness; they still consume their owners' quota.
-          const { data: activeJob, error: activeError } = !ready && !pending.handled
-            ? await supabaseAdmin.from("mining_jobs").select("id").eq("status", "running")
-              .neq("source_kind", "upload").limit(1).maybeSingle()
-            : { data: null, error: null };
-          if (activeError) throw activeError;
-          // AI-using maintenance never competes with queued or running mining.
-          const next = pending.handled || ready || activeJob
-            ? { phase: maintenance.phase, cursors: pending.cursors }
-            : await runMiningMaintenance(supabaseAdmin, { ...maintenance, cursors: pending.cursors });
-          const { error: stateError } = await supabaseAdmin.from("mining_worker_state")
-            .update({ ...next, cursors: { ...next.cursors, lastWork: "maintenance" } })
-            .eq("name", "resume-mining").eq("token", token);
-          if (stateError) throw stateError;
-          // A save turn with nothing to save mines this minute instead of idling;
-          // real save or repair work keeps its own invocation.
-          if (pending.handled || !ready) return json({ ok: true, scanned: 0, resumed: 0, paused: 0, saved: pending.saved, rooted: 0 }, 200);
-        } finally {
-          await supabaseAdmin.from("mining_worker_state")
-            .update({ token: null, lease_until: new Date().toISOString() })
-            .eq("name", "resume-mining").eq("token", token);
-        }
-      }
-    }
+    const { workerTurn } = await import("@/lib/mining-worker-maintenance.server");
+    const turn = await workerTurn(supabaseAdmin, !!ready, !!blocked);
+    if (turn) return json({ ok: true, skipped: blocked || undefined, scanned: 0, resumed: 0, paused: 0, saved: turn.saved, rooted: 0 }, 200);
     const { data: jobs, error: claimError } = await supabaseAdmin.rpc("claim_mining_jobs_batch", {
       p_limit: MAX_JOBS_PER_RUN, p_stale_minutes: 6,
     });
     if (claimError) throw claimError;
-    // Persist before slow checkpoints; saving gets a separate CPU budget next.
-    const { error: turnError } = await supabaseAdmin.from("mining_worker_state")
-      .update({ cursors: { ...(state.cursors as Record<string, string> ?? {}), lastWork: "mining" } })
-      .eq("name", "resume-mining").is("token", null);
-    if (turnError) throw turnError;
 
     let resumed = 0;
     let paused = 0;
@@ -135,14 +90,12 @@ async function runMiningWorker(state: { phase: number; cursors: unknown; token: 
         if (banError) throw banError;
         return;
       }
-      const recoverable = (job.attempts ?? 0) < MAX_ATTEMPTS ||
-        /empty video analysis|cannot read properties|quota|gemini key|error code: 52\d|50[234]|timed? ?out|invalid argument|high demand|location is not supported/i.test(job.last_error ?? "");
+      const recoverable = (job.attempts ?? 0) < MAX_ATTEMPTS;
       if (!recoverable) {
         await supabaseAdmin.from("mining_jobs").update({ status: "abandoned" })
           .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
         return;
       }
-      if ((job.attempts ?? 0) >= MAX_ATTEMPTS) job.attempts = MAX_ATTEMPTS - 2;
       if (Date.now() > deadline || quotaUsers.has(job.user_id)) {
         await supabaseAdmin.from("mining_jobs").update({ status: "queued" })
           .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
