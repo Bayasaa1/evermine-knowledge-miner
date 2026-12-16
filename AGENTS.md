@@ -14,6 +14,17 @@
 - Follow your assigned role in `.agents/roles/` and playbooks in `.agents/skills/`.
 - Before ending a session, run `bun test src/` + `bunx tsc --noEmit` and update `.agents/memory/HANDOFF.md` (and `BUG_LOG.md` if needed) so the next agent resumes with zero context loss.
 
+## `/auto` Orchestrator Loop (triggered by `/auto` or `ажлаа хий`)
+When the user types `/auto` (or `ажлаа хий`), execute up to **3 tasks** per run in strict sequence:
+1. Run `git pull origin main`.
+2. Read `.agents/memory/TASK_QUEUE.md` and pick the first unchecked `- [ ]` task.
+3. If tagged `[human]`: **STOP immediately** and report in Mongolian the exact 1–2 external actions needed from the user.
+4. If tagged `[astra]`: delegate implementation to `codex exec --approve-for-me` (do NOT write the code yourself).
+5. If tagged `[hydrogen]`: execute directly (UI/i18n/docs/Supabase MCP/QA/git).
+6. Run QA (`bunx tsc --noEmit`, `bun test src/`, `bun run build`). If QA fails twice on the same task, log the failure in `.agents/memory/BUG_LOG.md` and **STOP**.
+7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin main`.
+8. Automatically continue to the next unchecked task (up to 3 completed tasks per `/auto` run to protect rate limits), then report a concise summary in Mongolian.
+
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.
 - Chat prompt knowledge is query-ranked to eight topic chunks with a bounded system context, while structured conversation history remains separate and intact.
