@@ -24,6 +24,7 @@ const attempts = new Map<string, number>();
 const missed = new Set<string>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
+let generation = 0;
 let version = 0;
 /** Set when the AI balance is exhausted — no further requests are sent. */
 let blocked = false;
@@ -48,12 +49,16 @@ const storageKey = (lang: LangCode) => `evermind-i18n-cache:${lang}`;
 function loadCache(lang: LangCode): Cache {
   const hit = memory.get(lang);
   if (hit) return hit;
-  let parsed: Cache = {};
+  const parsed: Cache = Object.create(null);
   try {
     const raw = typeof window !== "undefined" ? window.localStorage.getItem(storageKey(lang)) : null;
-    if (raw) parsed = JSON.parse(raw) as Cache;
+    if (raw) {
+      for (const [key, value] of Object.entries(JSON.parse(raw))) {
+        if (typeof value === "string") parsed[key] = value;
+      }
+    }
   } catch {
-    parsed = {};
+    /* Ignore unavailable or corrupt storage. */
   }
   memory.set(lang, parsed);
   return parsed;
@@ -93,7 +98,8 @@ const LATIN_ONLY = /^[\u0000-\u024F\u2000-\u206F\u20A0-\u20BF]*$/u;
 export function getCachedTranslation(text: string, lang: LangCode): string | null {
   if (!text) return "";
   if (lang === "en" && LATIN_ONLY.test(text)) return text;
-  return loadCache(lang)[text] ?? null;
+  const cache = loadCache(lang);
+  return Object.hasOwn(cache, text) && typeof cache[text] === "string" ? cache[text] : null;
 }
 
 /** Subtitle cues per translation request (20–25 window). */
@@ -101,20 +107,31 @@ export const LOOKAHEAD_BATCH = 24;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function flush() {
+async function signedIn() {
+  const { supabase } = await import("@/integrations/supabase/client");
+  return Boolean((await supabase.auth.getSession()).data.session);
+}
+
+export async function flushTranslations({ hasSession = signedIn, translate = translateTexts }: {
+  hasSession?: () => Promise<boolean>;
+  translate?: (input: { data: { texts: string[]; target: LangCode; targetName: string; domain: string } }) => Promise<{ texts: string[] }>;
+} = {}) {
+  const gen = generation;
+  if (timer) clearTimeout(timer);
   timer = null;
   // Translation runs on the signed-in person's own AI key, so the server
   // function needs a session. Signed-out visitors keep the original text
   // instead of firing an unauthorised call that surfaces as an error.
   try {
-    const { supabase } = await import("@/integrations/supabase/client");
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) {
+    const active = await hasSession();
+    if (gen !== generation) return;
+    if (!active) {
       pending.clear();
       inflight.clear();
       return;
     }
   } catch {
+    if (gen !== generation) return;
     pending.clear();
     return;
   }
@@ -125,6 +142,7 @@ async function flush() {
     // Pace batches: firing them back-to-back bursts past the free tier's
     // per-minute limit and produces scary false "quota used up" warnings.
     if (!firstBatch) await sleep(1200);
+    if (gen !== generation) return;
     firstBatch = false;
     const queued = [...set].filter((t) => !inflight.has(`${lang}:${t}`));
     const texts = queued.slice(0, LOOKAHEAD_BATCH);
@@ -139,7 +157,7 @@ async function flush() {
     if (!texts.length) continue;
     for (const t of texts) inflight.add(`${lang}:${t}`);
     try {
-      const res = await translateTexts({
+      const res = await translate({
         data: {
           texts,
           target: lang,
@@ -147,6 +165,7 @@ async function flush() {
           domain: "AI video-mining app UI",
         },
       });
+      if (gen !== generation) return;
       const state = (res as { blocked?: string }).blocked;
       // Say once which engine actually answered when the picked one was resting,
       // instead of letting another engine's complaint speak for it.
@@ -161,7 +180,7 @@ async function flush() {
             : away.reason === "capped"
               ? "reached its spending cap"
               : "is resting after a limit";
-        void import("sonner").then(({ toast }) =>
+        void import("sonner").then(({ toast }) => gen === generation &&
           toast.message(
             `${away.provider} …${away.tail} ${why}${until ? ` until ${until}` : ""}. ${answered} translated instead.`,
             {
@@ -192,7 +211,7 @@ async function flush() {
       if (failed) {
         if (!noticeShown) {
           noticeShown = true;
-          void import("sonner").then(({ toast }) => toast.error(failed, { duration: 12_000 }));
+          void import("sonner").then(({ toast }) => gen === generation && toast.error(failed, { duration: 12_000 }));
         }
         continue;
       }
@@ -205,6 +224,7 @@ async function flush() {
         // warning itself is shown only ONCE per visit — repeating it over the
         // video every half minute was the real annoyance, not the retry.
         setTimeout(() => {
+          if (gen !== generation) return;
           blocked = false;
           // Lines missed during the pause are worth asking for again.
           missed.clear();
@@ -220,7 +240,7 @@ async function flush() {
           };
           const quotaMsg =
             "Translation is paused because the AI chosen for translating reached its limit. It will switch to your next enabled key automatically.";
-          void import("sonner").then(({ toast }) =>
+          void import("sonner").then(({ toast }) => gen === generation &&
             toast.error(
               state === "quota"
                 ? quotaMsg
@@ -259,12 +279,12 @@ async function flush() {
       persist(lang);
       emit();
     } catch {
-      /* keep the original text */
+      if (gen !== generation) return;
     } finally {
-      for (const t of texts) inflight.delete(`${lang}:${t}`);
+      if (gen === generation) for (const t of texts) inflight.delete(`${lang}:${t}`);
     }
   }
-  if (pending.size && !timer) timer = setTimeout(flush, 1200);
+  if (gen === generation && pending.size && !timer) timer = setTimeout(() => void flushTranslations(), 1200);
 }
 
 /** Queues a string for translation into `lang`. Safe to call in render. */
@@ -274,17 +294,21 @@ export function requestTranslation(text: string, lang: LangCode): void {
   if (blocked) return;
   if (!text) return;
   if (text.length > 3000) return;
-  if (loadCache(lang)[text] != null) return;
+  if (getCachedTranslation(text, lang) !== null) return;
   if (missed.has(`${lang}:${text}`)) return;
   if (inflight.has(`${lang}:${text}`)) return;
   const set = pending.get(lang) ?? new Set<string>();
   set.add(text);
   pending.set(lang, set);
-  if (!timer) timer = setTimeout(flush, 180);
+  if (!timer) timer = setTimeout(() => void flushTranslations(), 180);
 }
 
 /** Clears every cached translation (used on logout / account switch). */
 export function clearTranslationCache(): void {
+  generation++;
+  if (timer) clearTimeout(timer);
+  timer = null;
+  blocked = noticeShown = skipNoticeShown = false;
   memory.clear();
   lookaheadMark.clear();
   pending.clear();

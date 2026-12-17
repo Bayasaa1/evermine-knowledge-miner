@@ -1,5 +1,13 @@
 # Bug Log & Known Constraints
 
+## Resolved in Domain E Audit (2026-12-17)
+1. **Stale in-flight translation responses leaked across account switches & prototype keys collided in `dynamic-translate.ts` (`i18n.ts` storage crash)**
+   - *Cause:* `flush()` awaited `translateTexts()` without a generation counter, allowing Account A's late response to repopulate cache/localStorage after `clearTranslationCache()`; `Cache` used `{}` (returning inherited `constructor`/`toString`/`__proto__`); `i18n.ts` lacked `try/catch` around `localStorage.getItem` and skipped `<html lang/dir>` updates when `setItem` threw.
+   - *Fix:* Added `generation` checks in `flushTranslations`, `Object.create(null)` + `Object.hasOwn` lookup in `dynamic-translate.ts`, and storage-safe `hydrate()`/`setGlobalLang()` in `i18n.ts`.
+2. **Community & Chat silent mutation failures, search discovery over-fetching, and EN-only core chrome (`community.tsx`, `chats.index.tsx`, `search-discovery.ts`, `__root.tsx`, `bottom-nav.tsx`, `vaults.tsx`, `auth.tsx`, `chat-heads.tsx`)**
+   - *Cause:* `community.tsx` swallowed `deletePost`/`listPosts` errors; `chats.index.tsx` ignored `.delete()` errors and leaked Blob URLs; `search.tsx` didn't sync `?q=`, ignored `AbortSignal`/errors, and scanned 500 unrelated `project_outlines`; `<BottomNav />` wasn't reading `useLang()`; `__root.tsx` fallbacks, `vaults.tsx`, and `auth.tsx` lacked EN/MN/KO copy; `chat-heads.tsx` used unscoped `localStorage`.
+   - *Fix:* Added row-checked `deletePost`, separate loading/error/empty states, per-item `removeSelected` error tracking + `URL.revokeObjectURL`, `loadDiscoveryIndex` (page-scoped outlines + `AbortSignal` + error propagation), `?q=` sync, `useLang()` in `BottomNav` + EN/MN/KO dicts, and `userId`-scoped `chatHeadsKey`.
+
 ## Resolved in Domain D Audit (2026-12-17)
 1. **Persona Minds (`persona:<uuid>`) failed `/api/mind-voice` and skipped cloned voices/faces**
    - *Cause:* `/api/mind-voice` only checked `findMind` + `getPublicProjectMind` (which rejects non-`project:` IDs), and `getLiveClone` / `/api/mind-face` also rejected `persona:<uuid>`.

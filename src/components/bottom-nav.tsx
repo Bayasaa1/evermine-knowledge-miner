@@ -4,7 +4,7 @@ import { Search, Home, Plus, User, MessageCircle } from "lucide-react";
 import { MiningStatusPill } from "@/components/mining-status-pill";
 import { NotificationCenter } from "@/components/notification-center";
 import { useChromeVisible } from "@/hooks/use-chrome-visible";
-import { pickCopy, type Lang } from "@/lib/i18n";
+import { pickCopy, useLang, type Lang } from "@/lib/i18n";
 
 type Item = { to: "/" | "/search" | "/creator" | "/profile" | "/chats"; label: string; icon: typeof Home };
 
@@ -38,9 +38,11 @@ const ITEMS: { en: Item[] } & Partial<Record<Lang, Item[]>> = {
  * Home, Search, Create, Alerts, Profile. The bar sits above the content with
  * a blurred translucent backdrop so the video keeps showing through it.
  */
-export function BottomNav({ lang = "en" }: { lang?: Lang }) {
+export function BottomNav({ lang }: { lang?: Lang }) {
+  const { lang: activeLang } = useLang();
+  const resolvedLang = lang ?? activeLang;
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const items = pickCopy(ITEMS, lang);
+  const items = pickCopy(ITEMS, resolvedLang);
   const [home, search, chats, create, profile] = items as [Item, Item, Item, Item, Item];
   // The feed fades every control away while a video plays; the dock follows.
   const chrome = useChromeVisible();
@@ -65,7 +67,7 @@ export function BottomNav({ lang = "en" }: { lang?: Lang }) {
 
   return (
     <>
-      <MiningStatusPill lang={lang} />
+      <MiningStatusPill lang={resolvedLang} />
       <div
         style={{ bottom: "calc(12px + env(safe-area-inset-bottom))" }}
         className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-opacity duration-500 ${
@@ -81,7 +83,7 @@ export function BottomNav({ lang = "en" }: { lang?: Lang }) {
           {cell(search)}
           {cell(chats)}
           {cell(create)}
-          <NotificationCenter lang={lang} />
+          <NotificationCenter lang={resolvedLang} />
           {cell(profile)}
         </nav>
       </div>

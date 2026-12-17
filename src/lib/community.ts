@@ -168,9 +168,10 @@ export async function listPosts(limit = 50): Promise<UserPost[]> {
   }));
 }
 
-export async function deletePost(id: string): Promise<void> {
-  const { error } = await supabase.from("user_posts").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+export async function deletePost(id: string, client = supabase): Promise<void> {
+  const { data, error } = await client.from("user_posts").delete().eq("id", id).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("Post not found");
 }
 
 export async function createStory(input: {

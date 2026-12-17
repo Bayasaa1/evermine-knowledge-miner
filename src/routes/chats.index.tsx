@@ -156,14 +156,20 @@ function ChatsPage() {
   }, [q, panel, userId]);
 
   const exportThread = async (mindId: string, format: "md" | "json") => {
-    const { data } = await supabase.from("chat_messages").select("role,body,created_at").eq("user_id", userId!).eq("mind_id", mindId).order("created_at");
+    const { data, error } = await supabase.from("chat_messages").select("role,body,created_at").eq("user_id", userId!).eq("mind_id", mindId).order("created_at");
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     const rows = data ?? [];
     const n = label(mindId);
     const content = format === "json" ? JSON.stringify({ mind: n, mindId, messages: rows }, null, 2) : `# ${n}\n\n` + rows.map((r) => `**${r.role === "user" ? "You" : n}:** ${r.body}\n`).join("\n");
+    const href = URL.createObjectURL(new Blob([content], { type: "text/plain" }));
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/plain" }));
+    a.href = href;
     a.download = `${n.replace(/[^\w-]+/g, "_")}.${format}`;
     a.click();
+    URL.revokeObjectURL(href);
   };
 
   const toggle = (k: string) => setSelected((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -171,17 +177,26 @@ function ChatsPage() {
   const removeSelected = async () => {
     if (!selected.size || !confirm(t.confirm)) return;
     setBusy(true);
+    const failed = new Set<string>();
+    let firstError: string | null = null;
     try {
       for (const k of selected) {
-        if (k.startsWith("r")) {
-          const r = rooms?.find((x) => x.id === k.slice(1));
-          if (r) await (r.owner_id === userId ? deleteRoom(r.id) : leaveRoom(r.id));
-        } else {
-          await supabase.from("chat_messages").delete().eq("user_id", userId!).eq("mind_id", k.slice(1));
+        try {
+          if (k.startsWith("r")) {
+            const r = rooms?.find((x) => x.id === k.slice(1));
+            if (r) await (r.owner_id === userId ? deleteRoom(r.id) : leaveRoom(r.id));
+          } else {
+            const { error } = await supabase.from("chat_messages").delete().eq("user_id", userId!).eq("mind_id", k.slice(1));
+            if (error) throw new Error(error.message);
+          }
+        } catch (err) {
+          failed.add(k);
+          firstError ??= err instanceof Error ? err.message : String(err);
         }
       }
-      setSelected(new Set());
-      setEditing(false);
+      setSelected(failed);
+      if (failed.size === 0) setEditing(false);
+      else if (firstError) toast.error(firstError);
       await refresh();
     } catch (e) {
       toast.error((e as Error).message);

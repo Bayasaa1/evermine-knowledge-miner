@@ -9,6 +9,103 @@ import { useAuth } from "@/hooks/use-auth";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
 import { writeLocalInterests } from "@/lib/feed-interests";
+import { pickCopy, useLang } from "@/lib/i18n";
+
+const AUTH_COPY = {
+  en: {
+    back: "Back to Evermind",
+    heading: "Evermind — Sign In",
+    tagline: "A life becomes a mind.",
+    magicSent: "Magic link sent",
+    confirmEmail: "Confirm your email",
+    sentBodyBefore: "We sent a link to",
+    sentBodyAfter: ". Open it on this device to reach your Mind Vaults.",
+    differentEmail: "Use a different email",
+    google: "Continue with Google",
+    apple: "Continue with Apple",
+    or: "or",
+    yourName: "Your name",
+    emailPlaceholder: "you@example.com",
+    passwordPlaceholder: "Password",
+    submitMagic: "Email me a magic link",
+    submitSignup: "Create account",
+    submitSignin: "Sign in",
+    hasAccount: "I already have an account",
+    createAccount: "Create an account",
+    usePassword: "Use a password",
+    useMagic: "Use a magic link",
+    footer: "Your Mind Vaults, Core Brains and chat history stay private to your account. Raw videos never leave your device.",
+    errProvider: (name: string) => `Could not continue with ${name}`,
+    errSignin: "Sign-in failed",
+    errAuth: "Authentication failed",
+    magicToast: "Magic link sent",
+    magicToastDesc: "Check your inbox to finish signing in.",
+    confirmToast: "Almost there",
+    confirmToastDesc: "Confirm your email to activate the account.",
+  },
+  mn: {
+    back: "Evermind руу буцах",
+    heading: "Evermind — Нэвтрэх",
+    tagline: "Амьдрал оюун болно.",
+    magicSent: "Нэвтрэх холбоос илгээгдлээ",
+    confirmEmail: "Имэйлээ баталгаажуулна уу",
+    sentBodyBefore: "Бид",
+    sentBodyAfter: " хаяг руу холбоос илгээлээ. Mind Vault руугаа орохын тулд энэ төхөөрөмж дээрээ нээнэ үү.",
+    differentEmail: "Өөр имэйл ашиглах",
+    google: "Google-ээр үргэлжлүүлэх",
+    apple: "Apple-аар үргэлжлүүлэх",
+    or: "эсвэл",
+    yourName: "Таны нэр",
+    emailPlaceholder: "you@example.com",
+    passwordPlaceholder: "Нууц үг",
+    submitMagic: "Имэйлээр холбоос авах",
+    submitSignup: "Бүртгэл үүсгэх",
+    submitSignin: "Нэвтрэх",
+    hasAccount: "Надад бүртгэл байгаа",
+    createAccount: "Бүртгэл үүсгэх",
+    usePassword: "Нууц үгээр нэвтрэх",
+    useMagic: "Имэйл холбоосоор нэвтрэх",
+    footer: "Таны Mind Vault, Core Brain болон чатын түүх зөвхөн таны бүртгэлд нууцлагдан хадгалагдана. Эх видео төхөөрөмжөөс тань гарахгүй.",
+    errProvider: (name: string) => `${name}-ээр үргэлжлүүлж чадсангүй`,
+    errSignin: "Нэвтрэлт амжилтгүй боллоо",
+    errAuth: "Баталгаажуулалт амжилтгүй боллоо",
+    magicToast: "Холбоос илгээгдлээ",
+    magicToastDesc: "Нэвтэрч дуусгахын тулд имэйлээ шалгана уу.",
+    confirmToast: "Бараг бэлэн боллоо",
+    confirmToastDesc: "Бүртгэлээ идэвхжүүлэхийн тулд имэйлээ баталгаажуулна уу.",
+  },
+  ko: {
+    back: "Evermind로 돌아가기",
+    heading: "Evermind — 로그인",
+    tagline: "하나의 삶이 하나의 마인드가 됩니다.",
+    magicSent: "매직 링크 전송됨",
+    confirmEmail: "이메일을 확인해 주세요",
+    sentBodyBefore: "링크를",
+    sentBodyAfter: " 주소로 보냈습니다. 이 기기에서 열어 Mind Vault에 접속하세요.",
+    differentEmail: "다른 이메일 사용",
+    google: "Google로 계속하기",
+    apple: "Apple로 계속하기",
+    or: "또는",
+    yourName: "이름",
+    emailPlaceholder: "you@example.com",
+    passwordPlaceholder: "비밀번호",
+    submitMagic: "이메일로 매직 링크 받기",
+    submitSignup: "계정 만들기",
+    submitSignin: "로그인",
+    hasAccount: "이미 계정이 있습니다",
+    createAccount: "계정 만들기",
+    usePassword: "비밀번호 사용",
+    useMagic: "매직 링크 사용",
+    footer: "Mind Vault, Core Brain, 채팅 기록은 계정에 비공개로 보관됩니다. 원본 영상은 기기를 떠나지 않습니다.",
+    errProvider: (name: string) => `${name}로 계속할 수 없습니다`,
+    errSignin: "로그인에 실패했습니다",
+    errAuth: "인증에 실패했습니다",
+    magicToast: "매직 링크 전송됨",
+    magicToastDesc: "받은편지함에서 로그인을 완료해 주세요.",
+    confirmToast: "거의 완료되었습니다",
+    confirmToastDesc: "계정을 활성화하려면 이메일을 확인해 주세요.",
+  },
+} as const;
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -34,6 +131,8 @@ export const Route = createFileRoute("/auth")({
 type Mode = "signin" | "signup" | "magic";
 
 function AuthPage() {
+  const { lang } = useLang();
+  const c = pickCopy(AUTH_COPY, lang);
   const navigate = useNavigate();
   const { isAuthenticated, loading } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
@@ -84,7 +183,7 @@ function AuthPage() {
             redirect_uri: oauthUrl,
           });
       if (result.error) {
-        toast.error(`Could not continue with ${provider === "google" ? "Google" : "Apple"}`, {
+        toast.error(c.errProvider(provider === "google" ? "Google" : "Apple"), {
           description: result.error.message,
         });
         setBusy(null);
@@ -93,7 +192,7 @@ function AuthPage() {
       if (direct || ("redirected" in result && result.redirected)) return;
       void navigate({ to: next, replace: true });
     } catch (err) {
-      toast.error("Sign-in failed", { description: err instanceof Error ? err.message : String(err) });
+      toast.error(c.errSignin, { description: err instanceof Error ? err.message : String(err) });
     } finally {
       setBusy(null);
     }
@@ -111,7 +210,7 @@ function AuthPage() {
         });
         if (error) throw error;
         setSent("magic");
-        toast.success("Magic link sent", { description: "Check your inbox to finish signing in." });
+        toast.success(c.magicToast, { description: c.magicToastDesc });
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -124,14 +223,14 @@ function AuthPage() {
         if (error) throw error;
         if (!data.session) {
           setSent("confirm");
-          toast.success("Almost there", { description: "Confirm your email to activate the account." });
+          toast.success(c.confirmToast, { description: c.confirmToastDesc });
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
       }
     } catch (err) {
-      toast.error("Authentication failed", {
+      toast.error(c.errAuth, {
         description: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -149,7 +248,7 @@ function AuthPage() {
           to="/"
           className="mb-6 inline-flex items-center gap-2 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Evermind
+          <ArrowLeft className="h-3.5 w-3.5" /> {c.back}
         </Link>
 
         <div className="rounded-[12px] border border-border bg-card p-6 sm:p-8">
@@ -158,8 +257,8 @@ function AuthPage() {
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold text-foreground">Evermind — Sign In</h1>
-              <p className="text-xs text-muted-foreground">A life becomes a mind.</p>
+              <h1 className="text-lg font-semibold text-foreground">{c.heading}</h1>
+              <p className="text-xs text-muted-foreground">{c.tagline}</p>
             </div>
           </div>
 
@@ -169,17 +268,16 @@ function AuthPage() {
                 <Mail className="h-5 w-5" />
               </div>
               <h2 className="text-base font-semibold text-foreground">
-                {sent === "magic" ? "Magic link sent" : "Confirm your email"}
+                {sent === "magic" ? c.magicSent : c.confirmEmail}
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                We sent a link to <span className="font-medium text-foreground">{email}</span>. Open it on this
-                device to reach your Mind Vaults.
+                {c.sentBodyBefore} <span className="font-medium text-foreground">{email}</span>{c.sentBodyAfter}
               </p>
               <button
                 onClick={() => setSent(null)}
                 className="text-xs font-medium text-primary transition-colors hover:underline"
               >
-                Use a different email
+                {c.differentEmail}
               </button>
             </div>
           ) : (
@@ -209,7 +307,7 @@ function AuthPage() {
                       />
                     </svg>
                   )}
-                  Continue with Google
+                  {c.google}
                 </button>
                 <button
                   onClick={() => social("apple")}
@@ -223,13 +321,13 @@ function AuthPage() {
                       <path d="M16.4 12.7c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.6-1.9-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4.1 2.5-1.7 3-.4 7.5 1.3 10 .8 1.2 1.8 2.5 3 2.5 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-1-2.4-3.3zM14 4.9c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.5z" />
                     </svg>
                   )}
-                  Continue with Apple
+                  {c.apple}
                 </button>
               </div>
 
               <div className="my-5 flex items-center gap-3">
                 <span className="h-px flex-1 bg-border" />
-                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">or</span>
+                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{c.or}</span>
                 <span className="h-px flex-1 bg-border" />
               </div>
 
@@ -238,7 +336,7 @@ function AuthPage() {
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Your name"
+                    placeholder={c.yourName}
                     autoComplete="name"
                     className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
                   />
@@ -248,7 +346,7 @@ function AuthPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={c.emailPlaceholder}
                   autoComplete="email"
                   className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
                 />
@@ -259,7 +357,7 @@ function AuthPage() {
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password"
+                    placeholder={c.passwordPlaceholder}
                     autoComplete={mode === "signup" ? "new-password" : "current-password"}
                     className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
                   />
@@ -270,7 +368,7 @@ function AuthPage() {
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-terracotta-dark disabled:opacity-50"
                 >
                   {busy === "email" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {mode === "magic" ? "Email me a magic link" : mode === "signup" ? "Create account" : "Sign in"}
+                  {mode === "magic" ? c.submitMagic : mode === "signup" ? c.submitSignup : c.submitSignin}
                 </button>
               </form>
 
@@ -279,13 +377,13 @@ function AuthPage() {
                   onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
                   className="font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
-                  {mode === "signup" ? "I already have an account" : "Create an account"}
+                  {mode === "signup" ? c.hasAccount : c.createAccount}
                 </button>
                 <button
                   onClick={() => setMode(mode === "magic" ? "signin" : "magic")}
                   className="font-medium text-primary transition-colors hover:underline"
                 >
-                  {mode === "magic" ? "Use a password" : "Use a magic link"}
+                  {mode === "magic" ? c.usePassword : c.useMagic}
                 </button>
               </div>
             </>
@@ -293,8 +391,7 @@ function AuthPage() {
         </div>
 
         <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
-          Your Mind Vaults, Core Brains and chat history stay private to your account. Raw videos never leave your
-          device.
+          {c.footer}
         </p>
       </div>
     </main>

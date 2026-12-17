@@ -38,7 +38,12 @@ const copy = {
     empty: "No posts yet — write the first one.",
     posted: "Posted",
     failed: "Could not post",
+    deletePost: "Delete post",
     deleted: "Post deleted",
+    deleteFailed: "Could not delete post",
+    loading: "Loading posts…",
+    loadFailed: "Could not load posts.",
+    retry: "Try again",
   },
   mn: {
     title: "Пост ба Story",
@@ -50,7 +55,12 @@ const copy = {
     empty: "Одоогоор пост алга — та эхнийхийг бичээрэй.",
     posted: "Нийтлэгдлээ",
     failed: "Нийтэлж чадсангүй",
+    deletePost: "Пост устгах",
     deleted: "Пост устгагдлаа",
+    deleteFailed: "Пост устгаж чадсангүй",
+    loading: "Постуудыг ачаалж байна…",
+    loadFailed: "Постуудыг ачаалж чадсангүй.",
+    retry: "Дахин оролдох",
   },
   ko: {
     title: "게시물과 스토리",
@@ -62,7 +72,12 @@ const copy = {
     empty: "아직 게시물이 없습니다 — 첫 글을 남겨보세요.",
     posted: "게시되었습니다",
     failed: "게시하지 못했습니다",
+    deletePost: "게시물 삭제",
     deleted: "게시물이 삭제되었습니다",
+    deleteFailed: "게시물을 삭제하지 못했습니다",
+    loading: "게시물을 불러오는 중…",
+    loadFailed: "게시물을 불러오지 못했습니다.",
+    retry: "다시 시도",
   },
 } as const;
 
@@ -71,15 +86,26 @@ function CommunityPage() {
   const c = pickCopy(copy, lang);
   const { profile, userId } = useAuth();
   const [posts, setPosts] = useState<UserPost[]>([]);
+  const [loadingPosts, setLoadingPosts] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [body, setBody] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => {
+    setLoadingPosts(true);
+    setLoadError(false);
     void listPosts()
-      .then(setPosts)
-      .catch(() => setPosts([]));
+      .then((rows) => {
+        setPosts(rows);
+      })
+      .catch(() => {
+        setLoadError(true);
+      })
+      .finally(() => {
+        setLoadingPosts(false);
+      });
   }, []);
 
   useEffect(refresh, [refresh]);
@@ -158,7 +184,16 @@ function CommunityPage() {
         </div>
 
         <div className="mt-4 grid gap-3">
-          {posts.length === 0 && <p className="text-xs text-muted-foreground">{c.empty}</p>}
+          {loadingPosts && posts.length === 0 && <p className="text-xs text-muted-foreground">{c.loading}</p>}
+          {!loadingPosts && loadError && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-card p-3 text-xs">
+              <span className="text-destructive">{c.loadFailed}</span>
+              <button type="button" onClick={refresh} className="font-semibold text-primary hover:underline">
+                {c.retry}
+              </button>
+            </div>
+          )}
+          {!loadingPosts && !loadError && posts.length === 0 && <p className="text-xs text-muted-foreground">{c.empty}</p>}
           {posts.map((p) => (
             <article key={p.id} className="rounded-2xl border border-border bg-card p-4">
               <div className="mb-2 flex items-center gap-3">
@@ -172,11 +207,15 @@ function CommunityPage() {
                 {p.userId === userId && (
                   <button
                     type="button"
-                    aria-label={c.deleted}
+                    aria-label={c.deletePost}
                     onClick={async () => {
-                      await deletePost(p.id).catch(() => undefined);
-                      toast.success(c.deleted);
-                      refresh();
+                      try {
+                        await deletePost(p.id);
+                        toast.success(c.deleted);
+                        refresh();
+                      } catch {
+                        toast.error(c.deleteFailed);
+                      }
                     }}
                   >
                     <Trash2 className="h-4 w-4 text-muted-foreground" />

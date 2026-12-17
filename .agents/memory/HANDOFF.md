@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Domain E Audit complete on main (2026-12-17) — All `/audit` Domains (A–E) Complete
+
+- Completed `/audit` Domain E (Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments) (`AUDIT_REPORT.md` + `BUG_LOG.md`).
+- Fixed `E-01`..`E-06`: `dynamic-translate.ts` generation guard + null-prototype cache, `i18n.ts` storage-resilient hydration/`<html lang/dir>`, `community.ts`/`community.tsx` row-verified post deletion + error/retry states, `chats.index.tsx` error-checked deletion + `URL.revokeObjectURL`, `search-discovery.ts`/`search.tsx` page-scoped `project_outlines` + `AbortSignal` + `?q=` sync, `BottomNav`/`__root.tsx`/`vaults.tsx`/`auth.tsx` EN/MN/KO localization, and `chat-heads.tsx` `userId`-scoped storage.
+- Added 8 proof tests in `src/lib/domain-e.test.ts` and ran live Vite dev-server smoke checks across routes. Verified `bun x --bun tsc --noEmit` (0), `bun test src/` (530 pass, 6 skip, 0 fail), and `bun run build` (0). All `/audit` domains A–E are now `[x]`.
+
 ## Domain D Audit complete on main (2026-12-17)
 
 - Completed `/audit` Domain D (Core Product Logic: Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets) (`AUDIT_REPORT.md` + `BUG_LOG.md`).

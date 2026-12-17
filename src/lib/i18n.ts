@@ -334,7 +334,12 @@ function notifyLang() {
 function hydrate() {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  let stored: string | null = null;
+  try {
+    stored = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    /* Still subscribe when storage is restricted. */
+  }
   if (isLang(stored) && stored !== current) {
     // Applied after hydration, never during it: swapping the language while
     // React is matching the server HTML makes the whole tree mismatch and be
@@ -368,15 +373,17 @@ export function setGlobalLang(l: Lang) {
   current = l;
   try {
     window.localStorage.setItem(STORAGE_KEY, l);
-    document.documentElement.lang = l;
-    document.documentElement.dir = LANGUAGES[l].rtl ? "rtl" : "ltr";
   } catch {
     /* storage unavailable */
+  }
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = l;
+    document.documentElement.dir = LANGUAGES[l].rtl ? "rtl" : "ltr";
   }
   notifyLang();
 }
 
-function subscribeLang(cb: () => void) {
+export function subscribeLang(cb: () => void) {
   hydrate();
   langListeners.add(cb);
   return () => langListeners.delete(cb);

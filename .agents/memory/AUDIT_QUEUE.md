@@ -7,4 +7,4 @@
 - [x] Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs
 - [x] Domain C: Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs
 - [x] Domain D: Core Product Logic (Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets)
-- [ ] Domain E: Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments
+- [x] Domain E: Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments

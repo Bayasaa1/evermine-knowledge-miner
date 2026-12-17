@@ -156,3 +156,42 @@
 ### 6. Deferred Items
 - Wrapping whole-project `mergeProjects` / `fileProjectInto` in a single multi-table SQL transaction RPC (requires a dedicated schema migration + type regen + Supabase apply).
 - Clarifying whether `eraseSince` should retain or delete moments at/after the cutoff (currently validates timestamp and preserves existing `m.date >= since` retention).
+
+---
+
+## Domain E: Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments
+**Date:** 2026-12-17 (UTC)
+**Base Commit:** `6cbb8084` (on `main`)
+**Auditors:** Hydrogen (Antigravity) & Astra (`gpt-6.3-astra`)
+
+### 1. Findings & Consensus Classification
+| ID | Finding | Severity | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| E-01 | `dynamic-translate.ts` lacked an account-switch generation guard (late in-flight responses from account A repopulated cache/storage after `clearTranslationCache()`) and used plain `{}` caches (exposing `"constructor"`, `"toString"`, `"__proto__"`); `i18n.ts` crashed on restricted `localStorage` (`SecurityError`) during `hydrate()` / `setGlobalLang()` | **P1/P2** | Fixed & Tested | `src/lib/dynamic-translate.ts` (`generation`, `Object.create(null)`, `Object.hasOwn`), `src/lib/i18n.ts`, `src/lib/domain-e.test.ts` |
+| E-02 | `community.tsx` & `community.ts` (`deletePost`) swallowed delete failures before toasting `"Post deleted"`, failed to check deleted row count, used wrong delete button `aria-label`, and hid `listPosts()` failures behind empty state | **P1** | Fixed & Tested | `src/lib/community.ts` (`deletePost` `.select("id")`), `src/routes/community.tsx` (loading/error/retry/empty states), `src/lib/domain-e.test.ts` |
+| E-03 | `chats.index.tsx` ignored Supabase `.delete()` errors in `removeSelected` (clearing selection on failure) and leaked `URL.createObjectURL` in `exportThread` | **P1/P2** | Fixed & Tested | `src/routes/chats.index.tsx`, `src/lib/domain-e.test.ts` |
+| E-04 | `search.tsx` & `search-discovery.ts` failed to sync `q` when `?q=` changed after mount, ignored `AbortSignal` & DB errors in empty-query discovery, and scanned up to 500 unrelated `project_outlines` on every discovery page | **P1/P2** | Fixed & Tested | `src/lib/search-discovery.ts` (`loadDiscoveryIndex`), `src/routes/search.tsx`, `src/lib/domain-e.test.ts` |
+| E-05 | `BottomNav` (via `__root.tsx`) defaulted to `"en"` without calling `useLang()`, keeping nav labels, `MiningStatusPill`, and `NotificationCenter` in English when MN/KO was active; `__root.tsx` (`NotFoundComponent`, `ErrorComponent`), `vaults.tsx`, and `auth.tsx` lacked EN/MN/KO dictionaries | **P2** | Fixed & Tested | `src/components/bottom-nav.tsx`, `src/routes/__root.tsx`, `src/routes/vaults.tsx`, `src/routes/auth.tsx`, `src/lib/domain-e.test.ts` |
+| E-06 | `chat-heads.tsx` read ownerless `localStorage` (`evermind.chatHeads`) without account scoping or clearing on sign-out | **P2** | Fixed & Tested | `src/components/chat-heads.tsx` (`chatHeadsKey`, `readChatHeads`, `parseChatHeads`), `src/lib/domain-e.test.ts` |
+
+### 2. Hydrogen vs Astra Debate Notes
+- **Account-Isolation Refinement:** Hydrogen flagged legacy unscoped `evermind.chatHeads` (`H-04`); Astra verified `rememberChatHead` had no active callers while independently proving a real active cross-account async leak in `dynamic-translate.ts` (`A-E01`) plus prototype-key collisions (`A-E02`), restricted-storage hydration failures (`A-E03`), and over-broad `project_outlines` discovery fetches (`A-E04`).
+- **Delegation Split:** Hydrogen implemented all pure UI/routing/EN-MN-KO localization fixes (`__root.tsx`, `bottom-nav.tsx`, `vaults.tsx`, `chat-heads.tsx`, `community.tsx`, `chats.index.tsx`, `auth.tsx`, `search.tsx` query sync); Astra implemented `dynamic-translate.ts`, `i18n.ts`, `community.ts` `deletePost`, `search-discovery.ts`, and the 8 proof tests in `src/lib/domain-e.test.ts`.
+
+### 3. Experiments Run
+- **Pre-fix & Post-fix Live Vite Dev-Server Smoke Tests (`bun run dev` on `127.0.0.1`):**
+  - Probed routes over HTTP: `/api/public/ping` (`204`), `/vaults` (`200`), `/community` (`200`), `/chats` (`200`), `/creator` (`200`), `/mining` (`200`), `/settings` (`200`), `/keys` (`200`), `/auth` (`200`), `/sitemap.xml` (`200`), `/explore` (`307 -> /`), `/search` (`307 -> /search?q= -> 200`), `/profile` (`307 -> /profile?tab=personas -> 200`), `/u/...` & `/persona/...` (`307 -> 404` on nonexistent IDs), `/nonexistent-route-404` (`404`), with zero SSR crashes.
+- **Prototype-Key & Generation Tests:** Verified `"constructor"`, `"toString"`, `"__proto__"` miss before caching and round-trip cleanly afterward; verified stale deferred translation promises cannot pollute cache after `clearTranslationCache()`.
+
+### 4. Fixes Applied & Proof Tests
+- Created `src/lib/search-discovery.ts` and `src/lib/domain-e.test.ts` (8 proof tests).
+- Updated `src/lib/dynamic-translate.ts`, `src/lib/i18n.ts`, `src/lib/community.ts`, `src/components/bottom-nav.tsx`, `src/components/chat-heads.tsx`, `src/routes/__root.tsx`, `src/routes/vaults.tsx`, `src/routes/community.tsx`, `src/routes/chats.index.tsx`, `src/routes/search.tsx`, and `src/routes/auth.tsx`.
+
+### 5. Verification Results (Post-Final-Edit)
+- `bun x --bun tsc --noEmit`: **Passed** (`exit code 0`)
+- `bun test src/`: **530 pass, 6 skip, 0 fail** (Ran 536 tests across 110 files; 6 `.database.test.ts` skipped without live DB credentials)
+- `bun run build`: **Passed** (`exit code 0`, `✓ built in 2.40s`)
+
+### 6. Deferred Items
+- Broad cosmetic EN/MN/KO sweeps across secondary modals/tooltips not in core navigation/auth/vaults flows.
+- Interactive headless-browser mobile viewport click-through on `ever-mind.dev` after deployment.

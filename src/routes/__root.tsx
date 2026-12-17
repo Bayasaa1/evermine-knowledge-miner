@@ -31,26 +31,56 @@ import {
 } from "@/lib/user-scope";
 import { purgeLegacyKeyVaults, resetKeyCaches } from "@/lib/key-vault";
 import { clearTranslationCache } from "@/lib/dynamic-translate";
+import { pickCopy, useLang } from "@/lib/i18n";
 import { installGlobalErrorInterceptors } from "@/lib/error-capture";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 
+const ROOT_COPY = {
+  en: {
+    notFoundTitle: "Page not found",
+    notFoundBody: "The page you're looking for doesn't exist or has been moved.",
+    goHome: "Go home",
+    errorTitle: "This page didn't load",
+    errorBody: "Something went wrong on our end. You can try refreshing or head back home.",
+    tryAgain: "Try again",
+  },
+  mn: {
+    notFoundTitle: "Хуудас олдсонгүй",
+    notFoundBody: "Таны хайж буй хуудас байхгүй эсвэл шилжсэн байна.",
+    goHome: "Нүүр рүү буцах",
+    errorTitle: "Хуудас ачаалж чадсангүй",
+    errorBody: "Манай талаас алдаа гарлаа. Дахин ачаалах эсвэл нүүр хуудас руу буцна уу.",
+    tryAgain: "Дахин оролдох",
+  },
+  ko: {
+    notFoundTitle: "페이지를 찾을 수 없습니다",
+    notFoundBody: "찾으시는 페이지가 없거나 이동되었습니다.",
+    goHome: "홈으로 가기",
+    errorTitle: "페이지를 불러오지 못했습니다",
+    errorBody: "일시적인 오류가 발생했습니다. 새로고침하거나 홈으로 이동하세요.",
+    tryAgain: "다시 시도",
+  },
+} as const;
+
 function NotFoundComponent() {
+  const { lang } = useLang();
+  const c = pickCopy(ROOT_COPY, lang);
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">{c.notFoundTitle}</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
+          {c.notFoundBody}
         </p>
         <div className="mt-6">
           <Link
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Go home
+            {c.goHome}
           </Link>
         </div>
       </div>
@@ -61,6 +91,8 @@ function NotFoundComponent() {
 const ErrorComponent: ErrorRouteComponent = ({ error, reset }) => {
   console.error(error);
   const router = useRouter();
+  const { lang } = useLang();
+  const c = pickCopy(ROOT_COPY, lang);
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
@@ -69,10 +101,10 @@ const ErrorComponent: ErrorRouteComponent = ({ error, reset }) => {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
+          {c.errorTitle}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          {c.errorBody}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button
@@ -86,13 +118,13 @@ const ErrorComponent: ErrorRouteComponent = ({ error, reset }) => {
             }}
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Try again
+            {c.tryAgain}
           </Button>
           <a
             href="/"
             className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
-            Go home
+            {c.goHome}
           </a>
         </div>
       </div>
@@ -161,6 +193,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const { lang } = useLang();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api");
@@ -225,7 +258,7 @@ function RootComponent() {
       <ImageAccountContext.Provider value={imageAccount}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
-      {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav />}
+      {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav lang={lang} />}
       <DiagnosticChatHost />
       <CheckoutHost />
       <ChatHeads />

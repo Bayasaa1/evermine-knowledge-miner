@@ -5,7 +5,28 @@ import { SavedMinds } from "@/components/saved-minds";
 import { VaultHub, type VaultPersonaSelection } from "@/components/vault-hub";
 import { CreatorProfileEditor } from "@/components/creator-profile-editor";
 
-import { useLang } from "@/lib/i18n";
+import { pickCopy, useLang } from "@/lib/i18n";
+
+const COPY = {
+  en: {
+    title: "My Vaults",
+    subtitle: "Personas, projects, mined content, Core Brain, monetization and reviews — one ecosystem.",
+    liveMining: "Live mining progress",
+    continueStudio: "Continue to Creator Studio",
+  },
+  mn: {
+    title: "Миний Vault-ууд",
+    subtitle: "Персона, төсөл, олборлосон контент, Core Brain, орлого ба үнэлгээ — нэг экосистем.",
+    liveMining: "Шууд майнингийн явц",
+    continueStudio: "Бүтээгчийн студи рүү үргэлжлүүлэх",
+  },
+  ko: {
+    title: "내 볼트",
+    subtitle: "페르소나, 프로젝트, 마이닝된 콘텐츠, Core Brain, 수익화 및 리뷰 — 하나의 생태계.",
+    liveMining: "실시간 마이닝 진행",
+    continueStudio: "크리에이터 스튜디오로 이동",
+  },
+} as const;
 
 export const Route = createFileRoute("/vaults")({
   head: () => ({
@@ -26,22 +47,23 @@ export const Route = createFileRoute("/vaults")({
 
 function VaultsPage() {
   const { lang } = useLang();
+  const c = pickCopy(COPY, lang);
   // The persona opened in the hub also scopes everything below it (Saved Minds),
   // so entering CTS only ever shows CTS material — never another persona's.
   const [persona, setPersona] = useState<VaultPersonaSelection>(null);
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <div className="mx-auto max-w-4xl px-4 py-8">
-        <h1 className="text-2xl font-semibold tracking-tight">My Vaults</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
         <p className="mb-3 mt-1 text-sm text-muted-foreground">
-          Personas, projects, mined content, Core Brain, monetization and reviews — one ecosystem.
+          {c.subtitle}
         </p>
         <Link
           to="/mining"
           className="mb-6 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-          Live mining progress
+          {c.liveMining}
         </Link>
 
         <VaultHub lang={lang} selected={persona} onSelect={setPersona} />
@@ -54,7 +76,7 @@ function VaultsPage() {
             to="/creator"
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Continue to Creator Studio
+            {c.continueStudio}
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
