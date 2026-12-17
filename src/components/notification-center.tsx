@@ -60,7 +60,8 @@ const COPY = {
     open: "Мэдэгдэл",
     label: "Мэдэгдэл",
     keyTitle: "Үнэгүй Gemini түлхүүрээ нэмнэ үү",
-    keyBody: "Видео олборлолтод таны өөрийн Gemini түлхүүр хэрэгтэй. API удирдлагад нэг удаа нэмнэ үү.",
+    keyBody:
+      "Видео олборлолтод таны өөрийн Gemini түлхүүр хэрэгтэй. API удирдлагад нэг удаа нэмнэ үү.",
     running: "Олборлож байна",
     queued: "Дараалалд хүлээж байна",
     pausedQuota: "Түр зогссон — үнэгүй хязгаар дууссан",
@@ -175,10 +176,20 @@ export function NotificationCenter(_props: { lang?: Lang }) {
     let alive = true;
     if (!isAuthenticated) {
       setHasKey(true);
-      return () => { alive = false; };
+      return () => {
+        alive = false;
+      };
     }
     void loadKeys()
-      .then((keys) => alive && setHasKey(keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")))
+      .then(
+        (keys) =>
+          alive &&
+          setHasKey(
+            keys.some(
+              (key) => key.provider === "gemini" && key.enabled && key.status !== "invalid",
+            ),
+          ),
+      )
       .catch(() => alive && setHasKey(true));
     return () => {
       alive = false;
@@ -192,7 +203,8 @@ export function NotificationCenter(_props: { lang?: Lang }) {
     queryKey: ["mining-jobs", userId],
     queryFn: () => fetchJobs(),
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false),
+    refetchInterval: (q) =>
+      (q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false,
     refetchIntervalInBackground: false,
     staleTime: 30_000,
   });
@@ -271,6 +283,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={t.open}
+        title={t.open}
         className="relative flex h-11 w-11 items-center justify-center rounded-full text-foreground/90 transition-colors hover:text-foreground"
       >
         <span className="relative">
@@ -282,7 +295,6 @@ export function NotificationCenter(_props: { lang?: Lang }) {
           )}
         </span>
       </button>
-
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="max-h-[75vh] overflow-y-auto rounded-t-2xl">
@@ -300,7 +312,11 @@ export function NotificationCenter(_props: { lang?: Lang }) {
                 <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-left">
                   <Icon
                     className={`mt-0.5 h-4 w-4 shrink-0 ${
-                      n.tone === "warn" ? "text-destructive" : n.tone === "ok" ? "text-primary" : "text-muted-foreground"
+                      n.tone === "warn"
+                        ? "text-destructive"
+                        : n.tone === "ok"
+                          ? "text-primary"
+                          : "text-muted-foreground"
                     } ${n.icon === Loader2 ? "animate-spin" : ""}`}
                   />
                   <div className="min-w-0">

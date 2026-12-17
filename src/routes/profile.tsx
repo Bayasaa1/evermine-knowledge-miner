@@ -62,7 +62,7 @@ function ProfilePage() {
   const account = page?.account;
   const more = useSocialMore(page, publicHandle ?? "pending");
   useEffect(() => {
-    if (search.create === "persona") void navigate({ to: "/settings", search: { panel: "vault", create: "persona" }, replace: true });
+    if (search.create === "persona") void navigate({ to: "/vaults", search: { create: "persona" }, replace: true });
   }, [search.create, navigate]);
   useEffect(() => {
     setPublicHandle(null);
@@ -94,7 +94,7 @@ function ProfilePage() {
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <header className="sticky top-0 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-background/95 px-2 py-1.5 backdrop-blur">
-        <Link to="/settings" search={{ panel: "vault" }} aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
+        <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
         <h1 className="truncate text-center text-base font-semibold">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
         <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
       </header>

@@ -506,8 +506,7 @@ function AssistantHubPage() {
                   {t.addKeyHint}
                 </p>
                 <Link
-                  to="/settings"
-                  search={{ panel: "api" } as never}
+                  to="/keys"
                   className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
                 >
                   {t.openKeys}

@@ -45,7 +45,7 @@ export function LanguageSelector({ variant = "floating", compact = false, classN
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={`Change language — ${LANGUAGES[lang].native}`}
+            aria-label={`${lang === "mn" ? "Хэл солих" : lang === "ko" ? "언어 변경" : "Change language"} — ${LANGUAGES[lang].native}`}
             title={LANGUAGES[lang].native}
             className={
               compact

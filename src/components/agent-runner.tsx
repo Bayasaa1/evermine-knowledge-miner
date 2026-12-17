@@ -534,7 +534,7 @@ export function AgentRunner({
             </button>
             <Link
               to="/settings"
-              search={{ panel: "connectors" } as never}
+              search={{ panel: "connectors" }}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Plug className="size-3" />
@@ -763,8 +763,7 @@ export function AgentRunner({
             {t.addKeyHint}
           </p>
           <Link
-            to="/settings"
-            search={{ panel: "api" } as never}
+            to="/keys"
             className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground"
           >
             {t.openKeys}

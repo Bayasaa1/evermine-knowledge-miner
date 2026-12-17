@@ -10,7 +10,8 @@ import { pickCopy, useLang } from "@/lib/i18n";
 const COPY = {
   en: {
     title: "My Vaults",
-    subtitle: "Personas, projects, mined content, Core Brain, monetization and reviews — one ecosystem.",
+    subtitle:
+      "Personas, projects, mined content, Core Brain, monetization and reviews — one ecosystem.",
     liveMining: "Live mining progress",
     continueStudio: "Continue to Creator Studio",
   },
@@ -29,12 +30,15 @@ const COPY = {
 } as const;
 
 export const Route = createFileRoute("/vaults")({
+  validateSearch: (search: Record<string, unknown>): { create?: "persona" } =>
+    search["create"] === "persona" ? { create: "persona" } : {},
   head: () => ({
     meta: [
       { title: "My Mind Vaults — Evermind" },
       {
         name: "description",
-        content: "Manage your isolated Mind Vaults — each one keeps its own core brain, tone and logic.",
+        content:
+          "Manage your isolated Mind Vaults — each one keeps its own core brain, tone and logic.",
       },
       { property: "og:title", content: "My Mind Vaults — Evermind" },
       { property: "og:description", content: "Manage your isolated AI Mind Vaults in Evermind." },
@@ -46,6 +50,7 @@ export const Route = createFileRoute("/vaults")({
 });
 
 function VaultsPage() {
+  const search = Route.useSearch();
   const { lang } = useLang();
   const c = pickCopy(COPY, lang);
   // The persona opened in the hub also scopes everything below it (Saved Minds),
@@ -55,9 +60,7 @@ function VaultsPage() {
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <div className="mx-auto max-w-4xl px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
-        <p className="mb-3 mt-1 text-sm text-muted-foreground">
-          {c.subtitle}
-        </p>
+        <p className="mb-3 mt-1 text-sm text-muted-foreground">{c.subtitle}</p>
         <Link
           to="/mining"
           className="mb-6 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -66,7 +69,12 @@ function VaultsPage() {
           {c.liveMining}
         </Link>
 
-        <VaultHub lang={lang} selected={persona} onSelect={setPersona} />
+        <VaultHub
+          startCreating={search.create === "persona"}
+          lang={lang}
+          selected={persona}
+          onSelect={setPersona}
+        />
         <div className="mt-8 space-y-6 border-t border-border pt-6">
           <CreatorProfileEditor personaId={persona?.id ?? null} lang={lang} />
           <SavedMinds lang={lang} forcedPersona={persona ?? undefined} />
@@ -84,4 +92,3 @@ function VaultsPage() {
     </div>
   );
 }
-
