@@ -1,5 +1,8 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-17 · FULL_UX_REPORT batches 1–3
+Implemented all three batches. The guest audit covered 11 routes at 360×800 and 1440×900 with zero violations. Chrome checks covered guest sign-in, mocked room copy denial, connector focus, idle mining, settings to Saved, persona layout, payout, Keys, Assistant and Creator. Missing public UUIDs and /u/test returned 404 on the connected dev server. A simulated backend outage still triggers recovery errors. See BUG_LOG. Real writes, OAuth, paid flows, AI and realtime sessions remain unverified. Run the two public search database tests with network access. Keep the generated routes out of commits. Formatting checks on legacy files remain noisy. No migration or server key routing change.
+
 ## 2026-12-17 · Language placement and UX review
 Removed language controls from persistent navigation only. Settings menu tested through the last scrollable option, English to Mongolian verified. Chat-local controls unchanged. See FULL_UX_REPORT.md for three proposed batches, evidence and coverage limits. Guest visual audit 22/22 clean. Authenticated Chrome clicks used mock data, not live writes. Clipboard denial reproduced false success. Local OAuth 404 and mock response errors need staging verification. tsc and build passed, 635 tests passed, 6 skipped. No audit redesign implemented.
 

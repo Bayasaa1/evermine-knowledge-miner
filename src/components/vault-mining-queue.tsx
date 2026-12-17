@@ -26,7 +26,7 @@ export function VaultMiningQueue({ lang = "en", personaId }: { lang?: Lang; pers
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", user?.id ?? "anon"],
     enabled: !!user,
-    queryFn: () => fetchJobs(),
+    queryFn: async () => (await fetchJobs()) ?? [],
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 5_000),
     refetchIntervalInBackground: false,
   });

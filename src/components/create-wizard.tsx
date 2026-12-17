@@ -1,3 +1,4 @@
+import { UX } from "@/lib/ux-copy";
 import { useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
@@ -43,9 +44,7 @@ export function CategoryList({
   onPick: (category: CreationCategory) => void;
   selected?: CreationCategory;
 }) {
-  return (
-    <div className="grid gap-3">
-      {ORDER.map((category) => {
+  const renderCategory = (category: CreationCategory) => {
         const Icon = ICONS[category];
         const copy = pickCopy(CATEGORY_LABELS[category], lang);
         const isSelected = selected === category;
@@ -74,7 +73,12 @@ export function CategoryList({
             />
           </button>
         );
-      })}
+  };
+  return (
+    <div className="grid gap-3">
+      {renderCategory("knowledge")}
+      <details open={!!selected && selected !== "knowledge"} className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
+        <div className="grid gap-3">{ORDER.filter(c => c !== "knowledge").map(renderCategory)}</div></details>
     </div>
   );
 }

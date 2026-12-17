@@ -1,5 +1,4 @@
 import { queryOptions } from "@tanstack/react-query";
-import { notFound } from "@tanstack/react-router";
 import { readSocialPage } from "@/lib/social-page.functions";
 
 export type SocialKind = "account" | "persona" | "project";
@@ -76,9 +75,10 @@ export function socialPageQuery(kind: SocialKind, key: string) {
     queryKey: ["social-page", kind, key],
     queryFn: async () => {
       const page = await readSocialPage({ data: { kind, key } });
-      if (!page) throw notFound();
+      if (page === undefined) throw new Error("Invalid social page response");
       return page;
     },
+    retry: false,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   });

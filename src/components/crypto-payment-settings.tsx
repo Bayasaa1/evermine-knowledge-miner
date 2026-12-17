@@ -20,27 +20,57 @@ export function PayoutWallets({ lang }: { lang: Lang }) {
   const [drafts, setDrafts] = useState<Partial<Record<PaymentNetwork, WalletDraft>>>({});
   const [busy, setBusy] = useState<PaymentNetwork | null>(null); const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [dirty, setDirty] = useState<PaymentNetwork[]>([]);
+  const accountVersion = useRef(0);
   useEffect(() => {
-    let alive = true; setDrafts({}); setLoading(true); setError("");
+    let alive = true; setDrafts({}); setLoading(true); setError(""); setDirty([]); setBusy(null);
     if (!userId) { setLoading(false); return; }
-    void list().then(rows => { if (alive) setDrafts(Object.fromEntries(rows.map(r => [r.network, { address: r.wallet_address, enabled: r.is_enabled }]))); })
+    void list().then(rows => { if (!Array.isArray(rows) || rows.some(r => !r?.network || typeof r.wallet_address !== "string" || typeof r.is_enabled !== "boolean")) throw new Error(t.failed); if (alive) setDrafts(Object.fromEntries(rows.map(r => [r.network, { address: r.wallet_address, enabled: r.is_enabled }]))); })
       .catch(e => { if (alive) setError(paymentError(t, e)); }).finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    return () => { alive = false; accountVersion.current++; };
   }, [userId, list, t]);
-  const update = (network: PaymentNetwork, patch: Partial<WalletDraft>) => setDrafts(old => ({ ...old, [network]: { address: old[network]?.address ?? "", enabled: old[network]?.enabled ?? false, ...patch } }));
-  const persist = async (network: PaymentNetwork) => {
-    const draft = drafts[network];
-    if (!draft || !normalizeWallet(network, draft.address)) { toast.error(t.invalid_wallet); return; }
-    setBusy(network);
-    try { await save({ data: { network, address: draft.address, enabled: draft.enabled } }); toast.success(t.saved); }
-    catch (e) { toast.error(paymentError(t, e)); } finally { setBusy(null); }
+  const update = (network: PaymentNetwork, patch: Partial<WalletDraft>) => { setDirty(old => old.includes(network) ? old : [...old, network]); setDrafts(old => ({ ...old, [network]: { address: old[network]?.address ?? "", enabled: old[network]?.enabled ?? false, ...patch } })); };
+  const persist = async () => {
+    const version = accountVersion.current;
+    if (dirty.some(n => !normalizeWallet(n, drafts[n]?.address ?? ""))) {
+      toast.error(t.invalid_wallet);
+      return;
+    }
+    try {
+      for (const network of dirty) {
+        if (version !== accountVersion.current) return;
+        const draft = drafts[network]!;
+        setBusy(network);
+        await save({ data: { network, address: draft.address, enabled: draft.enabled } });
+        if (version !== accountVersion.current) return;
+        setDirty(old => old.filter(n => n !== network));
+      }
+      toast.success(t.saved);
+    } catch (e) { if (version === accountVersion.current) toast.error(paymentError(t, e)); }
+    finally { if (version === accountVersion.current) setBusy(null); }
   };
   if (!userId) return <p className="text-sm text-muted-foreground">{t.signIn}</p>;
   return <section className="space-y-4" data-testid="payout-wallets"><h2 className="flex items-center gap-2 text-lg font-semibold"><Wallet className="size-5" />{t.wallets}</h2><p className="text-sm text-muted-foreground">{t.note}</p>
     {loading ? <Loader2 className="size-5 animate-spin" /> : PAYMENT_NETWORKS.map(network => {
       const draft = drafts[network] ?? { address: "", enabled: false };
-      return <div key={network} className="space-y-2 border-b border-border pb-4"><div className="flex items-center justify-between gap-3"><label htmlFor={`wallet-${network}`} className="text-sm font-semibold">{NETWORK_INFO[network].label}</label><Switch aria-label={`${NETWORK_INFO[network].label} ${t.enabled}`} checked={draft.enabled} onCheckedChange={enabled => update(network, { enabled })} /></div><div className="flex items-center gap-2"><input id={`wallet-${network}`} aria-label={`${NETWORK_INFO[network].label} ${t.address}`} value={draft.address} onChange={e => update(network, { address: e.target.value })} autoComplete="off" spellCheck={false} className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-3 py-2 text-base" /><Button aria-label={`${t.save} ${NETWORK_INFO[network].label}`} variant="outline" disabled={busy !== null} onClick={() => void persist(network)}>{busy === network ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}{t.save}</Button></div></div>;
+      return (
+        <details key={network} className="space-y-2 border-b border-border pb-4">
+          <summary className="cursor-pointer py-2 font-semibold">
+            {NETWORK_INFO[network].label} {draft.enabled && t.enabled}
+          </summary>
+          <label className="flex items-center justify-between text-sm">
+            {t.enabled}
+            <Switch disabled={!!busy} aria-label={`${NETWORK_INFO[network].label} ${t.enabled}`}
+              checked={draft.enabled} onCheckedChange={enabled => update(network, { enabled })} />
+          </label>
+          <input disabled={!!busy} id={`wallet-${network}`} aria-label={`${NETWORK_INFO[network].label} ${t.address}`}
+            value={draft.address} onChange={e => update(network, { address: e.target.value })}
+            autoComplete="off" spellCheck={false}
+            className="w-full min-w-0 rounded-lg border border-border bg-muted px-3 py-2 text-base" />
+        </details>
+      );
     })}
+    <div className="sticky bottom-20 bg-background py-2 lg:bottom-0"><Button disabled={!!busy || !dirty.length} onClick={() => void persist()}><Save className="size-4" />{t.save}</Button></div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </section>;
 }
@@ -49,7 +79,7 @@ export function MyCryptoSubscriptions({ lang }: { lang: Lang }) {
   const generation = useRef(0);
   const [rows, setRows] = useState<Awaited<ReturnType<typeof listMyCryptoSubscriptions>>['rows']>([]);
   const [offset, setOffset] = useState(0); const [more, setMore] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  const refresh = useCallback(async (offset: number) => { const ticket = ++generation.current; setBusy(true); try { const r = await list({ data: { offset } }); if (ticket !== generation.current) return; setRows(old => offset ? [...old, ...r.rows] : r.rows); setMore(r.hasMore); setOffset(offset); setError(""); } catch(e) { if (ticket === generation.current) setError(paymentError(t, e)); } finally { if (ticket === generation.current) setBusy(false); } }, [list, t]);
+  const refresh = useCallback(async (offset: number) => { const ticket = ++generation.current; setBusy(true); try { const r = await list({ data: { offset } }); if (ticket !== generation.current) return; if (!Array.isArray(r?.rows) || r.rows.some(row => !row?.target_id)) throw new Error(t.failed); setRows(old => offset ? [...old, ...r.rows] : r.rows); setMore(r.hasMore); setOffset(offset); setError(""); } catch(e) { if (ticket === generation.current) setError(paymentError(t, e)); } finally { if (ticket === generation.current) setBusy(false); } }, [list, t]);
   useEffect(() => { setRows([]); if (userId) void refresh(0); return () => { generation.current++; }; }, [userId, refresh]);
   const renew = async (target_type: string, target_id: string) => { const r = await openCheckout({ mindId: `${target_type}:${target_id}`, category: "knowledge", plan: "month" }); if (!r.error) await refresh(0); };
   if (!userId) return null;
@@ -65,7 +95,7 @@ export function CreatorCryptoPricing({ lang, target, onSaved }: { lang: Lang; ta
   const generation = useRef(0);
   const [loading, setLoading] = useState(true);
   const [targets, setTargets] = useState<PaymentTarget[]>([]); const [selected, setSelected] = useState(""); const [price, setPrice] = useState("0"); const [count, setCount] = useState(0); const [busy, setBusy] = useState(false); const [required, setRequired] = useState(false); const [more, setMore] = useState(false); const [offset, setOffset] = useState(0);
-  const load = useCallback(async (offset: number) => { try { const ticket = ++generation.current; const [result, ws] = await Promise.all([target ? Promise.resolve({ targets: [target], hasMore: false }) : list({ data: { offset } }), wallets()]); if (ticket !== generation.current) return; setTargets(old => offset ? [...old, ...result.targets] : result.targets); if (target) { setSelected(`${target.type}:${target.id}`); setPrice(String(target.price)); } setMore(result.hasMore); setOffset(offset); setCount(ws.filter(w => w.is_enabled && normalizeWallet(w.network, w.wallet_address)).length); setLoading(false); } catch (e) { setLoading(false); toast.error(paymentError(t, e)); } }, [list, wallets, t, target?.id, target?.type, target?.price]);
+  const load = useCallback(async (offset: number) => { try { const ticket = ++generation.current; const [result, ws] = await Promise.all([target ? Promise.resolve({ targets: [target], hasMore: false }) : list({ data: { offset } }), wallets()]); if (ticket !== generation.current) return; if (!Array.isArray(result?.targets) || !Array.isArray(ws) || result.targets.some(x => !x?.id) || ws.some(w => !w?.network || typeof w.wallet_address !== "string")) throw new Error(t.failed); setTargets(old => offset ? [...old, ...result.targets] : result.targets); if (target) { setSelected(`${target.type}:${target.id}`); setPrice(String(target.price)); } setMore(result.hasMore); setOffset(offset); setCount(ws.filter(w => w.is_enabled && normalizeWallet(w.network, w.wallet_address)).length); setLoading(false); } catch (e) { setLoading(false); toast.error(paymentError(t, e)); } }, [list, wallets, t, target?.id, target?.type, target?.price]);
   useEffect(() => { setTargets([]); setSelected(""); setCount(0); setLoading(true); if (userId) void load(0); return () => { generation.current++; }; }, [userId, load]);
   const persist = async () => {
     const value = Number(price);

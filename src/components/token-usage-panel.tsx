@@ -5,6 +5,7 @@
  * same source the History list below it reads, so the headline figures can
  * never disagree with the detailed list.
  */
+import { displayMeters } from "@/lib/usage-display";
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useVisibleInterval } from "@/hooks/use-visible-interval";
@@ -170,11 +171,12 @@ export function TokenUsagePanel({ lang }: { lang: Lang }) {
   const load = useServerFn(getUsageMeters);
   const [meters, setMeters] = useState<UsageMeters>(EMPTY);
   const [signedOut, setSignedOut] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
-      const m = await load({});
+      const m = displayMeters(await load({}));
+      if (!m) return;
       setMeters(m);
       setSignedOut(false);
     } catch {
@@ -184,6 +186,7 @@ export function TokenUsagePanel({ lang }: { lang: Lang }) {
   }, [load, meters.totalCalls]);
 
   useEffect(() => {
+    setNow(Date.now());
     void refresh();
     // Loading once on mount; the interval below keeps it fresh afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -243,7 +246,9 @@ export function TokenUsagePanel({ lang }: { lang: Lang }) {
       <div className="flex flex-wrap items-baseline gap-2">
         <h4 className="text-sm font-semibold text-foreground">{t.geminiTitle}</h4>
         <p className="ml-auto text-xs tabular-nums text-muted-foreground">
-          {t.resetIn} {hLeft}h {mLeft}m · {t.resetAt} {nextReset.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          {now === 0 ? "—" : (
+            <>{t.resetIn} {hLeft}h {mLeft}m · {t.resetAt} {nextReset.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</>
+          )}
         </p>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">

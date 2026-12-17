@@ -1,3 +1,5 @@
+import { pickCopy } from "@/lib/i18n";
+import { UX } from "@/lib/ux-copy";
 /**
  * "My AI keys" — the one place that shows every key this creator saved, in the
  * order they are used.
@@ -556,6 +558,7 @@ export function AiKeysCard({
     if (isAuthenticated) {
       try {
         let account = await loadAccountKeys();
+        if (!Array.isArray(account) || account.some(row => !row?.id || !row.provider)) return [];
         if (!sameAccount()) return [];
         if (migrate && local.length > 0) {
           for (const row of local) {
@@ -597,6 +600,7 @@ export function AiKeysCard({
         }
         if (!sameAccount()) return [];
         const accountRows = account.flatMap((row, index): SavedKey[] => {
+          if (!row?.id || !row.provider) return [];
           const providerInfo = findProviderInfo(row.provider as ProviderId);
           if (!providerInfo) return [];
           return [
@@ -617,7 +621,7 @@ export function AiKeysCard({
               cost: row.costKind as SavedKey["cost"],
               enabled: row.enabled,
               monthlyCapUsd: row.monthlyLimitUsd,
-              spendUsd: row.spendUsd,
+              spendUsd: Number.isFinite(row.spendUsd) ? row.spendUsd : 0,
               ...(row.model ? { model: row.model } : {}),
               ...(row.endpoint ? { endpoint: row.endpoint } : {}),
             },
@@ -907,12 +911,12 @@ export function AiKeysCard({
               key={row.id}
               className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[11px] font-semibold text-primary">
                   {row.rank}
                 </span>
-                <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-medium text-foreground">{row.label}</span>
+                <span className="flex min-w-32 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="break-all font-medium text-foreground">{row.label}</span>
                   <RecBadge
                     category={category}
                     providerId={row.provider.id}
@@ -950,8 +954,9 @@ export function AiKeysCard({
                     </span>
                   )}
                 </span>
-                <span className="flex shrink-0 items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   {isAuthenticated && row.provider.id !== "elevenlabs" && (
+                    <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
                     <button
                       type="button"
                       aria-label={t.editModel}
@@ -967,6 +972,7 @@ export function AiKeysCard({
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
+                    </details>
                   )}
                   <button
                     type="button"
@@ -996,7 +1002,7 @@ export function AiKeysCard({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
-                </span>
+                </div>
               </div>
               {editingModel?.id === row.id && (
                 <div className="mt-2 space-y-1.5 pl-8">
@@ -1106,7 +1112,9 @@ export function AiKeysCard({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
+          <p className="text-sm font-semibold">{info?.label} {provider === "gemini" && pickCopy(UX, lang).recommended}</p>
 
+          <details open={provider !== "gemini" || undefined} className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           {mode !== "custom" && (
             <div className="grid gap-1.5 sm:grid-cols-2">
               {choices.map((p) => (
@@ -1209,6 +1217,7 @@ export function AiKeysCard({
               </div>
             </div>
           )}
+          </details>
 
           <div className="flex gap-2">
             <input
@@ -1242,6 +1251,14 @@ export function AiKeysCard({
         </div>
       ) : (
         <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => openMode("free")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
+            >
+              <Plus className="h-3.5 w-3.5" /> Gemini · {t.addFree} ({pickCopy(UX, lang).recommended})
+            </button>
+          <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           {/* Best partners for this creation type that are not saved yet. */}
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <p className="text-xs font-semibold text-foreground">{t.teamTitle}</p>
@@ -1282,13 +1299,6 @@ export function AiKeysCard({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => openMode("free")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
-            >
-              <Plus className="h-3.5 w-3.5" /> {t.addFree}
-            </button>
-            <button
-              type="button"
               onClick={() => openMode("paid")}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-500 transition-colors hover:bg-amber-500/20"
             >
@@ -1312,6 +1322,7 @@ export function AiKeysCard({
               <Wrench className="h-3.5 w-3.5" /> {t.addCustom}
             </button>
           </div>
+          </details>
         </div>
       )}
 

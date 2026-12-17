@@ -32,8 +32,8 @@ const COPY = {
 } as const;
 
 export const Route = createFileRoute("/vaults")({
-  validateSearch: (search: Record<string, unknown>): { create?: "persona" } =>
-    search["create"] === "persona" ? { create: "persona" } : {},
+  validateSearch: (search: Record<string, unknown>): { tab?: "saved"; create?: "persona" } =>
+    search["tab"] === "saved" ? { tab: "saved" } : search["create"] === "persona" ? { create: "persona" } : {},
   head: () => ({
     meta: [
       { title: "My Mind Vaults — Evermind" },
@@ -67,6 +67,7 @@ function VaultsPage() {
       <div className="mx-auto max-w-5xl px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
         <p className="mb-3 mt-1 text-sm text-muted-foreground">{c.subtitle}</p>
+        {search.tab === "saved" ? <SavedMinds lang={lang} /> : <>
         <Link
           to="/mining"
           className="mb-6 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -85,6 +86,7 @@ function VaultsPage() {
           <CreatorProfileEditor personaId={persona?.id ?? null} lang={lang} />
           <SavedMinds lang={lang} forcedPersona={persona ?? undefined} />
         </div>
+        </>}
         <div className="mt-6 flex justify-end">
           <Link
             to="/creator"

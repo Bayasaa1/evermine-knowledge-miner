@@ -1,11 +1,15 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { notFound, createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { SocialPageError, SocialPageNotFound, SocialPageView } from "@/components/social/social-page-view";
 import { socialPageDescription, socialPageImage, socialPageQuery, socialPageTitle } from "@/lib/social-page";
 import { SocialLoading } from "@/components/social/social-loading";
 
 export const Route = createFileRoute("/project/$id")({
-  loader: ({ params, context }) => context.queryClient.ensureQueryData(socialPageQuery("project", params.id)),
+  loader: async ({ params, context }) => {
+    const page = await context.queryClient.ensureQueryData(socialPageQuery("project", params.id));
+    if (page === null) throw notFound();
+    return page;
+  },
   head: ({ loaderData }) => {
     const title = socialPageTitle(loaderData);
     const description = socialPageDescription(loaderData);
@@ -26,5 +30,6 @@ export const Route = createFileRoute("/project/$id")({
 function ProjectHubRoute() {
   const { id } = Route.useParams();
   const { data } = useSuspenseQuery(socialPageQuery("project", id));
+  if (!data) return <SocialPageNotFound />;
   return <SocialPageView key={id} page={data} />;
 }

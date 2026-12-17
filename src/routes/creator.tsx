@@ -1,3 +1,4 @@
+import { UX } from "@/lib/ux-copy";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { scopedKey } from "@/lib/user-scope";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
@@ -1829,7 +1830,6 @@ function Index() {
         <header className="sticky top-0 z-30 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5 lg:px-8 xl:px-10">
           <div className="flex min-w-0 items-center justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t.dashboard}</h2>
               <p className="truncate text-sm text-muted-foreground">{t.tagline}</p>
             </div>
             <div className="flex shrink-0 items-center">
@@ -2428,6 +2428,7 @@ function Index() {
           {/* Results Area */}
           <SubscriptionPanel lang={lang} creatorEmail={ownership.creatorEmail} />
 
+          <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           <EngineHub lang={lang} />
 
           <EmbodiedAiCard
@@ -2452,6 +2453,7 @@ function Index() {
 </Suspense>
             )}
           </details>
+          </details>
 
           <MindFeedback mindId={ownership.mindId} lang={lang} purchased canEditSpecs />
 
@@ -2475,10 +2477,6 @@ function Index() {
                   { id: "story", label: t.tabStory, icon: BookOpen },
                   { id: "face", label: t.tabFace, icon: ScanFace },
                   { id: "voice", label: t.tabVoice, icon: AudioLines },
-                  { id: "brain", label: t.tabBrain, icon: Brain },
-                  { id: "studio", label: pickCopy(BRAIN_STUDIO_TAB_LABEL, lang), icon: Sparkles },
-                  { id: "cloud", label: pickCopy(CLOUD_HUB_TAB_LABEL, lang), icon: Cloud },
-                  { id: "log", label: t.appLog, icon: Terminal },
                 ] as { id: Tab; label: string; icon: typeof Brain }[]
               ).map((tab) => (
                 <button
@@ -2495,6 +2493,12 @@ function Index() {
                 </button>
               ))}
             </div>
+            <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
+                  <button type="button" className="p-2" onClick={() => setActiveTab("brain")}>{t.tabBrain}</button>
+                  <button type="button" className="p-2" onClick={() => setActiveTab("studio")}>{pickCopy(BRAIN_STUDIO_TAB_LABEL, lang)}</button>
+                  <button type="button" className="p-2" onClick={() => setActiveTab("cloud")}>{pickCopy(CLOUD_HUB_TAB_LABEL, lang)}</button>
+                  <button type="button" className="p-2" onClick={() => setActiveTab("log")}>{t.appLog}</button>
+            </details>
 
             {focusedPiece !== null && (
               <div className="mb-3 flex items-center justify-between gap-3 rounded-[12px] border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">

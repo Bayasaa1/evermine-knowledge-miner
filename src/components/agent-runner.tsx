@@ -1,3 +1,4 @@
+import { UX } from "@/lib/ux-copy";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -494,6 +495,82 @@ export function AgentRunner({
 
   return (
     <div className="space-y-3 p-3 text-xs">
+
+      <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+
+        <textarea
+          rows={3}
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+          placeholder={t.goalPh}
+          disabled={busy}
+          className="w-full resize-none rounded-lg border border-border bg-background p-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+        />
+
+        {(selectedMindIds?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+              <Sparkles className="size-3" />
+              {t.guidedBy(selectedMindIds!.length)}:
+            </span>
+            {selectedMindIds!.map((id) => {
+              const name = availableMinds?.find((m) => m.mindId === id)?.name ?? id;
+              return (
+                <span
+                  key={id}
+                  className="rounded-full border border-primary/30 bg-background px-2 py-0.5 text-[10px] font-medium text-foreground"
+                >
+                  {name}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+          {connectors.some((c) => c.autoApprove && selectedIds.includes(c.id)) && (
+            <p className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+              <Sparkles className="size-2.5" />
+              {t.autoRunConnectors}:{" "}
+              {connectors
+                .filter((c) => c.autoApprove && selectedIds.includes(c.id))
+                .map((c) => c.name)
+                .join(", ")}
+            </p>
+          )}
+
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          {busy && activeRun && canCancelRun(activeRun.status) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={cancelling}
+              onClick={() => void cancelActiveRun(activeRun.id)}
+              className="gap-1.5"
+            >
+              <Square className="size-3.5" />
+              {t.cancel}
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy || !goal.trim()}
+            onClick={() =>
+              void postAgent({
+                action: "start",
+                goal: goal.trim(),
+                operatorMindId: activeOperatorId,
+                connectorIds: selectedIds,
+              })
+            }
+            className="gap-1.5"
+          >
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+            {busy ? t.running : t.run}
+          </Button>
+        </div>
+      <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
       {!operatorMindId && (
         <div className="overflow-hidden rounded-xl border border-border">
           <OperatorMindSelector
@@ -503,9 +580,7 @@ export function AgentRunner({
           />
         </div>
       )}
-
-      <div className="space-y-2 rounded-xl border border-border bg-card p-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="grid items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <Bot className="size-4 text-primary" />
@@ -513,7 +588,7 @@ export function AgentRunner({
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">{t.subtitle}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               aria-expanded={historyOpen}
@@ -648,36 +723,6 @@ export function AgentRunner({
             ))}
           </div>
         </div>
-
-        <textarea
-          rows={3}
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-          placeholder={t.goalPh}
-          disabled={busy}
-          className="w-full resize-none rounded-lg border border-border bg-background p-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
-        />
-
-        {(selectedMindIds?.length ?? 0) > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
-              <Sparkles className="size-3" />
-              {t.guidedBy(selectedMindIds!.length)}:
-            </span>
-            {selectedMindIds!.map((id) => {
-              const name = availableMinds?.find((m) => m.mindId === id)?.name ?? id;
-              return (
-                <span
-                  key={id}
-                  className="rounded-full border border-primary/30 bg-background px-2 py-0.5 text-[10px] font-medium text-foreground"
-                >
-                  {name}
-                </span>
-              );
-            })}
-          </div>
-        )}
-
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium text-muted-foreground">{t.connectors}</p>
           <div className="flex flex-wrap gap-1.5">
@@ -710,50 +755,8 @@ export function AgentRunner({
               );
             })}
           </div>
-          {connectors.some((c) => c.autoApprove && selectedIds.includes(c.id)) && (
-            <p className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
-              <Sparkles className="size-2.5" />
-              {t.autoRunConnectors}:{" "}
-              {connectors
-                .filter((c) => c.autoApprove && selectedIds.includes(c.id))
-                .map((c) => c.name)
-                .join(", ")}
-            </p>
-          )}
         </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-          {busy && activeRun && canCancelRun(activeRun.status) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={cancelling}
-              onClick={() => void cancelActiveRun(activeRun.id)}
-              className="gap-1.5"
-            >
-              <Square className="size-3.5" />
-              {t.cancel}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            disabled={busy || !goal.trim()}
-            onClick={() =>
-              void postAgent({
-                action: "start",
-                goal: goal.trim(),
-                operatorMindId: activeOperatorId,
-                connectorIds: selectedIds,
-              })
-            }
-            className="gap-1.5"
-          >
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-            {busy ? t.running : t.run}
-          </Button>
-        </div>
+      </details>
       </div>
 
       {needsKey && (

@@ -1,3 +1,4 @@
+import { UX } from "@/lib/ux-copy";
 /**
  * Saved Minds — the persona-scoped list of mined Core Brains.
  *
@@ -202,10 +203,10 @@ export function SavedMinds({
   const { data: vaults = [], isLoading } = useQuery<VaultRow[]>({
     // Owner id first: saved Minds of one account can never render under another.
     queryKey: ["cloud-vaults", userId, locked ? `locked:${personaId ?? "master"}` : personaId],
-    queryFn: () =>
-      fetchVaults({
+    queryFn: async () =>
+      (await fetchVaults({
         data: locked || personaId ? { scoped: true, personaId } : {},
-      }),
+      })) ?? [],
     enabled: isAuthenticated && Boolean(userId),
     refetchOnMount: "always",
   });
@@ -214,7 +215,7 @@ export function SavedMinds({
   const fetchJobs = useServerFn(listMiningJobs);
   const { data: jobs = [] } = useQuery<MiningJob[]>({
     queryKey: ["mining-jobs", userId, "saved-minds"],
-    queryFn: () => fetchJobs({}),
+    queryFn: async () => (await fetchJobs({})) ?? [],
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 8000),
     refetchIntervalInBackground: false,
@@ -868,6 +869,7 @@ export function SavedMinds({
                                 <Rocket className="h-3.5 w-3.5" />
                                 {t.installRun}
                               </button>
+                              <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
                               <button
                                 type="button"
                                 onClick={() => setInspect(openRow)}
@@ -908,6 +910,7 @@ export function SavedMinds({
                                 <Columns3 className="h-3.5 w-3.5" />
                                 <span className="hidden sm:inline">{t.compare}</span>
                               </button>
+                              </details>
                               <button
                                 type="button"
                                 onClick={() => setFiling(g)}
@@ -1186,10 +1189,10 @@ function MineSetup({
 
   const { data: keys = [] } = useQuery({
     queryKey: ["ai-key-status", userId],
-    queryFn: () => keyStatus(),
+    queryFn: async () => (await keyStatus()) ?? [],
     enabled: Boolean(userId),
   });
-  const geminiKeys = keys.filter((k) => k.provider === "gemini");
+  const geminiKeys = keys.filter((k) => k?.provider === "gemini");
 
   const start = async () => {
     if (!persona) {

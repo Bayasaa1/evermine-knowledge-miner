@@ -169,7 +169,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       return;
     }
     void loadAccountKeys()
-      .then((keys) => setHasGeminiKey(keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")))
+      .then((keys) => setHasGeminiKey(Array.isArray(keys) && keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")))
       .catch(() => setHasGeminiKey(false));
   }, [isAuthenticated, loadAccountKeys, step]);
 
@@ -181,7 +181,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
     }
     if (step === 3) {
       const keys = await loadAccountKeys();
-      if (!keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")) {
+      if (!Array.isArray(keys) || !keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")) {
         toast.error(pickCopy({ en: "Add and test a Gemini key first.", mn: "Эхлээд Gemini түлхүүр нэмж шалгана уу.", ko: "먼저 Gemini 키를 추가하고 테스트하세요." }, lang));
         return;
       }
@@ -222,9 +222,6 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
         ))}
       </ol>
 
-      <p className="text-xs uppercase tracking-widest text-muted-foreground">
-        {t("step")} {position + 1} {t("of")} {visible.length}
-      </p>
 
       {step === 1 && (
         <StepShell title={t("step1Title")} sub={t("step1Sub")}>
@@ -731,7 +728,7 @@ function StepUpload({
       return;
     }
     void loadAccountKeys()
-      .then((keys) => setHasAuth(keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")))
+      .then((keys) => setHasAuth(Array.isArray(keys) && keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")))
       .catch(() => setHasAuth(false));
   }, [loadAccountKeys, signedIn]);
 

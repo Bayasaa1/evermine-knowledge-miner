@@ -1,3 +1,4 @@
+import { canClearBacklog } from "@/lib/mining-backlog";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
@@ -244,7 +245,7 @@ export function MiningMonitor({
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: async () => (await fetchJobs()) ?? [],
     // Poll only live work in a visible tab; the worker continues independently.
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000),
     refetchIntervalInBackground: false,
@@ -461,10 +462,12 @@ export function MiningMonitor({
         {!embedded && (
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold tracking-tight">{t.title}</h2>
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-              {t.refreshing}
-            </span>
+            {live.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                {t.refreshing}
+              </span>
+            )}
           </div>
         )}
         <p className="mt-1 text-sm text-muted-foreground">{t.sub}</p>
@@ -497,6 +500,7 @@ export function MiningMonitor({
         <MiningMasterControls
           lang={lang}
           userId={userId ?? null}
+          canCancel={canClearBacklog(jobs)}
           running={jobs.filter((j) => miningLeaseState(j.status, j.updatedAt) === "held").length}
           waiting={
             jobs.filter(

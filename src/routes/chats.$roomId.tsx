@@ -1,5 +1,5 @@
 import { GuestCard } from "@/components/guest-card";
-import { LanguageSelector } from "@/components/language-selector";
+import { UX } from "@/lib/ux-copy";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -124,7 +124,6 @@ const COPY = {
     people: "People",
     minds: "Minds",
     addMind: "Add a Mind",
-    invite: "Invite link",
     copy: "Copied",
     mode: "Who speaks",
     mention: "Only when @called",
@@ -150,7 +149,6 @@ const COPY = {
     people: "Хүмүүс",
     minds: "Mind-ууд",
     addMind: "Mind нэмэх",
-    invite: "Урилгын холбоос",
     copy: "Хуулагдлаа",
     mode: "Хэн ярих вэ",
     mention: "Зөвхөн @дуудахад",
@@ -181,7 +179,6 @@ const COPY = {
     people: "사람",
     minds: "마인드",
     addMind: "마인드 추가",
-    invite: "초대 링크",
     copy: "복사됨",
     mode: "누가 말할까",
     mention: "@호출 시에만",
@@ -738,7 +735,7 @@ function RoomPage() {
   );
 
   return (
-    <main className="mx-auto flex h-[100dvh] max-w-5xl flex-col bg-background text-foreground">
+    <main className="mx-auto flex w-full h-[100dvh] max-w-5xl flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link
           to="/chats"
@@ -747,7 +744,6 @@ function RoomPage() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <LanguageSelector variant="inline" compact className="hidden sm:flex" />
         {headerHandle ? (
           <Link
             to="/u/$handle"
@@ -1122,8 +1118,8 @@ function RoomPage() {
       )}
 
       {showSettings && (
-        <div className="fixed inset-0 z-[80] overflow-y-auto bg-background px-4 pb-4 pt-[calc(env(safe-area-inset-top)+16px)]">
-          <div className="mx-auto max-w-xl space-y-5">
+        <div className="fixed sm:flex sm:justify-center sm:bg-black/50 inset-0 z-[80] overflow-y-auto bg-background px-4 pb-4 pt-[calc(env(safe-area-inset-top)+16px)]">
+          <div className="mx-auto my-auto w-full max-w-xl space-y-5 bg-background sm:rounded-2xl sm:p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">{t.settings}</h2>
               <Button onClick={() => setShowSettings(false)} aria-label="Close">
@@ -1259,17 +1255,20 @@ function RoomPage() {
                   )}
                 </div>
                 <div className="space-y-1">
-                  <div className="text-sm font-semibold">{t.invite}</div>
-                  <Button
-                    onClick={() => {
-                      void navigator.clipboard.writeText(room.invite_code);
-                      toast.success(t.copy);
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl border border-border px-3 py-2 font-mono text-sm"
-                  >
-                    {room.invite_code}
-                    <Copy className="h-4 w-4" />
-                  </Button>
+                  <label className="text-sm font-semibold" htmlFor="room-code">{pickCopy(UX, lang).invite}</label>
+                  <div className="flex gap-2">
+                    <input id="room-code" readOnly className="min-w-0 flex-1 select-all rounded-xl border bg-background px-3 font-mono" value={room.invite_code} onFocus={e => e.target.select()} />
+                    <Button aria-label={pickCopy(UX, lang).invite} onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(room.invite_code);
+                        toast.success(t.copy);
+                      } catch {
+                        const input = document.getElementById("room-code") as HTMLInputElement | null;
+                        input?.select();
+                        toast.error(pickCopy(UX, lang).denied);
+                      }
+                    }}><Copy className="size-4" /></Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <label className="space-y-1">
@@ -1468,6 +1467,7 @@ function RoomPage() {
               ))}
             </section>
 
+            <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => exportRoom(room, messages, "md")}
@@ -1503,6 +1503,7 @@ function RoomPage() {
                 </Button>
               )}
             </div>
+            </details>
           </div>
         </div>
       )}

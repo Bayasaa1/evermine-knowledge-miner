@@ -1,3 +1,4 @@
+import { UX } from "@/lib/ux-copy";
 /**
  * Unified Vault Hub — Personas → Projects → Content / Core Brain / Analytics.
  *
@@ -337,24 +338,24 @@ export function VaultHub({
           <Plus className="h-3.5 w-3.5" />{t("create")}
         </button>
       ) : (
-      <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-card p-2">
+      <div className="flex flex-col sm:flex-row gap-2 rounded-xl border border-border bg-card p-2">
         <input autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={t("newPersona")}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
+          className="min-h-10 min-w-0 sm:flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
         />
         <input
           value={avatar}
           onChange={(e) => setAvatar(e.target.value)}
           placeholder={t("avatarUrl")}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:border-primary"
+          className="min-h-10 min-w-0 sm:flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
         />
         <button
           type="button"
           disabled={!draft.trim() || busy}
           onClick={() => void add()}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+          className="inline-flex min-h-10 justify-center items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
           {t("create")}
@@ -898,7 +899,7 @@ function ProjectWorkspace({ lang, project, onChanged }: { lang: Lang; project: P
   const fetchJobs = useServerFn(listMiningJobs);
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: async () => (await fetchJobs()) ?? [],
     enabled: isAuthenticated && Boolean(userId),
   });
 
@@ -909,7 +910,6 @@ function ProjectWorkspace({ lang, project, onChanged }: { lang: Lang; project: P
     { key: "VISUAL_CONTENT", label: t("visual"), icon: Video },
     { key: "TRAINING_ONLY", label: t("training"), icon: GraduationCap },
     { key: "map", label: t("mapTab"), icon: Network },
-    { key: "brain", label: t("coreBrain"), icon: Brain },
     { key: "analytics", label: t("analytics"), icon: BarChart3 },
   ];
 
@@ -929,6 +929,7 @@ function ProjectWorkspace({ lang, project, onChanged }: { lang: Lang; project: P
             <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}
+        <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary><button className="p-2" onClick={() => setTab("brain")}><Brain className="inline size-4" /> {t("coreBrain")}</button></details>
       </div>
 
       {tab === "map" ? (

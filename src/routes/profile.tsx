@@ -61,7 +61,7 @@ function ProfilePage() {
   const [ownerDetails, setOwnerDetails] = useState<AccountEditResult | null>(null);
   const { data: page } = useQuery({ ...socialPageQuery("account", publicHandle ?? "pending"), enabled: Boolean(publicHandle) });
   const account = page?.account;
-  const more = useSocialMore(page, publicHandle ?? "pending");
+  const more = useSocialMore(page ?? undefined, publicHandle ?? "pending");
   useEffect(() => {
     if (search.create === "persona") void navigate({ to: "/vaults", search: { create: "persona" }, replace: true });
   }, [search.create, navigate]);

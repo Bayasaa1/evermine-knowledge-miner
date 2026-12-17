@@ -1,5 +1,8 @@
 # Bug Log & Known Constraints
 
+## 2026-12-17 · Public page failure distinction
+Missing entities now return route-level 404s. A deliberately failed public page backend request (/u/servererror against a local stub) returned HTTP 500 with React recovery errors at both sizes. Network-blocked SSR can reproduce the failure. Preserve the distinction between lookup failure and confirmed absence. Keys reset clock now waits for mount to avoid a hydration mismatch at minute rollover.
+
 ## Resolved in Domain E Audit (2026-12-17)
 1. **Stale in-flight translation responses leaked across account switches & prototype keys collided in `dynamic-translate.ts` (`i18n.ts` storage crash)**
    - *Cause:* `flush()` awaited `translateTexts()` without a generation counter, allowing Account A's late response to repopulate cache/localStorage after `clearTranslationCache()`; `Cache` used `{}` (returning inherited `constructor`/`toString`/`__proto__`); `i18n.ts` lacked `try/catch` around `localStorage.getItem` and skipped `<html lang/dir>` updates when `setItem` threw.

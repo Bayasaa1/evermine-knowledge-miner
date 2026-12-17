@@ -1,4 +1,4 @@
-import { LanguageSelector } from "@/components/language-selector";
+import { UX } from "@/lib/ux-copy";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -227,7 +227,6 @@ function AssistantHubPage() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <LanguageSelector variant="inline" compact className="hidden sm:flex" />
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <Sparkles className="h-4 w-4" />
           </div>
@@ -262,7 +261,7 @@ function AssistantHubPage() {
       </header>
 
       {/* Mode Switch + Mind Picker */}
-      <div className="shrink-0 space-y-2 border-b border-border bg-card/50 px-3 py-2">
+      <div className="shrink-0 max-h-[50dvh] overflow-y-auto space-y-2 border-b border-border bg-card/50 px-3 py-2">
         <div className="flex gap-1 rounded-xl border border-border bg-background p-1 text-xs font-medium">
           <button
             type="button"
@@ -288,10 +287,11 @@ function AssistantHubPage() {
             }`}
           >
             <Workflow className="h-3.5 w-3.5" />
-            {t.taskMode}
+            {pickCopy(UX, lang).task}
           </button>
         </div>
 
+        <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
             <Cpu className="h-3 w-3 text-primary" />
@@ -329,6 +329,7 @@ function AssistantHubPage() {
             {t.manageKeys}
           </Link>
         </div>
+        </details>
 
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -455,18 +456,6 @@ function AssistantHubPage() {
                 </div>
                 <h2 className="text-sm font-semibold">{t.welcomeTitle}</h2>
                 <p className="text-xs leading-relaxed text-muted-foreground">{t.welcomeBody}</p>
-                <div className="pt-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setMode("task")}
-                    className="gap-1.5 text-xs"
-                  >
-                    <Workflow className="h-3.5 w-3.5 text-primary" />
-                    {t.tryTasksBtn}
-                  </Button>
-                </div>
               </div>
             ) : (
               messages.map((m) => {

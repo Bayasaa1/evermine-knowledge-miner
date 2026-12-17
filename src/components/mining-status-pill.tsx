@@ -27,7 +27,7 @@ export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: 
   const { data: jobs = [] } = useQuery({
     // Owner id in the cache name: one account's jobs can never show under another.
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: async () => (await fetchJobs()) ?? [],
     // The job list is owner-scoped and 401s without a session.
     enabled: isAuthenticated && Boolean(userId),
     // Poll only while something is mining; idle accounts refresh on focus.
