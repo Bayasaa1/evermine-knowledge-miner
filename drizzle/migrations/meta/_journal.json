@@ -575,6 +575,13 @@
       "when": 1797436998238,
       "tag": "0081_lock_down_service_only_and_anon_rpc_execute",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1797479128562,
+      "tag": "0082_apply_pending_rpc_execute_lockdown",
+      "breakpoints": true
     }
   ]
 }
