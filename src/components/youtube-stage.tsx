@@ -296,7 +296,22 @@ function YouTubeStageImpl({
   }
 
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    <div
+      role="group"
+      aria-label="Video controls"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || !["Enter", " "].includes(e.key)) return;
+        e.preventDefault();
+        flashUi();
+      }}
+      onClick={(e) => {
+        if (e.target instanceof Element && e.target.closest("button, a, input")) return;
+        if (showUi && !paused) setShowUi(false);
+        else flashUi();
+      }}
+      className="absolute inset-0 overflow-hidden"
+    >
       {/* YouTube paints its own title bar, channel avatar and "More videos"
           strip inside the frame. Blow the frame up slightly and clip it, so
           those bands fall outside the visible picture. */}
@@ -314,15 +329,7 @@ function YouTubeStageImpl({
           style={{ backgroundImage: `url(https://i.ytimg.com/vi/${videoId}/hqdefault.jpg)` }}
         />
       )}
-      <button
-        type="button"
-        aria-label="Show controls"
-        onClick={() => {
-          if (showUi && !paused) setShowUi(false);
-          else flashUi();
-        }}
-        className="absolute inset-0 z-[6] h-full w-full"
-      />
+
       {(showUi || paused) && (
         <div
           className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2.5 px-2"
@@ -446,7 +453,33 @@ function NativeStage({
 
   const btn = "pointer-events-auto flex shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm";
   return (
-    <div className="absolute inset-0 overflow-hidden bg-black">
+    <div
+      role="group"
+      aria-label="Video controls"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || !["Enter", " "].includes(e.key)) return;
+        e.preventDefault();
+        flashUi();
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.stopPropagation();
+        const now = Date.now();
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (now - lastTap.current < 300) {
+          // Double-tap: left half rewinds, right half skips forward.
+          skip(e.clientX - rect.left < rect.width / 2 ? -10 : 10);
+          lastTap.current = 0;
+          return;
+        }
+        lastTap.current = now;
+        if (showUi && !paused) setShowUi(false);
+        else flashUi();
+      }}
+      className="absolute inset-0 overflow-hidden bg-black"
+    >
       <video
         ref={video}
         src={videoUrl}
@@ -457,28 +490,9 @@ function NativeStage({
         muted={muted}
         onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
         onLoadedMetadata={(e) => onTime?.(e.currentTarget.currentTime, e.currentTarget.duration || 0)}
-        className="h-full w-full object-cover md:object-contain"
+        className="pointer-events-none h-full w-full object-cover md:object-contain"
       />
-      <button
-        type="button"
-        aria-label="Show controls"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          const now = Date.now();
-          const rect = e.currentTarget.getBoundingClientRect();
-          if (now - lastTap.current < 300) {
-            // Double-tap: left half rewinds, right half skips forward.
-            skip(e.clientX - rect.left < rect.width / 2 ? -10 : 10);
-            lastTap.current = 0;
-            return;
-          }
-          lastTap.current = now;
-          if (showUi && !paused) setShowUi(false);
-          else flashUi();
-        }}
-        className="absolute inset-0 z-[6] h-full w-full"
-      />
+
       {(showUi || paused) && (
         <div
           className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2.5 px-2"

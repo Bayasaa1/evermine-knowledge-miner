@@ -337,9 +337,9 @@ export function MiningMonitor({
         : "";
     return (
       <li key={job.id} className="px-2 py-1.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <StatusIcon status={job.status} />
-          <p className="min-w-0 flex-1 truncate text-xs font-medium">
+          <p className="min-w-20 flex-1 truncate text-xs font-medium">
             {job.sourceLabel || job.sourceUrl}
           </p>
           {job.status === "paused_quota" ? (
@@ -413,11 +413,11 @@ export function MiningMonitor({
             <summary className="cursor-pointer text-[11px] text-muted-foreground">
               {t.showParts} ({job.chunks.length})
             </summary>
-            <ul className="mt-1 grid max-h-40 grid-cols-2 gap-0.5 overflow-y-auto sm:grid-cols-3">
+            <ul className="mt-1 grid max-h-40 grid-cols-1 min-[420px]:grid-cols-2 gap-0.5 overflow-y-auto sm:grid-cols-3">
               {jobParts(job).map((p) => (
                 <li
                   key={p.index}
-                  className="flex items-center justify-between rounded bg-muted/50 px-1.5 py-0.5 text-[10px]"
+                  className="flex flex-wrap items-center justify-between rounded bg-muted/50 px-1.5 py-0.5 text-[10px]"
                 >
                   <span className="tabular-nums">
                     {p.index + 1} · {formatDuration(p.start)}
@@ -454,10 +454,10 @@ export function MiningMonitor({
   };
 
   return (
-    <section className="space-y-3">
+    <section className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <header>
         {!embedded && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-semibold tracking-tight">{t.title}</h2>
             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
@@ -470,7 +470,7 @@ export function MiningMonitor({
 
       {live.length > 0 ? (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-          <div className="flex items-center justify-between text-sm">
+          <div className="flex flex-wrap items-center justify-between text-sm">
             <span className="font-medium">{t.active}</span>
             <span className="tabular-nums text-muted-foreground">{overall}%</span>
           </div>
@@ -543,7 +543,7 @@ export function MiningMonitor({
         </div>
       ) : null}
       <div className="border-y border-border py-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t.log}</h3>
           <Button
             variant="ghost"

@@ -1,3 +1,5 @@
+import { GuestCard } from "@/components/guest-card";
+import { useAuth } from "@/hooks/use-auth";
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -56,9 +58,13 @@ function VaultsPage() {
   // The persona opened in the hub also scopes everything below it (Saved Minds),
   // so entering CTS only ever shows CTS material — never another persona's.
   const [persona, setPersona] = useState<VaultPersonaSelection>(null);
+  const { isAuthenticated, loading } = useAuth();
+  if (!loading && !isAuthenticated) {
+    return <main className="min-h-screen pb-28 lg:pb-12"><GuestCard page="vaults" description={c.subtitle} /></main>;
+  }
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="mx-auto max-w-4xl px-4 py-8">
+    <div className="min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
+      <div className="mx-auto max-w-5xl px-4 py-8">
         <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
         <p className="mb-3 mt-1 text-sm text-muted-foreground">{c.subtitle}</p>
         <Link

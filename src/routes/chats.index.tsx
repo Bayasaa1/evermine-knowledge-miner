@@ -1,3 +1,4 @@
+import { GuestCard } from "@/components/guest-card";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -6,7 +7,6 @@ import {
   CirclePlus,
   Download,
   Loader2,
-  LogIn,
   Search,
   Sparkles,
   SquarePen,
@@ -438,13 +438,8 @@ function ChatsPage() {
 
   if (!loading && !isAuthenticated) {
     return (
-      <main className="min-h-screen bg-background px-4 pb-36 pt-16 text-foreground">
-        <Link
-          to="/auth"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-full border border-border px-5 py-3"
-        >
-          <LogIn className="h-4 w-4" /> {t.signIn}
-        </Link>
+      <main className="min-h-screen bg-background px-4 pb-28 lg:pb-12 pt-16 text-foreground">
+        <GuestCard page="chats" />
       </main>
     );
   }
@@ -534,8 +529,8 @@ function ChatsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
-      <div className="mx-auto max-w-xl">
+    <main className="min-h-screen bg-background pb-28 lg:pb-12 pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
+      <div className="mx-auto max-w-5xl">
         <header className="flex items-center justify-between px-4 py-2">
           <button
             type="button"
@@ -835,7 +830,7 @@ function ChatsPage() {
         )}
 
         {editing && (
-          <div className="fixed inset-x-0 bottom-24 z-50 flex justify-center gap-2 px-4">
+          <div className="fixed inset-x-0 lg:left-60 bottom-24 lg:bottom-4 z-50 flex justify-center gap-2 px-4">
             {[...selected].filter((k) => k.startsWith("m")).length === 1 && (
               <>
                 <button

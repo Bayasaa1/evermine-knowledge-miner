@@ -9,7 +9,6 @@ import {
   ChevronUp,
   KeyRound,
   Loader2,
-  LogIn,
   MessageSquare,
   Plus,
   Search,
@@ -23,6 +22,7 @@ import {
 import { AgentRunner } from "@/components/agent-runner";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
+import { GuestCard } from "@/components/guest-card";
 import { useAuth } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-fetch";
 import {
@@ -210,13 +210,7 @@ function AssistantHubPage() {
   if (!authLoading && !isAuthenticated) {
     return (
       <main className="min-h-screen bg-background px-4 pb-36 pt-16 text-foreground">
-        <Link
-          to="/auth"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 rounded-full border border-border px-5 py-3 text-sm font-medium"
-        >
-          <LogIn className="h-4 w-4" />
-          {t.signIn}
-        </Link>
+        <GuestCard page="chats" description={t.signIn} />
       </main>
     );
   }

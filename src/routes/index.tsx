@@ -92,8 +92,8 @@ function writePref(key: string, value: string) {
   if (typeof window !== "undefined") window.localStorage.setItem(key, value);
 }
 
-/** Shorts-style rail: bare white outline icon with a small label under it. */
-const railBtn = "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-full p-0 pt-1 text-feed-ink hover:bg-feed-ink/10 hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
+/** Shorts-style rail: frosted circular button with a small label under it. */
+const railBtn = "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-full border border-white/10 bg-black/60 backdrop-blur-md p-0 pt-1 text-feed-ink hover:bg-black/80 hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
 const railIcon = "h-6 w-6 stroke-[2.2]";
 const railLabel = "block w-full truncate text-center text-[9px] font-medium leading-3 text-feed-muted";
 
@@ -742,7 +742,7 @@ function HomeFeed() {
         onReview={talk ? () => { const t = talk; setTalk(null); setFeedback(t); } : undefined}
       />
       {planPicker && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
+        <div className="fixed inset-0 lg:left-60 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{c.chooseLength}</h2>
@@ -782,7 +782,7 @@ function HomeFeed() {
 
       <RobotSyncModal open={!!robot} onClose={() => setRobot(null)} item={robot} />
       {feedback && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
+        <div className="fixed inset-0 lg:left-60 z-[80] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{feedback.title}</h2>
@@ -1109,7 +1109,7 @@ function FeedCard({
         ref={stageRef}
         className={
           item.youtubeId || item.embedUrl
-            ? "relative w-full shrink-0 overflow-hidden rounded-xl [aspect-ratio:16/9] @container md:h-auto md:w-[min(calc((100dvh-2rem)*16/9),94vw)] md:rounded-lg md:border md:border-white/10 md:shadow-2xl"
+            ? "relative w-full shrink-0 overflow-hidden rounded-xl [aspect-ratio:16/9] @container md:h-auto md:w-[min(calc((100dvh-2rem)*16/9),94%)] md:rounded-lg md:border md:border-white/10 md:shadow-2xl"
             : "relative h-[100dvh] w-full overflow-hidden @container md:h-auto md:w-[min(calc((100dvh-2rem)*9/16),92vw)] md:shrink-0 md:rounded-lg md:border md:border-white/10 md:shadow-2xl md:[aspect-ratio:9/16] 2xl:w-[min(calc((100dvh-3rem)*9/16),92vw)]"
         }
       >
@@ -1195,7 +1195,7 @@ function FeedCard({
             data-feed-subtitle
             className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
             style={{
-              bottom: `max(calc(env(safe-area-inset-bottom) + ${episode ? "9.5rem" : "7.5rem"} + var(--feed-info-height, 8rem) + 1rem), ${isLandscape ? "calc(50% - 31vw)" : `${subtitlePosition}%`})`,
+              bottom: `max(calc(env(safe-area-inset-bottom) + ${episode ? "10rem" : "7.5rem"} + var(--feed-info-height, 8rem) + 1rem), ${isLandscape ? "calc(50% - 31vw)" : `${subtitlePosition}%`})`,
               fontSize: `${subtitleSize}px`,
             }}
           >
@@ -1234,7 +1234,7 @@ function FeedCard({
       {/* Right action rail — floating icon buttons that fade with everything else */}
       <div
         data-feed-rail
-        className={`absolute right-2 z-30 flex w-12 flex-col items-center gap-4 transition-opacity duration-500 ${chromeCls}`}
+        className={`absolute right-2 z-30 flex w-12 max-h-[calc(100dvh-14rem)] overflow-y-auto [scrollbar-width:none] flex-col items-center gap-2 md:gap-4 transition-opacity duration-500 ${chromeCls}`}
         style={{ bottom: "calc(env(safe-area-inset-bottom) + 10rem)" }}
       >
         <Button variant="ghost" type="button" onClick={onMute} title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} className={railBtn}>
@@ -1376,8 +1376,8 @@ function FeedCard({
       <div
         ref={infoRef}
         data-feed-info
-        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-16 transition-opacity duration-500 ${chromeCls}`}
-        style={{ bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }}
+        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-20 md:pr-16 transition-opacity duration-500 ${chromeCls}`}
+        style={{ bottom: episode ? "calc(env(safe-area-inset-bottom) + 10rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }}
       >
         <div className="feed-text-contrast">
         {item.projectId && item.projectTitle && <Link to="/project/$id" params={{ id: item.projectId }} className="pointer-events-auto mb-2 inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/35 px-2.5 py-1 text-[11px] font-semibold text-feed-ink">#{item.projectTitle}</Link>}

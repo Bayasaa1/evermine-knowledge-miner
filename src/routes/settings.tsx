@@ -126,19 +126,20 @@ function SettingsPage() {
   const back = () => { if (search.panel) void navigate({ search: {} }); else void navigate({ to: "/profile" }); };
 
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
+    <div className="max-lg:h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] max-lg:overflow-y-auto lg:min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
       <header className="sticky top-0 z-20 flex items-center gap-2 bg-background/95 px-2 py-2 backdrop-blur">
         <button type="button" onClick={back} aria-label={t.back} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 truncate text-base font-semibold">{panelTitle}</h1>
       </header>
-      <div className="mx-auto max-w-2xl px-4">
+      <div className="mx-auto max-w-5xl px-4">
         {!search.panel && <>
           <label className="relative mt-1 block">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} className="h-10 w-full rounded-xl bg-muted pl-9 pr-3 text-base outline-hidden placeholder:text-muted-foreground" />
           </label>
           {filtered.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t.none}</p>}
-          {filtered.map((s) => <section key={s.title} className="mt-5">
+          <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+          {filtered.map((s) => <section key={s.title} className="min-w-0 rounded-2xl border bg-card p-3">
             <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.title}</h2>
                 <div className="divide-y divide-border overflow-visible rounded-xl border border-border/60 bg-card">
               {s.rows.map((r) => {
@@ -150,6 +151,7 @@ function SettingsPage() {
               })}
             </div>
           </section>)}
+          </div>
           <div className="mt-5"><ThemeSwitcher /></div>
         </>}
         {search.panel === "connectors" && <Suspense fallback={null}><div className="mt-2"><ConnectorsHub /></div></Suspense>}

@@ -28,8 +28,8 @@ export const Route = createFileRoute("/mining")({
 function MiningPage() {
   const { lang } = useLang();
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
+      <div className="mx-auto max-w-5xl px-4 py-8">
         <h1 className="sr-only">
           {lang === "mn"
             ? "Олборлолтын явц"

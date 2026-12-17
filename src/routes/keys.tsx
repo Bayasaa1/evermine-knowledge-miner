@@ -108,8 +108,8 @@ function KeysPage() {
   const t = pickCopy(copy, lang);
 
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="mx-auto max-w-3xl px-4 py-8">
+    <div className="max-lg:h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] max-lg:overflow-y-auto lg:min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
+      <div className="mx-auto max-w-5xl px-4 py-8">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <KeyRound className="h-5 w-5" />

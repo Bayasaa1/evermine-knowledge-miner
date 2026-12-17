@@ -1824,7 +1824,7 @@ function Index() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       {/* Main workspace */}
-      <main className="min-h-screen min-w-0 pb-36">
+      <main className="mx-auto min-w-0 max-w-5xl h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] overflow-y-auto lg:h-auto lg:min-h-screen lg:overflow-visible pb-28 lg:pb-12">
         {/* Header */}
         <header className="sticky top-0 z-30 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5 lg:px-8 xl:px-10">
           <div className="flex min-w-0 items-center justify-between gap-3">

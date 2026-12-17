@@ -199,7 +199,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
   }, [hasGeminiKey, isAuthenticated, lang, loadAccountKeys, navigate, step]);
 
   return (
-    <section className="mx-auto w-full max-w-3xl space-y-6">
+    <section className={`mx-auto w-full max-w-3xl ${step === 1 ? "space-y-3 sm:space-y-6" : "space-y-6"}`}>
       <ol className="flex items-center gap-2">
         {visible.map((n, i) => (
           <li key={n} className="flex flex-1 items-center gap-2">
@@ -228,7 +228,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
 
       {step === 1 && (
         <StepShell title={t("step1Title")} sub={t("step1Sub")}>
-          <div className="space-y-4">
+          <div className="max-sm:[&>div]:gap-2 max-sm:[&>div>button]:py-2">
             <StepCategory lang={lang} value={category} onChange={changeCategory} />
           </div>
         </StepShell>
@@ -307,7 +307,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       )}
 
 
-      <div className="flex items-center justify-between pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 scroll-mb-28 lg:scroll-mb-12">
         <button
           type="button"
           onClick={() => setStep(visible[Math.max(0, position - 1)] ?? 1)}

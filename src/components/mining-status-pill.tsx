@@ -58,7 +58,7 @@ export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: 
     <Link
       to="/mining"
       style={onFeed ? { top: "calc(3.5rem + env(safe-area-inset-top))" } : { bottom: "calc(76px + env(safe-area-inset-bottom))" }}
-      className={`fixed inset-x-0 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-primary/40 bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-xl ${onFeed ? "text-[10px]" : ""}`}
+      className={`fixed inset-x-0 lg:left-60 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-primary/40 bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-xl ${onFeed ? "text-[10px]" : "lg:!bottom-2"}`}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
       {live.filter((j) => j.status === "running").length} {label} · {live.filter((j) => j.status !== "running").length} {pickCopy({ en: "waiting", mn: "дараалалд", ko: "대기" }, lang)}

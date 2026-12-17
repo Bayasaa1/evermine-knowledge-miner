@@ -273,15 +273,15 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
   const personaProjects = projects.filter((p) => p.personaId === personaId);
 
   return (
-    <section className="mb-6 rounded-xl border border-border bg-card p-4 sm:p-5">
-      <div className="flex gap-1 rounded-xl bg-muted p-1">
+    <section className="mb-6 rounded-xl border border-border bg-card p-3 sm:p-5">
+      <div className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1">
         {tabs.map(([id, label]) => (
           <button key={id} type="button" disabled={busy || recording} onClick={() => {
             if (id === "youtube" && onYoutubeSelect) { onYoutubeSelect(); return; }
             setTab(id); setError("");
           }}
-            className={`flex-1 rounded-lg px-2 py-2 text-xs sm:text-sm ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
-            {label}
+            className={`flex-auto whitespace-nowrap rounded-lg px-1 py-2 text-[11px] sm:text-sm ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            <span className="sm:hidden">{label.replace(/^\S+\s+/, "")}</span><span className="hidden sm:inline">{label}</span>
           </button>
         ))}
       </div>

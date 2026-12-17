@@ -1253,14 +1253,14 @@ export function AiKeysCard({
                 <ul className="mt-2 space-y-1.5">
                   {suggestions.map((p) => (
                     <li key={p.id} className="flex items-center gap-2">
-                      <span className="flex-1">
+                      <span className="min-w-0 flex-1 break-words">
                         <span className="text-xs font-medium text-foreground">{p.label}</span>
                         <span
-                          className={`ml-1.5 rounded px-1 py-px text-[10px] font-semibold uppercase ${p.paid ? "bg-amber-500/15 text-amber-500" : "bg-emerald-500/15 text-emerald-500"}`}
+                          className={`ml-1.5 inline-block whitespace-nowrap rounded px-1 py-px text-[10px] font-semibold uppercase ${p.paid ? "bg-amber-500/15 text-amber-500" : "bg-emerald-500/15 text-emerald-500"}`}
                         >
                           {p.paid ? t.paidTag : t.freeTag}
                         </span>
-                        <span className="ml-1.5 text-[11px] text-muted-foreground">{p.good}</span>
+                        <span className="mt-1 block text-[11px] text-muted-foreground">{p.good}</span>
                       </span>
                       <button
                         type="button"
@@ -1269,7 +1269,7 @@ export function AiKeysCard({
                           openMode(p.paid ? "paid" : "free");
                           setProvider(p.id);
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
                       >
                         <Plus className="h-3 w-3" /> {t.teamAdd}
                       </button>

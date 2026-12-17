@@ -1,5 +1,8 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Phase 3 responsive workspace (2026-12-17)
+Desktop sidebar at lg, mobile dock clearance, media background controls, responsive studio and signed-out cards. Local signed-out visual audit passed 22/22 at 360x800 and 1440x900 after separating episode dots from scrubber and reserving mobile scroll space. TypeScript and build passed, 635 tests passed, 6 skipped. Existing unrelated mining changes remain local.
+
 ## App Coherence, Wiring, Notification, Desktop i18n & Deduplication Overhaul (Phases 1–4) complete on main (2026-12-17)
 
 - **Active Codex Model Verified:** `codex-cli 0.178.0` executed all implementation phases (`Phase 2` `16b89a9e`, `Phase 3` `562e6c40`) with explicit `-m gpt-6.3-astra` (`~/.codex/config.toml` has no default top-level `model`, so `-m gpt-6.3-astra` is passed explicitly).

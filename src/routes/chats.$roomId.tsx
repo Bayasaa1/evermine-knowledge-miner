@@ -1,3 +1,4 @@
+import { GuestCard } from "@/components/guest-card";
 import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -283,7 +284,7 @@ function RoomPage() {
   const { lang } = useLang();
   const t = pickCopy(COPY, lang);
   const x = pickCopy(EXTRA, lang);
-  const { userId, profile } = useAuth();
+  const { userId, profile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [room, setRoom] = useState<Room | null>(null);
   const [members, setMembers] = useState<RoomMember[]>([]);
@@ -693,6 +694,9 @@ function RoomPage() {
       }
     }
   };
+  if (!userId && !authLoading) {
+    return <main className="min-h-screen pb-28 lg:pb-12"><GuestCard page="chats" /></main>;
+  }
   if (!loaded)
     return (
       <main className="flex min-h-screen items-center justify-center bg-background">
@@ -734,7 +738,7 @@ function RoomPage() {
   );
 
   return (
-    <main className="flex h-[100dvh] flex-col bg-background text-foreground">
+    <main className="mx-auto flex h-[100dvh] max-w-5xl flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link
           to="/chats"

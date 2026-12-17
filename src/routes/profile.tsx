@@ -1,3 +1,4 @@
+import { GuestCard } from "@/components/guest-card";
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,14 +93,14 @@ function ProfilePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-28 text-foreground">
+    <div className="min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
       <header className="sticky top-0 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-background/95 px-2 py-1.5 backdrop-blur">
         <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
         <h1 className="truncate text-center text-base font-semibold">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
         <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
       </header>
-      <div className="mx-auto max-w-2xl">
-        {!isAuthenticated ? <p className="px-4 py-16 text-center text-sm text-muted-foreground">{t.guest}</p> : <>
+      <div className="mx-auto max-w-5xl">
+        {!isAuthenticated ? <GuestCard page="profile" description={t.guest} /> : <>
           <section className="px-4 pt-2">
             <div className="flex items-center gap-5">
               {profile && <StoryAvatar userId={profile.id} name={ownerName} src={ownerAvatar} owner className="size-20 shrink-0 text-xl font-semibold" onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} />}

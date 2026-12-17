@@ -257,8 +257,10 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ImageAccountContext.Provider value={imageAccount}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-      {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav lang={lang} />}
+      <div className={`min-h-screen w-full ${showNav ? "lg:pl-60" : ""}`}>
+        <Outlet />
+      </div>
+      {showNav && <BottomNav lang={lang} />}
       <DiagnosticChatHost />
       <CheckoutHost />
       <ChatHeads />

@@ -57,10 +57,10 @@ export function SearchResults({ hits, discover = false, onOpen, onTopic }: {
     if (!items.length) return null;
     return <section key={kind} aria-label={t[kind]}>
       {!discover && <h2 className="mb-3 text-base font-semibold text-foreground">{t[kind]}</h2>}
-      <div className={kind === "videos" ? `grid grid-cols-2 gap-2 ${discover ? "sm:grid-cols-3" : ""}` : kind === "topics" ? "flex flex-wrap gap-2" : "space-y-3"}>
+      <div className={kind === "videos" ? "grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4" : kind === "topics" ? "flex flex-wrap gap-2" : "space-y-3"}>
         {items.map((hit) => kind === "topics" ? <Button key={hit.id} variant="secondary" size="sm" className="h-auto max-w-full whitespace-normal rounded-full" onClick={() => onTopic(hit.title)}>
           <Tag /><Localized text={hit.title} /><span className="text-muted-foreground">{hit.subtitle} {t.videos}</span>
-        </Button> : kind === "videos" ? <article key={hit.id} className="min-w-0 pb-3">
+        </Button> : kind === "videos" ? <article key={hit.id} className="min-w-0 rounded-xl border border-border bg-card p-2">
           <Button variant="ghost" onClick={() => onOpen(hit)} className="h-auto w-full flex-col items-start gap-2 whitespace-normal p-0 text-left hover:bg-transparent">
             <Thumbnail hit={hit} />
             <span className="line-clamp-2 min-h-10 w-full break-words text-sm font-medium leading-5"><Localized text={hit.title} /></span>
