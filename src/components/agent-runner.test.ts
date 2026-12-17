@@ -95,14 +95,14 @@ describe("agent-runner", () => {
     assert.match(toolSummary, /Alpha/);
   });
 
-  test("EN, MN, and KO nested copy maps and 5 quick playbooks are complete", () => {
+  test("EN, MN, and KO nested copy maps and 6 quick playbooks are complete", () => {
     for (const group of ["status", "stepKind", "playbooks"] as const) {
       const enKeys = Object.keys(AGENT_RUNNER_COPY.en[group]).sort();
       assert.deepEqual(Object.keys(AGENT_RUNNER_COPY.mn[group]).sort(), enKeys);
       assert.deepEqual(Object.keys(AGENT_RUNNER_COPY.ko[group]).sort(), enKeys);
     }
     const ids = Object.keys(AGENT_PLAYBOOK_PROMPTS) as PlaybookId[];
-    assert.equal(ids.length, 5);
+    assert.equal(ids.length, 6);
     for (const id of ids) {
       for (const lang of ["en", "mn", "ko"] as const) {
         assert.ok(playbookGoal(id, lang).length > 20);

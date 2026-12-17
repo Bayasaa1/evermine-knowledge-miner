@@ -53,6 +53,7 @@ export type ConnectorDraft = {
   authType: ConnectorAuthType;
   authHeaderName: string;
   authSecret: string;
+  autoApprove?: boolean | undefined;
 };
 
 export const EMPTY_CONNECTOR_DRAFT: ConnectorDraft = {
@@ -62,6 +63,7 @@ export const EMPTY_CONNECTOR_DRAFT: ConnectorDraft = {
   authType: "none",
   authHeaderName: "X-API-Key",
   authSecret: "",
+  autoApprove: false,
 };
 
 export const CONNECTOR_COPY = {
@@ -81,10 +83,20 @@ export const CONNECTOR_COPY = {
     presetsSub: "Click a template to prefill safe defaults.",
     presetDesc: {
       notion_mcp: "Connect a Notion MCP server with Bearer auth.",
+      sheets_mcp: "Connect Excel or Google Sheets via Zapier/n8n/Composio MCP.",
+      figma_mcp: "Read designs, components & tokens via Figma MCP.",
+      github_linear_mcp: "Manage repos, PRs, or issues via GitHub/Linear MCP.",
+      automation_mcp: "Trigger workflows across n8n, Zapier, or Make MCP.",
       slack_discord_webhook: "Send approved updates with HMAC-SHA256 signing.",
       generic_mcp: "Any HTTPS JSON-RPC 2.0 MCP tool server.",
       docs_allowlist: "Read-only public docs or JSON API URLs.",
     },
+    execModeLabel: "Execution Mode",
+    execModeSafe: "Ask before write (Safe)",
+    execModeTrusted: "Trusted Auto-Run",
+    execModeHint:
+      "Safe asks before writes. Trusted Auto-Run lets external tools execute continuously (human chat messages still ask approval).",
+    autoRunUpdatedToast: "Execution mode updated",
     name: "Connector name",
     namePh: "e.g. Notion MCP or Team Webhook",
     kind: "Type",
@@ -156,10 +168,20 @@ export const CONNECTOR_COPY = {
     presetsSub: "Загвар дээр дарж аюулгүй тохиргоог шууд бөглөнө үү.",
     presetDesc: {
       notion_mcp: "Bearer токеноор Notion MCP сервер холбох.",
+      sheets_mcp: "Zapier/n8n/Composio MCP-ээр Excel эсвэл Google Sheets холбох.",
+      figma_mcp: "Figma MCP-ээр дизайн, компонент ба token унших.",
+      github_linear_mcp: "GitHub/Linear MCP-ээр репо, PR болон даалгавар удирдах.",
+      automation_mcp: "n8n, Zapier эсвэл Make MCP урсгал ажиллуулах.",
       slack_discord_webhook: "HMAC-SHA256 гарын үсэгтэй зөвшөөрөлт мэдэгдэл илгээх.",
       generic_mcp: "Дурын HTTPS JSON-RPC 2.0 MCP сервер.",
       docs_allowlist: "Зөвхөн унших нийтийн баримт бичиг эсвэл JSON API.",
     },
+    execModeLabel: "Гүйцэтгэх горим",
+    execModeSafe: "Бичихийн өмнө асуух (Аюулгүй)",
+    execModeTrusted: "Итгэмжлэгдсэн Auto-Run",
+    execModeHint:
+      "Аюулгүй горим бичих бүрт зөвшөөрөл асууна. Auto-Run гадаад хэрэгслүүдийг шууд гүйцэтгэнэ (хүний чат өрөөнд бичих бол заавал асуусаар байна).",
+    autoRunUpdatedToast: "Гүйцэтгэх горим шинэчлэгдлээ",
     name: "Холбогчийн нэр",
     namePh: "Жнь: Notion MCP эсвэл Багийн Webhook",
     kind: "Төрөл",
@@ -231,10 +253,20 @@ export const CONNECTOR_COPY = {
     presetsSub: "템플릿을 눌러 안전한 기본값을 자동으로 채우세요.",
     presetDesc: {
       notion_mcp: "Bearer 토큰으로 Notion MCP 서버를 연결합니다.",
+      sheets_mcp: "Zapier/n8n/Composio MCP로 Excel 및 Google Sheets를 연결합니다.",
+      figma_mcp: "Figma MCP로 디자인, 컴포넌트, 토큰을 읽어옵니다.",
+      github_linear_mcp: "GitHub/Linear MCP로 저장소, PR, 이슈를 관리합니다.",
+      automation_mcp: "n8n, Zapier 또는 Make MCP 워크플로를 실행합니다.",
       slack_discord_webhook: "HMAC-SHA256 서명으로 승인된 알림을 전송합니다.",
       generic_mcp: "모든 HTTPS JSON-RPC 2.0 MCP 도구 서버.",
       docs_allowlist: "읽기 전용 공개 문서 또는 JSON API URL.",
     },
+    execModeLabel: "실행 모드",
+    execModeSafe: "쓰기 전 승인 요청 (안전)",
+    execModeTrusted: "신뢰된 자동 실행 (Auto-Run)",
+    execModeHint:
+      "안전 모드는 쓰기 전마다 확인합니다. 자동 실행은 외부 도구를 멈춤 없이 실행합니다(단, 사람 채팅방 전송은 항상 승인 필요).",
+    autoRunUpdatedToast: "실행 모드가 업데이트되었습니다",
     name: "커넥터 이름",
     namePh: "예: Notion MCP 또는 팀 웹훅",
     kind: "유형",
@@ -342,6 +374,7 @@ export function buildConnectorPayload(draft: ConnectorDraft, editingId?: string 
     kind: draft.kind,
     endpointUrl: draft.endpointUrl.trim(),
     authType: draft.authType,
+    autoApprove: Boolean(draft.autoApprove),
     ...(draft.authType === "header"
       ? { authHeaderName: draft.authHeaderName.trim() }
       : { authHeaderName: null }),
@@ -394,6 +427,7 @@ export function draftFromPreset(preset: ConnectorPreset): ConnectorDraft {
     authType: preset.authType,
     authHeaderName: preset.authHeaderName ?? "X-API-Key",
     authSecret: "",
+    autoApprove: false,
   };
 }
 
@@ -486,6 +520,7 @@ export function ConnectorsHub() {
       authType: c.authType,
       authHeaderName: c.authHeaderName ?? "X-API-Key",
       authSecret: "",
+      autoApprove: Boolean(c.autoApprove),
     });
     setFormOpen(true);
   };
@@ -536,6 +571,25 @@ export function ConnectorsHub() {
       };
       if (!res.ok || !data.connector) throw new Error(data.error ?? "Failed to update connector");
       setConnectors((prev) => prev.map((x) => (x.id === c.id ? data.connector! : x)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to update connector");
+    }
+  };
+
+  const toggleAutoApprove = async (c: ConnectorView, autoApprove: boolean) => {
+    try {
+      const res = await apiFetch("/api/connectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggleAutoApprove", id: c.id, autoApprove }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        connector?: ConnectorView;
+        error?: string;
+      };
+      if (!res.ok || !data.connector) throw new Error(data.error ?? "Failed to update connector");
+      setConnectors((prev) => prev.map((x) => (x.id === c.id ? data.connector! : x)));
+      toast.success(t.autoRunUpdatedToast);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update connector");
     }
@@ -788,6 +842,35 @@ export function ConnectorsHub() {
             </label>
           )}
 
+          <div className="space-y-1.5 rounded-lg border border-border/80 bg-background/60 p-2.5">
+            <p className="text-xs font-medium text-foreground">{t.execModeLabel}</p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setDraft((d) => ({ ...d, autoApprove: false }))}
+                className={`rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                  !draft.autoApprove
+                    ? "border-primary bg-primary/10 font-medium text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.execModeSafe}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraft((d) => ({ ...d, autoApprove: true }))}
+                className={`rounded-lg border px-2.5 py-2 text-left text-xs transition-colors ${
+                  draft.autoApprove
+                    ? "border-amber-500/60 bg-amber-500/10 font-medium text-amber-600 dark:text-amber-400"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.execModeTrusted}
+              </button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">{t.execModeHint}</p>
+          </div>
+
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button
               type="button"
@@ -858,6 +941,15 @@ export function ConnectorsHub() {
                             {t.discoveredTools(diag.toolCount)}
                           </span>
                         )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            c.autoApprove
+                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                              : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
+                        </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {c.endpointUrl}
@@ -913,42 +1005,56 @@ export function ConnectorsHub() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border/60 pt-2">
-                  <Button
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                  <button
                     type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={testingId === c.id}
-                    onClick={() => void runTest(c)}
-                    className="h-8 gap-1 text-xs"
+                    onClick={() => void toggleAutoApprove(c, !c.autoApprove)}
+                    title={t.execModeHint}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                      c.autoApprove
+                        ? "border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                    }`}
                   >
-                    {testingId === c.id ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="size-3.5" />
-                    )}
-                    {testingId === c.id ? t.testing : t.test}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => startEdit(c)}
-                    className="h-8 px-2 text-xs"
-                    aria-label={t.edit}
-                  >
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setDeleteTarget(c)}
-                    className="h-8 px-2 text-xs text-destructive hover:text-destructive"
-                    aria-label={t.deleteConfirm}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
+                    {t.execModeLabel}: {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={testingId === c.id}
+                      onClick={() => void runTest(c)}
+                      className="h-8 gap-1 text-xs"
+                    >
+                      {testingId === c.id ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-3.5" />
+                      )}
+                      {testingId === c.id ? t.testing : t.test}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => startEdit(c)}
+                      className="h-8 px-2 text-xs"
+                      aria-label={t.edit}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setDeleteTarget(c)}
+                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                      aria-label={t.deleteConfirm}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </div>
                 </div>
               </div>
             );

@@ -67,6 +67,15 @@ export const Route = createFileRoute("/api/agent-run")({
           const connectorIds = Array.isArray(body["connectorIds"])
             ? body["connectorIds"].filter((id): id is string => typeof id === "string")
             : undefined;
+          const selectedMindIds = body["selectedMindIds"];
+          if (
+            (action === "start" || action === "rerun") &&
+            selectedMindIds !== undefined &&
+            (!Array.isArray(selectedMindIds) ||
+              selectedMindIds.length > 4 ||
+              selectedMindIds.some((id) => typeof id !== "string" || !id.trim()))
+          )
+            return Response.json({ error: "Invalid Mind selection" }, { status: 400 });
           if (action === "start") {
             const goal = typeof body["goal"] === "string" ? body["goal"].trim() : "";
             if (!goal) {
@@ -79,6 +88,7 @@ export const Route = createFileRoute("/api/agent-run")({
               goal,
               operatorMindId,
               connectorIds,
+              selectedMindIds: selectedMindIds as string[] | undefined,
               lang,
             });
             return Response.json(bundle, { status: 201 });
@@ -94,6 +104,7 @@ export const Route = createFileRoute("/api/agent-run")({
               ...selection,
               lang,
               connectorIds,
+              selectedMindIds: selectedMindIds as string[] | undefined,
             });
             return Response.json(bundle, { status: 201 });
           }
@@ -138,8 +149,7 @@ export const Route = createFileRoute("/api/agent-run")({
           }
 
           if (action === "cancel") {
-            const runsDb = await import("@/lib/agent-runs-db.server");
-            const run = await runsDb.cancelAgentRun(auth.userId, runId);
+            const run = await agent.cancelAutonomousRun(auth.userId, runId);
             if (!run) {
               return Response.json({ error: "Agent run not found" }, { status: 404 });
             }

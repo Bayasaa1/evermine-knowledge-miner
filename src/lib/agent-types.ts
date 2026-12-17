@@ -16,6 +16,7 @@ export type ConnectorToolDef = {
 };
 
 export type ConnectorView = {
+  autoApprove?: boolean | undefined;
   id: string;
   kind: ConnectorKind;
   name: string;
@@ -60,6 +61,7 @@ export type PendingApproval = {
 };
 
 export type AgentRunView = {
+  selectedMindIds?: string[] | undefined;
   stepCount?: number | undefined;
   id: string;
   operatorMindId: string;

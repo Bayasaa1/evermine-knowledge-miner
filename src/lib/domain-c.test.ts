@@ -131,6 +131,7 @@ const connector: ConnectorExecutionRecord = {
   authType: "none",
   authSecret: null,
   authHeaderName: null,
+  autoApprove: false,
   allowedTools: [],
   kind: "webhook",
 };

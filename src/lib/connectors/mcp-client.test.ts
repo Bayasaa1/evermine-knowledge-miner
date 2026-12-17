@@ -12,6 +12,7 @@ const mcpConnector: ConnectorExecutionRecord = {
   authType: "bearer",
   authHeaderName: null,
   authSecret: "mcp-secret-token",
+  autoApprove: false,
   allowedTools: [],
   enabled: true,
 };

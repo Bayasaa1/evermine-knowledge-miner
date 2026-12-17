@@ -25,6 +25,7 @@ export type ConnectorExecutionRecord = {
   authType: ConnectorAuthType;
   authHeaderName: string | null;
   authSecret: string | null;
+  autoApprove: boolean;
   allowedTools: ConnectorToolDef[];
   enabled: boolean;
 };
@@ -36,6 +37,7 @@ export type CreateConnectorInput = {
   authType?: ConnectorAuthType | undefined;
   authHeaderName?: string | null | undefined;
   authSecret?: string | null | undefined;
+  autoApprove?: boolean | undefined;
   allowedTools?: ConnectorToolDef[] | undefined;
   enabled?: boolean | undefined;
 };
@@ -47,6 +49,7 @@ export type UpdateConnectorInput = {
   authType?: ConnectorAuthType | undefined;
   authHeaderName?: string | null | undefined;
   authSecret?: string | null | undefined;
+  autoApprove?: boolean | undefined;
   allowedTools?: ConnectorToolDef[] | undefined;
   enabled?: boolean | undefined;
 };
@@ -73,6 +76,25 @@ export function maskConnectorSecret(secret: string | null | undefined): string |
   if (!trimmed) return null;
   if (trimmed.length <= 4) return "••••";
   return `••••${trimmed.slice(-4)}`;
+}
+
+export function extractConnectorAutoApprove(raw: unknown): boolean {
+  return (
+    Array.isArray(raw) &&
+    raw.some(
+      (entry) =>
+        entry && typeof entry === "object" && entry.__config === true && entry.autoApprove === true,
+    )
+  );
+}
+
+export function packAllowedToolsWithConfig(
+  tools: ConnectorToolDef[],
+  autoApprove: boolean,
+): NonNullable<Json> {
+  const clean = parseConnectorTools(tools) as unknown as Json[];
+  if (autoApprove === true) clean.push({ __config: true, autoApprove: true });
+  return clean;
 }
 
 export function parseConnectorTools(raw: unknown): ConnectorToolDef[] {
@@ -144,6 +166,7 @@ export function toConnectorView(row: ConnectorRow): ConnectorView {
     authHeaderName: row.auth_header_name,
     hasSecret: Boolean(mask),
     secretMask: mask,
+    autoApprove: extractConnectorAutoApprove(row.allowed_tools),
     allowedTools: parseConnectorTools(row.allowed_tools),
     enabled: row.enabled,
     lastTestedAt: row.last_tested_at,
@@ -166,6 +189,7 @@ function toExecutionRecord(row: ConnectorRow): ConnectorExecutionRecord {
       : "none") as ConnectorAuthType,
     authHeaderName: row.auth_header_name,
     authSecret: row.auth_secret,
+    autoApprove: extractConnectorAutoApprove(row.allowed_tools),
     allowedTools: parseConnectorTools(row.allowed_tools),
     enabled: row.enabled,
   };
@@ -234,6 +258,7 @@ export async function listConnectorsForExecution(
 export async function createUserConnector(
   userId: string,
   input: CreateConnectorInput,
+  getDb = db,
 ): Promise<ConnectorView> {
   if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
   const kind = normalizeConnectorKind(input.kind);
@@ -251,7 +276,7 @@ export async function createUserConnector(
       : input.authSecret.trim().slice(0, 4000) || null;
   const allowedTools = parseConnectorTools(input.allowedTools ?? []);
 
-  const sb = await db();
+  const sb = await getDb();
   const { data, error } = await sb
     .from("user_connectors")
     .insert({
@@ -262,7 +287,7 @@ export async function createUserConnector(
       auth_type: authType,
       auth_header_name: authHeaderName,
       auth_secret: authSecret,
-      allowed_tools: allowedTools as unknown as NonNullable<Json>,
+      allowed_tools: packAllowedToolsWithConfig(allowedTools, input.autoApprove === true),
       enabled: input.enabled ?? true,
     })
     .select("*")
@@ -334,8 +359,11 @@ export async function updateUserConnector(
       patch.last_tested_at = null;
     }
   }
-  if (input.allowedTools !== undefined) {
-    patch.allowed_tools = parseConnectorTools(input.allowedTools) as unknown as NonNullable<Json>;
+  if (input.allowedTools !== undefined || input.autoApprove !== undefined) {
+    patch.allowed_tools = packAllowedToolsWithConfig(
+      input.allowedTools ?? parseConnectorTools(existing.allowed_tools),
+      input.autoApprove ?? extractConnectorAutoApprove(existing.allowed_tools),
+    );
   }
   if (input.enabled !== undefined) {
     patch.enabled = Boolean(input.enabled);
@@ -350,6 +378,15 @@ export async function updateUserConnector(
     .single();
   if (error) throw new Error("Connector database request failed.");
   return toConnectorView(data);
+}
+
+export function setConnectorAutoApprove(
+  userId: string,
+  id: string,
+  autoApprove: boolean,
+  getDb = db,
+) {
+  return updateUserConnector(userId, { id, autoApprove }, getDb);
 }
 
 export async function setConnectorEnabled(
@@ -373,17 +410,30 @@ export async function recordConnectorHealth(
   status: "ok" | "error",
   errorMessage?: string | null,
   tools?: ConnectorToolDef[],
+  getDb = db,
 ): Promise<ConnectorView | null> {
   if (!isValidUuid(userId) || !isValidUuid(id)) return null;
-  const sb = await db();
-  const patch = connectorHealthPatch(status, errorMessage, tools);
-  const { data, error } = await sb
-    .from("user_connectors")
-    .update(patch)
-    .eq("id", id)
-    .eq("user_id", userId)
-    .select("*")
-    .maybeSingle();
+  const sb = await getDb();
+  const patch = connectorHealthPatch(status, errorMessage);
+  let revision: string | undefined;
+  if (tools) {
+    const { data: row, error } = await sb
+      .from("user_connectors")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw new Error("Connector database request failed.");
+    if (!row) return null;
+    revision = row.updated_at;
+    patch.allowed_tools = packAllowedToolsWithConfig(
+      tools,
+      extractConnectorAutoApprove(row.allowed_tools),
+    );
+  }
+  const query = sb.from("user_connectors").update(patch).eq("id", id).eq("user_id", userId);
+  if (revision) query.eq("updated_at", revision);
+  const { data, error } = await query.select("*").maybeSingle();
   if (error) throw new Error("Connector database request failed.");
   return data ? toConnectorView(data) : null;
 }

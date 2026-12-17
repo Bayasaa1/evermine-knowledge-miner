@@ -58,8 +58,12 @@ export const AGENT_RUNNER_COPY = {
     history: "Recent runs",
     rerun: "Re-run",
     noRuns: "No agent runs yet.",
+    guidedBy: (n: number) => `Guided by ${n} Mind${n === 1 ? "" : "s"}`,
+    autoRunTag: "Auto-Run",
+    autoRunConnectors: "Auto-Run Connectors",
     playbooksTitle: "Quick Playbooks (1-click)",
     playbooks: {
+      execute_with_minds: "Apply Mind framework to my tools",
       summarize_chats: "Summarize my recent chats",
       compare_minds: "Compare 2 Minds",
       search_vault: "Search my Vault & synthesize",
@@ -114,8 +118,12 @@ export const AGENT_RUNNER_COPY = {
     history: "Сүүлийн гүйцэтгэлүүд",
     rerun: "Дахин ажиллуулах",
     noRuns: "Одоогоор агентын гүйцэтгэл алга.",
+    guidedBy: (n: number) => `${n} Mind-аар удирдуулж байна`,
+    autoRunTag: "Auto-Run",
+    autoRunConnectors: "Auto-Run Холбогчид",
     playbooksTitle: "Түргэн загварууд (1 дарж эхлүүлэх)",
     playbooks: {
+      execute_with_minds: "Сонгосон Mind-аар хэрэгсэл дээр ажиллах",
       summarize_chats: "Сүүлийн чатуудыг дүгнэх",
       compare_minds: "2 Mind харьцуулах",
       search_vault: "Vault-аас хайж нэгтгэх",
@@ -170,8 +178,12 @@ export const AGENT_RUNNER_COPY = {
     history: "최근 실행",
     rerun: "다시 실행",
     noRuns: "아직 에이전트 실행 기록이 없습니다.",
+    guidedBy: (n: number) => `마인드 ${n}개 가이드 활성`,
+    autoRunTag: "자동 실행",
+    autoRunConnectors: "자동 실행 커넥터",
     playbooksTitle: "빠른 플레이북 (원클릭)",
     playbooks: {
+      execute_with_minds: "마인드 프레임워크로 연결 도구 실행",
       summarize_chats: "최근 채팅 요약",
       compare_minds: "2개 마인드 비교",
       search_vault: "내 볼트 검색 및 종합",
@@ -220,9 +232,19 @@ export function canCancelRun(status: AgentRunStatus): boolean {
 }
 
 export type PlaybookId =
-  "summarize_chats" | "compare_minds" | "search_vault" | "mining_health" | "audit_minds";
+  | "execute_with_minds"
+  | "summarize_chats"
+  | "compare_minds"
+  | "search_vault"
+  | "mining_health"
+  | "audit_minds";
 
 export const AGENT_PLAYBOOK_PROMPTS: Record<PlaybookId, { en: string; mn: string; ko: string }> = {
+  execute_with_minds: {
+    en: "Apply the attached Minds' methodology, beliefs, and Vault knowledge to execute this workflow end-to-end across my enabled Connectors without asking unnecessary clarifying questions.",
+    mn: "Хавсаргасан Mind-уудын арга зүй, итгэл үнэмшил болон Vault мэдлэгийг ашиглан идэвхтэй холбогчид дээр эцсийн үр дүнг эхнээс нь дуустал гүйцэтгэ.",
+    ko: "연결된 마인드의 방법론, 신념 및 볼트 지식을 적용해 불필요한 추가 질문 없이 활성 커넥터에서 작업을 끝까지 실행해 주세요.",
+  },
   summarize_chats: {
     en: "List my recent chat rooms, read recent messages in the most active rooms, and summarize key topics, decisions, and open action items.",
     mn: "Миний сүүлийн чат өрөөнүүдийг жагсааж, хамгийн идэвхтэй өрөөнүүдийн мессежүүдийг уншаад гол сэдэв, шийдвэр болон хийх ажлуудыг дүгнэ.",
@@ -296,10 +318,14 @@ export function AgentRunner({
   operatorMindId,
   providerId,
   modelOverride,
+  selectedMindIds,
+  availableMinds,
 }: {
   operatorMindId?: string | undefined;
   providerId?: string | undefined;
   modelOverride?: string | undefined;
+  selectedMindIds?: string[] | undefined;
+  availableMinds?: { mindId: string; name: string }[] | undefined;
 }) {
   const { lang } = useLang();
   const t = pickCopy(AGENT_RUNNER_COPY, lang);
@@ -313,6 +339,7 @@ export function AgentRunner({
   const [activeRun, setActiveRun] = useState<AgentRunView | null>(null);
   const [steps, setSteps] = useState<AgentStepView[]>([]);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [needsKey, setNeedsKey] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(true);
@@ -382,6 +409,11 @@ export function AgentRunner({
           lang,
           ...(providerId ? { providerId } : {}),
           ...(modelOverride?.trim() ? { modelOverride: modelOverride.trim() } : {}),
+          ...(body["action"] === "start" || body["action"] === "rerun"
+            ? selectedMindIds?.length
+              ? { selectedMindIds }
+              : {}
+            : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -423,6 +455,30 @@ export function AgentRunner({
       operatorMindId: activeOperatorId,
       connectorIds: selectedIds,
     });
+  };
+
+  const cancelActiveRun = async (runId: string) => {
+    setCancelling(true);
+    try {
+      const res = await apiFetch("/api/agent-run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel", runId, lang }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        run?: AgentRunView;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? t.requestFailed);
+      if (data.run) {
+        setActiveRun(data.run);
+        setRuns((prev) => [data.run!, ...prev.filter((r) => r.id !== data.run!.id)].slice(0, 20));
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const copyFinalAnswer = async (text: string) => {
@@ -602,6 +658,26 @@ export function AgentRunner({
           className="w-full resize-none rounded-lg border border-border bg-background p-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
         />
 
+        {(selectedMindIds?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+              <Sparkles className="size-3" />
+              {t.guidedBy(selectedMindIds!.length)}:
+            </span>
+            {selectedMindIds!.map((id) => {
+              const name = availableMinds?.find((m) => m.mindId === id)?.name ?? id;
+              return (
+                <span
+                  key={id}
+                  className="rounded-full border border-primary/30 bg-background px-2 py-0.5 text-[10px] font-medium text-foreground"
+                >
+                  {name}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium text-muted-foreground">{t.connectors}</p>
           <div className="flex flex-wrap gap-1.5">
@@ -625,13 +701,41 @@ export function AgentRunner({
                 >
                   <Plug className="size-3" />
                   {c.name}
+                  {c.autoApprove && (
+                    <span className="rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
+                      {t.autoRunTag}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
+          {connectors.some((c) => c.autoApprove && selectedIds.includes(c.id)) && (
+            <p className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+              <Sparkles className="size-2.5" />
+              {t.autoRunConnectors}:{" "}
+              {connectors
+                .filter((c) => c.autoApprove && selectedIds.includes(c.id))
+                .map((c) => c.name)
+                .join(", ")}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          {busy && activeRun && canCancelRun(activeRun.status) && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={cancelling}
+              onClick={() => void cancelActiveRun(activeRun.id)}
+              className="gap-1.5"
+            >
+              <Square className="size-3.5" />
+              {t.cancel}
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
@@ -695,10 +799,10 @@ export function AgentRunner({
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void postAgent({ action: "cancel", runId: activeRun.id })}
-                  className="h-7 gap-1 px-2 text-[11px] text-destructive"
+                  variant="destructive"
+                  disabled={cancelling}
+                  onClick={() => void cancelActiveRun(activeRun.id)}
+                  className="h-7 gap-1 px-2 text-[11px]"
                 >
                   <Square className="size-3" />
                   {t.cancel}

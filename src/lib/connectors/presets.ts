@@ -7,7 +7,14 @@ export function isHmacSignatureHeader(headerName: string | null | undefined): bo
   );
 }
 export type ConnectorPresetId =
-  "notion_mcp" | "slack_discord_webhook" | "generic_mcp" | "docs_allowlist";
+  | "notion_mcp"
+  | "slack_discord_webhook"
+  | "generic_mcp"
+  | "docs_allowlist"
+  | "sheets_mcp"
+  | "figma_mcp"
+  | "github_linear_mcp"
+  | "automation_mcp";
 export type ConnectorPreset = {
   id: ConnectorPresetId;
   name: string;
@@ -52,5 +59,37 @@ export const CONNECTOR_PRESETS: readonly ConnectorPreset[] = [
     urlPlaceholder: "https://docs.example.com/",
     authType: "none",
     badge: "Docs",
+  },
+  {
+    id: "sheets_mcp",
+    name: "Excel / Google Sheets MCP",
+    kind: "mcp_server",
+    urlPlaceholder: "https://mcp.zapier.com/api/mcp/s/.../mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "figma_mcp",
+    name: "Figma MCP",
+    kind: "mcp_server",
+    urlPlaceholder: "https://mcp.figma.com/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "github_linear_mcp",
+    name: "GitHub / Linear MCP",
+    kind: "mcp_server",
+    urlPlaceholder: "https://api.githubcopilot.com/mcp/",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "automation_mcp",
+    name: "n8n / Zapier / Make MCP",
+    kind: "mcp_server",
+    urlPlaceholder: "https://your-n8n.example.com/mcp/...",
+    authType: "bearer",
+    badge: "MCP",
   },
 ];

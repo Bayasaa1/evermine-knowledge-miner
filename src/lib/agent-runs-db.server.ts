@@ -266,6 +266,22 @@ export async function listAgentRunSteps(
   return (data ?? []).map(toAgentStepView);
 }
 
+export function extractSelectedMindIdsFromSteps(steps: AgentStepView[]): string[] {
+  for (const step of steps) {
+    if (step.kind !== "plan") continue;
+    const input = step.inputJson as { meta?: unknown; selectedMindIds?: unknown } | null;
+    if (input?.meta !== "mind_context") continue;
+    const ids = input.selectedMindIds;
+    if (
+      Array.isArray(ids) &&
+      ids.length <= 4 &&
+      ids.every((id) => typeof id === "string" && id.trim())
+    )
+      return [...new Set<string>(ids)];
+  }
+  return [];
+}
+
 export async function loadAgentRunTrace(
   userId: string,
   runId: string,
@@ -274,7 +290,14 @@ export async function loadAgentRunTrace(
   const run = await getAgentRun(userId, runId, getDb);
   if (!run) return null;
   const steps = await listAgentRunSteps(userId, runId, getDb);
-  return { run: { ...run, stepCount: steps.length }, steps };
+  return {
+    run: {
+      ...run,
+      selectedMindIds: extractSelectedMindIdsFromSteps(steps),
+      stepCount: steps.length,
+    },
+    steps,
+  };
 }
 
 export async function claimRunLease(
@@ -384,9 +407,13 @@ export async function claimApprovalTransition(
   return { run: toAgentRunView(data), approval: current.pendingApproval };
 }
 
-export async function cancelAgentRun(userId: string, runId: string): Promise<AgentRunView | null> {
+export async function cancelAgentRun(
+  userId: string,
+  runId: string,
+  getDb = db,
+): Promise<AgentRunView | null> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return null;
-  const sb = await db();
+  const sb = await getDb();
   const { data, error } = await sb
     .from("agent_runs")
     .update({
@@ -402,7 +429,7 @@ export async function cancelAgentRun(userId: string, runId: string): Promise<Age
     .select("*")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? toAgentRunView(data) : await getAgentRun(userId, runId);
+  return data ? toAgentRunView(data) : await getAgentRun(userId, runId, getDb);
 }
 
 export async function appendAgentStep(

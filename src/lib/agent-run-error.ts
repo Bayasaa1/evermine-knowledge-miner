@@ -1,7 +1,7 @@
 export class AgentRunError extends Error {
   constructor(
     message: string,
-    readonly statusCode: 400 | 404 | 409,
+    readonly statusCode: 400 | 403 | 404 | 409,
   ) {
     super(message);
   }

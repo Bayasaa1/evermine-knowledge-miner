@@ -19,6 +19,7 @@ const makeConnector = (
   authType: "bearer",
   authHeaderName: null,
   authSecret: "tok-live-123456",
+  autoApprove: false,
   allowedTools: [],
   enabled: true,
   ...overrides,

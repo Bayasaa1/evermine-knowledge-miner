@@ -28,6 +28,7 @@ const hook: ConnectorExecutionRecord = {
   authHeaderName: HMAC_SIGNATURE_HEADER,
   authSecret: secret,
   enabled: true,
+  autoApprove: false,
   allowedTools: [],
 };
 const fast = { sleep: async () => {} };
@@ -39,6 +40,10 @@ test("preset auth and signing aliases", () => {
       ["slack_discord_webhook", "header"],
       ["generic_mcp", "bearer"],
       ["docs_allowlist", "none"],
+      ["sheets_mcp", "bearer"],
+      ["figma_mcp", "bearer"],
+      ["github_linear_mcp", "bearer"],
+      ["automation_mcp", "bearer"],
     ],
   );
   assert.equal(CONNECTOR_PRESETS[1]?.hmacSigning, true);

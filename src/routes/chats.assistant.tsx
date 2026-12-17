@@ -330,110 +330,104 @@ function AssistantHubPage() {
           </Link>
         </div>
 
-        {mode === "chat" && (
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-muted-foreground">
-                {t.mindPickerLabel}:
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">
+              {t.mindPickerLabel}:
+            </span>
+            {selectedMinds.length === 0 ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-foreground">
+                <Sparkles className="h-3 w-3 text-primary" />
+                {t.generalMode}
               </span>
-              {selectedMinds.length === 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-foreground">
-                  <Sparkles className="h-3 w-3 text-primary" />
-                  {t.generalMode}
-                </span>
-              ) : (
-                selectedMinds.map((m) => (
-                  <span
-                    key={m.mindId}
-                    className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+            ) : (
+              selectedMinds.map((m) => (
+                <span
+                  key={m.mindId}
+                  className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                >
+                  <Bot className="h-3 w-3" />
+                  <span className="max-w-[120px] truncate">{m.name}</span>
+                  <button
+                    type="button"
+                    aria-label={m.name}
+                    onClick={() => handleToggleMind(m.mindId)}
+                    className="rounded-full p-0.5 hover:bg-primary/20"
                   >
-                    <Bot className="h-3 w-3" />
-                    <span className="max-w-[120px] truncate">{m.name}</span>
-                    <button
-                      type="button"
-                      aria-label={m.name}
-                      onClick={() => handleToggleMind(m.mindId)}
-                      className="rounded-full p-0.5 hover:bg-primary/20"
-                    >
-                      <X className="h-2.5 w-2.5" />
-                    </button>
-                  </span>
-                ))
-              )}
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </span>
+              ))
+            )}
 
-              <button
-                type="button"
-                aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen((o) => !o)}
-                className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-foreground hover:bg-muted"
-              >
-                <Plus className="h-3 w-3" />
-                {t.pickMinds}
-                {pickerOpen ? (
-                  <ChevronUp className="h-3 w-3" />
-                ) : (
-                  <ChevronDown className="h-3 w-3" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen((o) => !o)}
+              className="ml-auto inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] text-foreground hover:bg-muted"
+            >
+              <Plus className="h-3 w-3" />
+              {t.pickMinds}
+              {pickerOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            </button>
+          </div>
 
-            {pickerOpen && (
-              <div className="space-y-2 rounded-xl border border-border bg-background p-2.5 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5">
-                    <Search className="h-3.5 w-3.5 text-muted-foreground" />
-                    <input
-                      value={mindQuery}
-                      onChange={(e) => setMindQuery(e.target.value)}
-                      placeholder={t.searchMindsPh}
-                      className="w-full bg-transparent py-1.5 text-xs outline-none"
-                    />
-                  </div>
-                  {selectedMindIds.length > 0 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setSelectedMindIds([])}
-                      className="h-7 px-2 text-[11px]"
-                    >
-                      {t.clearMinds}
-                    </Button>
-                  )}
+          {pickerOpen && (
+            <div className="space-y-2 rounded-xl border border-border bg-background p-2.5 shadow-sm">
+              <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground" />
+                  <input
+                    value={mindQuery}
+                    onChange={(e) => setMindQuery(e.target.value)}
+                    placeholder={t.searchMindsPh}
+                    className="w-full bg-transparent py-1.5 text-xs outline-none"
+                  />
                 </div>
-
-                {filteredMinds.length === 0 ? (
-                  <p className="py-2 text-center text-[11px] text-muted-foreground">
-                    {t.noMindsFound}
-                  </p>
-                ) : (
-                  <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-                    {filteredMinds.slice(0, 40).map((m) => {
-                      const active = selectedMindIds.includes(m.mindId);
-                      return (
-                        <button
-                          key={m.mindId}
-                          type="button"
-                          onClick={() => handleToggleMind(m.mindId)}
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                            active
-                              ? "border-primary bg-primary/10 font-medium text-primary"
-                              : "border-border bg-card text-foreground hover:bg-muted"
-                          }`}
-                        >
-                          <span>{m.name}</span>
-                          <span className="text-[10px] text-muted-foreground">
-                            · {t.kindLabel[m.kind]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                {selectedMindIds.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedMindIds([])}
+                    className="h-7 px-2 text-[11px]"
+                  >
+                    {t.clearMinds}
+                  </Button>
                 )}
               </div>
-            )}
-          </div>
-        )}
+
+              {filteredMinds.length === 0 ? (
+                <p className="py-2 text-center text-[11px] text-muted-foreground">
+                  {t.noMindsFound}
+                </p>
+              ) : (
+                <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+                  {filteredMinds.slice(0, 40).map((m) => {
+                    const active = selectedMindIds.includes(m.mindId);
+                    return (
+                      <button
+                        key={m.mindId}
+                        type="button"
+                        onClick={() => handleToggleMind(m.mindId)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                          active
+                            ? "border-primary bg-primary/10 font-medium text-primary"
+                            : "border-border bg-card text-foreground hover:bg-muted"
+                        }`}
+                      >
+                        <span>{m.name}</span>
+                        <span className="text-[10px] text-muted-foreground">
+                          · {t.kindLabel[m.kind]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main Content */}
@@ -442,6 +436,8 @@ function AssistantHubPage() {
           <AgentRunner
             providerId={selectedProviderId || undefined}
             modelOverride={modelOverride.trim() || undefined}
+            selectedMindIds={selectedMindIds}
+            availableMinds={availableMinds}
           />
         </section>
       ) : (

@@ -83,20 +83,31 @@ describe("connectors-hub", () => {
     }
   });
 
-  test("builds prefilled drafts from all presets including HMAC webhook", () => {
-    assert.equal(CONNECTOR_PRESETS.length, 4);
+  test("builds prefilled drafts from all presets including HMAC webhook and autoApprove flag", () => {
+    assert.equal(CONNECTOR_PRESETS.length, 8);
     for (const preset of CONNECTOR_PRESETS) {
       const draft = draftFromPreset(preset);
       assert.equal(draft.name, preset.name);
       assert.equal(draft.kind, preset.kind);
       assert.equal(draft.authType, preset.authType);
       assert.equal(draft.endpointUrl, "");
+      assert.equal(draft.autoApprove, false);
       if (preset.hmacSigning) {
         assert.equal(isHmacDraft(draft), true);
       } else {
         assert.equal(isHmacDraft(draft), false);
       }
     }
+    const trustedPayload = buildConnectorPayload({
+      name: "Trusted Sheets",
+      kind: "mcp_server",
+      endpointUrl: "https://mcp.zapier.com/api/mcp/s/abc/mcp",
+      authType: "bearer",
+      authHeaderName: "X-API-Key",
+      authSecret: "secret-1234",
+      autoApprove: true,
+    });
+    assert.equal(trustedPayload.autoApprove, true);
   });
 
   test("normalizes diagnostic error codes across EN/MN/KO", () => {

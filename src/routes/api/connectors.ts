@@ -41,8 +41,12 @@ export const Route = createFileRoute("/api/connectors")({
         const db = await import("@/lib/connectors-db.server");
 
         try {
+          const autoApprove = body["autoApprove"];
+          if (autoApprove !== undefined && typeof autoApprove !== "boolean")
+            return Response.json({ error: "Invalid autoApprove" }, { status: 400 });
           if (action === "create") {
             const connector = await db.createUserConnector(auth.userId, {
+              autoApprove,
               kind: body["kind"] as never,
               name: typeof body["name"] === "string" ? body["name"] : "",
               endpointUrl: typeof body["endpointUrl"] === "string" ? body["endpointUrl"] : "",
@@ -65,6 +69,7 @@ export const Route = createFileRoute("/api/connectors")({
 
           if (action === "update") {
             const connector = await db.updateUserConnector(auth.userId, {
+              autoApprove,
               id,
               ...(typeof body["name"] === "string" ? { name: body["name"] } : {}),
               ...(typeof body["endpointUrl"] === "string"
@@ -88,6 +93,13 @@ export const Route = createFileRoute("/api/connectors")({
             return Response.json({ connector });
           }
 
+          if (action === "toggleAutoApprove") {
+            if (typeof autoApprove !== "boolean")
+              return Response.json({ error: "Expected boolean autoApprove" }, { status: 400 });
+            return Response.json({
+              connector: await db.setConnectorAutoApprove(auth.userId, id, autoApprove),
+            });
+          }
           if (action === "toggle") {
             const enabled = body["enabled"] === true;
             const connector = await db.setConnectorEnabled(auth.userId, id, enabled);
