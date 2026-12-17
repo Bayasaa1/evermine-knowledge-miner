@@ -1,4 +1,10 @@
-﻿import { attachedMindChoices } from "./architect.server";
+import {
+  listUserAssistantProviders,
+  parseAiSelection,
+  UserAiError,
+  type AiSelection,
+} from "./user-ai.server";
+import { attachedMindChoices } from "./architect.server";
 import { budgetSections } from "./chat-context-budget";
 import { MINDS, findMind } from "./minds";
 import { resolveMind } from "./connectors/room-tools";
@@ -12,8 +18,11 @@ export type AssistantMindChoice = {
 type Db = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
 type Deps = {
   db?: Db;
+  listUserAssistantProviders?: typeof listUserAssistantProviders;
   attachedMindChoices?: (user: string) => Promise<AssistantMindChoice[]>;
-  generateRoleText?: (opts: Parameters<typeof generateRoleText>[0]) => Promise<{ text: string }>;
+  generateRoleText?: (
+    opts: Parameters<typeof generateRoleText>[0],
+  ) => Promise<{ text: string; model?: string }>;
 };
 const database = async (d: Deps) =>
   d.db ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
@@ -43,6 +52,9 @@ export async function loadAssistantWorkspace(userId: string, deps: Deps = {}) {
   return {
     threadId: ASSISTANT_THREAD_ID,
     messages,
+    availableProviders: await (deps.listUserAssistantProviders ?? listUserAssistantProviders)(
+      userId,
+    ),
     availableMinds: [...new Map(choices.map((m) => [m.mindId, m])).values()],
   };
 }
@@ -97,12 +109,14 @@ async function context(db: Db, user: string, m: AssistantMindChoice, budget: num
 }
 export async function sendAssistantMessage(
   userId: string,
-  input: { message: string; selectedMindIds?: string[]; lang?: "en" | "mn" | "ko" },
+  input: AiSelection & { message: string; selectedMindIds?: string[]; lang?: "en" | "mn" | "ko" },
   deps: Deps = {},
 ) {
   const message = typeof input?.message === "string" ? input.message.trim() : "";
   if (!message || message.length > 6000)
     throw new AssistantError("Message must be 1-6000 characters.");
+  const selection = parseAiSelection(input.providerId, input.modelOverride);
+  if (!selection) throw new AssistantError("Invalid AI selection.");
   const { selectedMindIds = [], lang = "en" } = input;
   if (
     !["mn", "ko", "en"].includes(lang) ||
@@ -135,18 +149,21 @@ export async function sendAssistantMessage(
   }));
   turns.push({ role: "user", content: message });
   const generate = deps.generateRoleText ?? (await import("./user-ai.server")).generateRoleText;
-  const reply = (
-    await generate({
-      userId,
-      role: "assistant",
-      system,
-      prompt: message,
-      messages: turns,
-      maxTokens: 1400,
-      subjectKind: "other",
-      subjectLabel: "Evermind Assistant",
-    })
-  ).text?.trim();
+  const result = await generate({
+    ...selection,
+    userId,
+    role: "assistant",
+    system,
+    prompt: message,
+    messages: turns,
+    maxTokens: 1400,
+    subjectKind: "other",
+    subjectLabel: "Evermind Assistant",
+  }).catch((e) => {
+    if (e instanceof UserAiError && e.httpStatus === 403) throw new AssistantError(e.message, 403);
+    throw e;
+  });
+  const reply = result.text?.trim();
   if (!reply) throw new AssistantError("Empty assistant reply.", 502);
   const base = { user_id: userId, mind_id: ASSISTANT_THREAD_ID, lang };
   const time = Date.now();
@@ -162,6 +179,7 @@ export async function sendAssistantMessage(
     userMessage: data.find((m) => m.role === "user")!,
     assistantMessage: data.find((m) => m.role === "agent")!,
     usedMinds,
+    ...(result.model ? { usedModel: result.model } : {}),
   };
 }
 export async function clearAssistantThread(userId: string, deps: Deps = {}) {

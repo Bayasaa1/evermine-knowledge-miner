@@ -166,7 +166,11 @@ test("persistent hub isolates users and saves only successful general and select
     ),
     { status: 502 },
   );
-  const workspace = await loadAssistantWorkspace("me", { db, attachedMindChoices: async () => [] });
+  const workspace = await loadAssistantWorkspace("me", {
+    db,
+    listUserAssistantProviders: async () => [],
+    attachedMindChoices: async () => [],
+  });
   assert.deepEqual(
     workspace.messages.map((m) => m.role),
     ["user", "agent", "user", "agent", "user", "agent"],

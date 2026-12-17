@@ -20,9 +20,14 @@ const copy = {
     guide: "What $10 actually gets you",
     guideRows: [
       ["Gemini (paid)", "60–70 hours of video mining, or thousands of chat replies"],
+      [
+        "OpenRouter (1 key, all models)",
+        "Free models ($0) or pay-as-you-go GPT, Claude, Gemini & DeepSeek",
+      ],
       ["DeepSeek", "Lively chat + translation + Core Brain — months of normal use"],
       ["OpenAI (GPT-4o mini)", "The most reliable — never stalls, slightly pricier"],
       ["Claude", "Best writing quality, but $10 runs out the fastest"],
+      ["Custom OpenAI-Compatible", "Any public HTTPS vLLM, LiteLLM, Gateway, or compatible API"],
       ["ElevenLabs", "Real voice cloning — roughly 60–70 minutes of speech"],
     ],
     guideNote:
@@ -40,9 +45,14 @@ const copy = {
     guide: "$10-аар юу амжуулах вэ",
     guideRows: [
       ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт, эсвэл мянга мянган чат хариу"],
+      [
+        "OpenRouter (1 түлхүүрээр бүх загвар)",
+        "Үнэгүй загвар ($0) эсвэл GPT, Claude, Gemini, DeepSeek бүгд",
+      ],
       ["DeepSeek", "Амьд чат + орчуулга + Core Brain — хэвийн хэрэглээнд хэдэн сар"],
       ["OpenAI (GPT-4o mini)", "Хамгийн найдвартай — хэзээ ч гацдаггүй, бага зэрэг үнэтэй"],
       ["Claude", "Хамгийн сайн бичвэр, гэхдээ $10 хамгийн хурдан дуусна"],
+      ["Өөрийн OpenAI-нийцтэй API", "Дурын нийтийн HTTPS vLLM, LiteLLM болон бусад эх сурвалж"],
       ["ElevenLabs", "Жинхэнэ дуу хуулбар — ойролцоогоор 60–70 минутын яриа"],
     ],
     guideNote:
@@ -60,9 +70,14 @@ const copy = {
     guide: "$10로 실제로 할 수 있는 것",
     guideRows: [
       ["Gemini (유료)", "60–70시간 영상 마이닝, 또는 수천 개의 채팅 답변"],
+      [
+        "OpenRouter (키 하나로 모든 모델)",
+        "무료 모델($0)부터 GPT, Claude, Gemini, DeepSeek까지 모두 사용",
+      ],
       ["DeepSeek", "생생한 채팅 + 번역 + Core Brain — 일반 사용으로 몇 달"],
       ["OpenAI (GPT-4o mini)", "가장 안정적 — 멈춤 없음, 약간 더 비쌈"],
       ["Claude", "최고의 글쓰기 품질, 하지만 $10이 가장 빨리 소진"],
+      ["맞춤 OpenAI 호환 API", "모든 공개 HTTPS vLLM, LiteLLM 및 호환 엔드포인트"],
       ["ElevenLabs", "실제 음성 복제 — 약 60–70분 분량의 음성"],
     ],
     guideNote:
@@ -76,7 +91,8 @@ export const Route = createFileRoute("/keys")({
       { title: "API Manager — Evermind" },
       {
         name: "description",
-        content: "Add, test and remove your own AI keys, set spending limits and watch token usage in Evermind.",
+        content:
+          "Add, test and remove your own AI keys, set spending limits and watch token usage in Evermind.",
       },
       { property: "og:title", content: "API Manager — Evermind" },
       { property: "og:description", content: "Manage your own AI keys, limits and token usage." },

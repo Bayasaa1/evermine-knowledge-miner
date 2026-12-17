@@ -31,7 +31,7 @@ import {
 import { listMcpConnectorTools } from "@/lib/connectors/mcp-client";
 import { buildConnectorAuthHeaders, safeConnectorFetch } from "@/lib/connectors/registry";
 import { resolveOperatorMind } from "@/lib/architect.server";
-import { generateRoleText } from "@/lib/user-ai.server";
+import { generateRoleText, type AiSelection } from "@/lib/user-ai.server";
 
 export type AgentRunBundle = {
   run: AgentRunView;
@@ -73,16 +73,18 @@ const defaultStore: AgentStore = {
   listConnectorsForExecution,
 };
 
-export type AgentDependencies = {
+export type AgentDependencies = AiSelection & {
   resolveRoomForApproval?: typeof resolveRoomForApproval;
   store?: Partial<AgentStore>;
   resolveOperator?: typeof resolveOperatorMind;
-  planStep?: (opts: {
-    userId: string;
-    system: string;
-    prompt: string;
-    label: string;
-  }) => Promise<string>;
+  planStep?: (
+    opts: AiSelection & {
+      userId: string;
+      system: string;
+      prompt: string;
+      label: string;
+    },
+  ) => Promise<string>;
   executeTool?: typeof executeResolvedTool;
   discoverMcpTools?: typeof listMcpConnectorTools;
 };
@@ -129,13 +131,17 @@ export function parsePlannerDecision(rawText: string): PlannerDecision | null {
   }
 }
 
-async function defaultPlanStep(opts: {
-  userId: string;
-  system: string;
-  prompt: string;
-  label: string;
-}): Promise<string> {
+async function defaultPlanStep(
+  opts: AiSelection & {
+    userId: string;
+    system: string;
+    prompt: string;
+    label: string;
+  },
+): Promise<string> {
   const out = await generateRoleText({
+    providerId: opts.providerId,
+    modelOverride: opts.modelOverride,
     userId: opts.userId,
     role: "assistant",
     system: opts.system,
@@ -280,6 +286,8 @@ async function runClaimedLoop(
       }
 
       const rawReply = await planFn({
+        providerId: deps.providerId,
+        modelOverride: deps.modelOverride,
         userId,
         system: systemPrompt,
         prompt: buildAgentTurnPrompt(run.goal, steps, stepIndex, run.maxSteps),
@@ -516,7 +524,7 @@ async function runClaimedLoop(
 
 export async function startAutonomousRun(
   userId: string,
-  input: {
+  input: AiSelection & {
     goal: string;
     operatorMindId?: string | undefined;
     connectorIds?: string[] | undefined;
@@ -532,13 +540,17 @@ export async function startAutonomousRun(
     connectorIds: input.connectorIds,
     maxSteps: input.maxSteps ?? DEFAULT_MAX_STEPS,
   });
-  return stepAutonomousRun(userId, run.id, input.lang ?? "en", deps);
+  return stepAutonomousRun(userId, run.id, input.lang ?? "en", {
+    ...deps,
+    providerId: input.providerId ?? deps.providerId,
+    modelOverride: input.modelOverride ?? deps.modelOverride,
+  });
 }
 
 export async function rerunAutonomousRun(
   userId: string,
   sourceRunId: string,
-  opts?: { lang?: "en" | "mn" | "ko"; connectorIds?: string[] | undefined },
+  opts?: AiSelection & { lang?: "en" | "mn" | "ko"; connectorIds?: string[] | undefined },
   deps: Partial<AgentDependencies> = {},
 ): Promise<AgentRunBundle> {
   if (!isValidUuid(sourceRunId)) throw new AgentRunError("Invalid runId.", 400);
@@ -553,6 +565,8 @@ export async function rerunAutonomousRun(
       connectorIds: opts?.connectorIds ?? source.connectorIds,
       maxSteps: source.maxSteps,
       lang: opts?.lang,
+      providerId: opts?.providerId,
+      modelOverride: opts?.modelOverride,
     },
     deps,
   );

@@ -7,6 +7,17 @@ export type AssistantMindItem = {
   kind: "project" | "persona" | "builtin";
 };
 
+export type AssistantProviderChoice = {
+  id: string;
+  provider: string;
+  label: string;
+  tail: string;
+  model: string | null;
+  endpointHost: string | null;
+  costKind: string;
+  status: string;
+};
+
 export const ASSISTANT_HUB_COPY = {
   en: {
     title: "Evermind Assistant",
@@ -38,6 +49,11 @@ export const ASSISTANT_HUB_COPY = {
     requestFailed: "Assistant request failed",
     attachedCount: (n: number) =>
       n === 0 ? "General (no Mind)" : `${n} Mind${n === 1 ? "" : "s"} active`,
+    modelLabel: "Model",
+    modelAuto: "Default AI (Auto)",
+    modelOverridePh: "Override model ID…",
+    manageKeys: "API Keys",
+    noProvidersHint: "No AI key yet — configure one in API Manager.",
     kindLabel: {
       project: "Project",
       persona: "Persona",
@@ -73,6 +89,11 @@ export const ASSISTANT_HUB_COPY = {
     loading: "Туслахыг ачаалж байна…",
     requestFailed: "Туслахын хүсэлт амжилтгүй боллоо",
     attachedCount: (n: number) => (n === 0 ? "Ерөнхий (Mind-гүй)" : `${n} Mind идэвхтэй`),
+    modelLabel: "Загвар",
+    modelAuto: "Үндсэн AI (Авто)",
+    modelOverridePh: "Загварын ID солих…",
+    manageKeys: "AI Түлхүүр",
+    noProvidersHint: "AI түлхүүр алга — API удирдлагаас нэмнэ үү.",
     kindLabel: {
       project: "Төсөл",
       persona: "Персонаж",
@@ -108,6 +129,11 @@ export const ASSISTANT_HUB_COPY = {
     loading: "어시스턴트를 불러오는 중…",
     requestFailed: "어시스턴트 요청에 실패했습니다",
     attachedCount: (n: number) => (n === 0 ? "일반 (마인드 없음)" : `마인드 ${n}개 활성`),
+    modelLabel: "모델",
+    modelAuto: "기본 AI (자동)",
+    modelOverridePh: "모델 ID 직접 입력…",
+    manageKeys: "API 키",
+    noProvidersHint: "아직 AI 키가 없습니다 — API 관리에서 추가하세요.",
     kindLabel: {
       project: "프로젝트",
       persona: "페르소나",
@@ -137,4 +163,11 @@ export function filterAssistantMinds(
   const q = query.trim().toLowerCase();
   if (!q) return [...minds];
   return minds.filter((m) => m.name.toLowerCase().includes(q));
+}
+
+export function formatProviderLabel(p: AssistantProviderChoice): string {
+  const name = p.label || p.provider;
+  const model = p.model ? ` · ${p.model}` : "";
+  const host = p.provider === "custom" && p.endpointHost ? ` @ ${p.endpointHost}` : "";
+  return `${name}${model}${host} (••••${p.tail})`;
 }

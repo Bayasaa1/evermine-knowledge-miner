@@ -1,4 +1,5 @@
-import { isAllowedAiEndpoint } from "@/lib/safe-endpoint";
+import { isValidUuid } from "./mind-id";
+import { isAllowedAiEndpoint, isSafeCustomAiEndpoint } from "@/lib/safe-endpoint";
 import { quotaKeyBackoffMs } from "./mining-control";
 import { runVideoMiningModels } from "@/lib/video-mining-models";
 /**
@@ -15,12 +16,18 @@ import { runVideoMiningModels } from "@/lib/video-mining-models";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import type { AiRole } from "@/lib/ai-roles";
-import { GEMINI_DEFAULT_MODEL, GEMINI_PAID_MODEL, geminiCascadeAfter, isGeminiCongestionError } from "@/lib/gemini-models";
+import {
+  GEMINI_DEFAULT_MODEL,
+  GEMINI_PAID_MODEL,
+  geminiCascadeAfter,
+  isGeminiCongestionError,
+} from "@/lib/gemini-models";
 import { httpStatusOf, isServerBusyStatus } from "@/lib/retry";
 
 export type AiCredential = { kind: "gemini_key"; value: string };
 
-export type AiErrorCode = "no_credential" | "quota" | "rate_minute" | "unsupported_task" | "model_unavailable";
+export type AiErrorCode =
+  "no_credential" | "quota" | "rate_minute" | "unsupported_task" | "model_unavailable";
 
 export class UserAiError extends Error {
   code: AiErrorCode;
@@ -41,13 +48,18 @@ const NO_CREDENTIAL =
 /** Creates a request-scoped client that acts as the bearer-token caller (RLS as them). */
 export function callerClient(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  return createClient<Database>(process.env["SUPABASE_URL"]!, process.env["SUPABASE_PUBLISHABLE_KEY"]!, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
+  return createClient<Database>(
+    process.env["SUPABASE_URL"]!,
+    process.env["SUPABASE_PUBLISHABLE_KEY"]!,
+    {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+    },
+  );
 }
 
-const clean = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const clean = (v: unknown, max = 200): string =>
+  typeof v === "string" ? v.trim().slice(0, max) : "";
 
 /**
  * The engine the user picked for one job ("who runs what"), or null when they
@@ -56,7 +68,12 @@ const clean = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim
 export async function roleChoice(
   userId: string,
   role: AiRole,
-): Promise<{ provider: string; keyTail: string | null; keyId: string | null; autoFallback: boolean } | null> {
+): Promise<{
+  provider: string;
+  keyTail: string | null;
+  keyId: string | null;
+  autoFallback: boolean;
+} | null> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data } = await supabaseAdmin
@@ -66,7 +83,12 @@ export async function roleChoice(
       .eq("role", role)
       .maybeSingle();
     if (!data?.provider) return null;
-    return { provider: data.provider, keyTail: data.key_tail ?? null, keyId: data.key_id ?? null, autoFallback: data.auto_fallback ?? true };
+    return {
+      provider: data.provider,
+      keyTail: data.key_tail ?? null,
+      keyId: data.key_id ?? null,
+      autoFallback: data.auto_fallback ?? true,
+    };
   } catch {
     return null;
   }
@@ -125,15 +147,110 @@ export function guardsFromBackground(role: string, otherRole: string): boolean {
 }
 
 /** One authoritative resolver used by every AI job. It can only return this user's enabled account keys. */
-export async function resolveUserAiKey(userId: string, role: AiRole, skipIds: string[] = []): Promise<ResolvedUserKey> {
+type Admin = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
+export type AiSelection = { providerId?: string | undefined; modelOverride?: string | undefined };
+export function parseAiSelection(providerId: unknown, model: unknown): AiSelection | null {
+  if (
+    providerId !== undefined &&
+    providerId !== "" &&
+    (typeof providerId !== "string" || !isValidUuid(providerId))
+  )
+    return null;
+  const modelOverride = sanitizeModelId(model);
+  if (model !== undefined && model !== "" && !modelOverride) return null;
+  return {
+    ...(typeof providerId === "string" && providerId ? { providerId } : {}),
+    ...(modelOverride ? { modelOverride } : {}),
+  };
+}
+type Routing = AiSelection & {
+  supabaseAdmin?: Admin | undefined;
+  fetchImpl?: typeof fetch | undefined;
+};
+export function sanitizeModelId(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length > 160 || /\p{Cc}/u.test(raw)) return null;
+  const id = raw.trim();
+  return id && !/\s/.test(id) ? id : null;
+}
+export type AssistantProviderView = {
+  id: string;
+  provider: string;
+  label: string;
+  tail: string;
+  model: string | null;
+  endpointHost: string | null;
+  costKind: string;
+  status: string;
+};
+export async function listUserAssistantProviders(
+  userId: string,
+  getSb?: () => Admin | Promise<Admin>,
+): Promise<AssistantProviderView[]> {
+  const db = getSb
+    ? await getSb()
+    : (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+  const { ROLE_PROVIDERS } = await import("./ai-roles");
+  const { data, error } = await db
+    .from("user_ai_keys")
+    .select("id,provider,label,api_key,model,endpoint,cost_kind,status")
+    .eq("user_id", userId)
+    .eq("enabled", true)
+    .in("provider", ROLE_PROVIDERS.assistant)
+    .order("rank", { ascending: true })
+    .order("updated_at", { ascending: false });
+  if (error) throw new Error("Cannot load AI providers.");
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    provider: r.provider,
+    label: r.label ?? "",
+    tail: r.api_key.slice(-4),
+    model: sanitizeModelId(r.model),
+    endpointHost: r.endpoint && URL.canParse(r.endpoint) ? new URL(r.endpoint).hostname : null,
+    costKind: r.cost_kind,
+    status: r.status,
+  }));
+}
+export async function resolveUserAiKey(
+  userId: string,
+  role: AiRole,
+  skipIds: string[] = [],
+  opts?: Routing,
+): Promise<ResolvedUserKey> {
   const { ROLE_PROVIDERS } = await import("@/lib/ai-roles");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const choice = await roleChoice(userId, role);
+  const supabaseAdmin =
+    opts?.supabaseAdmin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
   const allowed = ROLE_PROVIDERS[role];
+  if (opts?.providerId !== undefined) {
+    const { data: r } = await supabaseAdmin
+      .from("user_ai_keys")
+      .select("id,provider,api_key,model,endpoint")
+      .eq("id", opts.providerId)
+      .eq("user_id", userId)
+      .eq("enabled", true)
+      .maybeSingle();
+    if (!r || !allowed.includes(r.provider))
+      throw new UserAiError(
+        "no_credential",
+        "Selected AI key is unavailable or not accessible.",
+        403,
+      );
+    return {
+      id: r.id,
+      provider: r.provider,
+      apiKey: r.api_key,
+      tail: r.api_key.slice(-4),
+      model: r.model,
+      endpoint: r.endpoint,
+      autoFallback: false,
+    };
+  }
+  const choice = await roleChoice(userId, role);
   const now = new Date().toISOString();
   const query = supabaseAdmin
     .from("user_ai_keys")
-    .select("id, provider, api_key, model, endpoint, cost_kind, monthly_limit_usd, spend_usd, enabled, status, cooldown_until, rank, updated_at")
+    .select(
+      "id, provider, api_key, model, endpoint, cost_kind, monthly_limit_usd, spend_usd, enabled, status, cooldown_until, rank, updated_at",
+    )
     .eq("user_id", userId)
     .eq("enabled", true)
     .in("provider", allowed)
@@ -144,15 +261,26 @@ export async function resolveUserAiKey(userId: string, role: AiRole, skipIds: st
   // Also heals rests longer than 20 min left by the old one-hour rule.
   const maxRest = new Date(Date.now() + 20 * 60 * 1000).toISOString();
   const healIds = (data ?? [])
-    .filter((r) => r.status === "exhausted" && (!r.cooldown_until || r.cooldown_until <= now || r.cooldown_until > maxRest))
+    .filter(
+      (r) =>
+        r.status === "exhausted" &&
+        (!r.cooldown_until || r.cooldown_until <= now || r.cooldown_until > maxRest),
+    )
     .map((r) => r.id);
   if (healIds.length) {
-    await supabaseAdmin.from("user_ai_keys").update({ status: "ok", cooldown_until: null }).in("id", healIds);
+    await supabaseAdmin
+      .from("user_ai_keys")
+      .update({ status: "ok", cooldown_until: null })
+      .in("id", healIds);
   }
-  const rows = (data ?? []).map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r));
+  const rows = (data ?? []).map((r) =>
+    healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r,
+  );
   const unusableReason = (row: (typeof rows)[number]): SkippedAssigned["reason"] | null => {
-    if (row.cooldown_until && row.cooldown_until > now) return row.status === "invalid" ? "rejected" : "resting";
-    if (row.cost_kind === "paid" && Number(row.monthly_limit_usd) <= Number(row.spend_usd)) return "capped";
+    if (row.cooldown_until && row.cooldown_until > now)
+      return row.status === "invalid" ? "rejected" : "resting";
+    if (row.cost_kind === "paid" && Number(row.monthly_limit_usd) <= Number(row.spend_usd))
+      return "capped";
     return null;
   };
   // Teams: a job with its own ordered team tries those keys first, in that
@@ -168,15 +296,23 @@ export async function resolveUserAiKey(userId: string, role: AiRole, skipIds: st
   const roleRow = (roleRows ?? []).find((r) => r.role === role);
   const team = (roleRow?.team_key_ids ?? []) as string[];
   const reserved = new Set(
-    (roleRows ?? []).filter((r) => r.role !== role && (r.exclusive || guardsFromBackground(role, r.role))).flatMap((r) => (r.team_key_ids ?? []) as string[]),
+    (roleRows ?? [])
+      .filter((r) => r.role !== role && (r.exclusive || guardsFromBackground(role, r.role)))
+      .flatMap((r) => (r.team_key_ids ?? []) as string[]),
   );
-  const teamKeys = team.map((id) => rows.find((row) => row.id === id)).filter((row): row is (typeof rows)[number] => !!row);
+  const teamKeys = team
+    .map((id) => rows.find((row) => row.id === id))
+    .filter((row): row is (typeof rows)[number] => !!row);
   const spareKeys = rows.filter((row) => !reserved.has(row.id) && !team.includes(row.id));
   // "Only for this job" keeps OTHER jobs out of these keys. It must never mean
   // the job itself stops while the account still has a healthy spare: when
   // every key of an exclusive team is resting, the spares take over.
   const teamHealthy = teamKeys.some(
-    (row) => !skipIds.includes(row.id) && row.status !== "invalid" && row.status !== "exhausted" && unusableReason(row) === null,
+    (row) =>
+      !skipIds.includes(row.id) &&
+      row.status !== "invalid" &&
+      row.status !== "exhausted" &&
+      unusableReason(row) === null,
   );
   const pool = team.length
     ? roleRow?.exclusive && !teamHealthy
@@ -194,16 +330,31 @@ export async function resolveUserAiKey(userId: string, role: AiRole, skipIds: st
     ...free.filter((row) => row.status === "invalid" || row.status === "exhausted"),
   ];
   // The row the user actually picked for this job, usable or not.
-  const wanted = (team.length ? pool[0] : null)
-    ?? (choice?.keyId ? rows.find((row) => row.id === choice.keyId) : null)
-    ?? (choice?.keyTail ? rows.find((row) => row.provider === choice.provider && row.api_key.endsWith(choice.keyTail ?? "")) : null)
-    ?? null;
-  const wantedHealthy = wanted && !skipIds.includes(wanted.id) && wanted.status !== "invalid" && wanted.status !== "exhausted" && unusableReason(wanted) === null;
+  const wanted =
+    (team.length ? pool[0] : null) ??
+    (choice?.keyId ? rows.find((row) => row.id === choice.keyId) : null) ??
+    (choice?.keyTail
+      ? rows.find(
+          (row) => row.provider === choice.provider && row.api_key.endsWith(choice.keyTail ?? ""),
+        )
+      : null) ??
+    null;
+  const wantedHealthy =
+    wanted &&
+    !skipIds.includes(wanted.id) &&
+    wanted.status !== "invalid" &&
+    wanted.status !== "exhausted" &&
+    unusableReason(wanted) === null;
   // Respect the user's exact assignment while it is healthy. When they have
   // explicitly enabled automatic fallback (or built a team), move down the
   // list instead of calling a key already marked out.
-  const selected = (wantedHealthy ? wanted : null)
-    ?? ((!choice || choice.autoFallback || team.length > 1) ? usable[0] : (skipIds.includes(wanted?.id ?? "") ? undefined : wanted));
+  const selected =
+    (wantedHealthy ? wanted : null) ??
+    (!choice || choice.autoFallback || team.length > 1
+      ? usable[0]
+      : skipIds.includes(wanted?.id ?? "")
+        ? undefined
+        : wanted);
   if (!selected) throw new UserAiError("no_credential", NO_CREDENTIAL);
   const skippedAssigned: SkippedAssigned | null =
     wanted && wanted.id !== selected.id
@@ -226,9 +377,16 @@ export async function resolveUserAiKey(userId: string, role: AiRole, skipIds: st
   };
 }
 
-async function markKeyUnavailable(keyId: string, status: "ok" | "exhausted" | "invalid", cooldownUntil: string | null) {
+async function markKeyUnavailable(
+  keyId: string,
+  status: "ok" | "exhausted" | "invalid",
+  cooldownUntil: string | null,
+) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  await supabaseAdmin.from("user_ai_keys").update({ status, cooldown_until: cooldownUntil }).eq("id", keyId);
+  await supabaseAdmin
+    .from("user_ai_keys")
+    .update({ status, cooldown_until: cooldownUntil })
+    .eq("id", keyId);
 }
 
 /**
@@ -262,9 +420,13 @@ export async function geminiLaneKeyIds(userId: string, role: AiRole = "mine"): P
   const roleRow = (roleRows ?? []).find((r) => r.role === role);
   const team = (roleRow?.team_key_ids ?? []) as string[];
   const reserved = new Set(
-    (roleRows ?? []).filter((r) => r.role !== role && (r.exclusive || guardsFromBackground(role, r.role))).flatMap((r) => (r.team_key_ids ?? []) as string[]),
+    (roleRows ?? [])
+      .filter((r) => r.role !== role && (r.exclusive || guardsFromBackground(role, r.role)))
+      .flatMap((r) => (r.team_key_ids ?? []) as string[]),
   );
-  const spares = healthy.filter((k) => !reserved.has(k.id) && !team.includes(k.id)).map((k) => k.id);
+  const spares = healthy
+    .filter((k) => !reserved.has(k.id) && !team.includes(k.id))
+    .map((k) => k.id);
   if (team.length) {
     const teamHealthy = team.filter((id) => healthy.some((k) => k.id === id));
     // An exclusive team keeps its lanes to itself; otherwise spare healthy
@@ -288,7 +450,11 @@ export async function runGeminiRoleWithFallback<T>(
     const preferred = ids.length > 1 ? ids[lane % ids.length] : undefined;
     if (preferred) {
       try {
-        const key = await resolveUserAiKey(userId, role, ids.filter((id) => id !== preferred));
+        const key = await resolveUserAiKey(
+          userId,
+          role,
+          ids.filter((id) => id !== preferred),
+        );
         if (key.id === preferred && key.provider === "gemini") {
           try {
             const value = await run({ kind: "gemini_key", value: key.apiKey }, key);
@@ -368,7 +534,8 @@ function isRejectedKeyError(error: unknown): boolean {
 }
 
 function isLimitError(error: unknown): boolean {
-  if (error instanceof UserAiError && (error.code === "quota" || error.code === "rate_minute")) return true;
+  if (error instanceof UserAiError && (error.code === "quota" || error.code === "rate_minute"))
+    return true;
   const status = httpStatusOf(error);
   // Only 402/429 mean "limit". 400/404 are request/model errors and 5xx is the
   // provider being busy — none of those may mark a key as used up.
@@ -384,9 +551,15 @@ function isBusyError(error: unknown): boolean {
 const lastQuotaRest = new Map<string, string>();
 
 /** Short rest for a busy key; a 429 rests that key 15–30 minutes so the worker stops hammering Gemini. */
-function limitCooldown(error: unknown, keyId?: string): { status: "ok" | "exhausted"; until: string } {
-  if (isBusyError(error)) return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
-  const is429 = (error instanceof UserAiError && error.code === "rate_minute") || (error instanceof GeminiHttpError && error.status === 429);
+function limitCooldown(
+  error: unknown,
+  keyId?: string,
+): { status: "ok" | "exhausted"; until: string } {
+  if (isBusyError(error))
+    return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
+  const is429 =
+    (error instanceof UserAiError && error.code === "rate_minute") ||
+    (error instanceof GeminiHttpError && error.status === 429);
   if (is429) {
     const ms = quotaKeyBackoffMs(keyId ? lastQuotaRest.get(keyId) : null);
     const until = new Date(Date.now() + ms).toISOString();
@@ -396,7 +569,7 @@ function limitCooldown(error: unknown, keyId?: string): { status: "ok" | "exhaus
   return { status: "exhausted", until: new Date(Date.now() + 20 * 60 * 1000).toISOString() };
 }
 
-type RoleTextRun = { text: string; inputTokens: number; outputTokens: number };
+type RoleTextRun = { model: string; text: string; inputTokens: number; outputTokens: number };
 export type RoleTextMessage = { role: "user" | "assistant"; content: string };
 
 type ProviderModelList = { data?: { id?: string }[]; models?: { id?: string; name?: string }[] };
@@ -416,8 +589,14 @@ const MODEL_PREFERENCES: Record<string, RegExp[]> = {
   cohere: [/command.*r/i],
 };
 
-function chooseAvailableModel(provider: string, configured: string | null, ids: string[]): string | null {
-  const usable = ids.filter((id) => id && !/embed|rerank|whisper|speech|audio|image|moderation/i.test(id));
+function chooseAvailableModel(
+  provider: string,
+  configured: string | null,
+  ids: string[],
+): string | null {
+  const usable = ids.filter(
+    (id) => id && !/embed|rerank|whisper|speech|audio|image|moderation/i.test(id),
+  );
   if (configured && usable.includes(configured)) return configured;
   for (const preference of MODEL_PREFERENCES[provider] ?? []) {
     const match = usable.find((id) => preference.test(id));
@@ -427,18 +606,25 @@ function chooseAvailableModel(provider: string, configured: string | null, ids: 
 }
 
 /** Uses the provider's live model list, so retired model names cannot break a valid saved key. */
-async function liveProviderModel(resolved: ResolvedUserKey, base: string, fallback: string): Promise<string> {
+async function liveProviderModel(
+  resolved: ResolvedUserKey,
+  base: string,
+  fallback: string,
+  request = fetch,
+): Promise<string> {
   try {
-    const response = await fetch(`${base}/models`, {
+    const response = await request(`${base}/models`, {
       headers: { Authorization: `Bearer ${resolved.apiKey}` },
     });
     if (!response.ok) return resolved.model || fallback;
-    const body = await response.json() as ProviderModelList;
+    const body = (await response.json()) as ProviderModelList;
     const ids = [
       ...(body.data ?? []).map((row) => row.id ?? ""),
       ...(body.models ?? []).map((row) => row.id ?? row.name ?? ""),
     ].filter(Boolean);
-    return chooseAvailableModel(resolved.provider, resolved.model, ids) ?? resolved.model ?? fallback;
+    return (
+      chooseAvailableModel(resolved.provider, resolved.model, ids) ?? resolved.model ?? fallback
+    );
   } catch {
     return resolved.model || fallback;
   }
@@ -458,82 +644,151 @@ async function errorDetail(res: Response): Promise<string> {
   return `HTTP ${res.status} — ${message || "no details returned"}`;
 }
 
-async function generateRoleTextOnce(opts: {
-  resolved: ResolvedUserKey;
-  system: string;
-  prompt: string;
-  messages?: RoleTextMessage[];
-  json?: boolean;
-  maxTokens?: number;
-  model?: string;
-  disableThinking?: boolean;
-}): Promise<RoleTextRun> {
+export async function generateRoleTextOnce(
+  opts: Routing & {
+    resolved: ResolvedUserKey;
+    system: string;
+    prompt: string;
+    messages?: RoleTextMessage[];
+    json?: boolean;
+    maxTokens?: number;
+    model?: string;
+    disableThinking?: boolean;
+  },
+): Promise<RoleTextRun> {
   const { readUsageTokens } = await import("@/lib/ai-usage.server");
   const resolved = opts.resolved;
+  const request = opts.fetchImpl ?? fetch;
+  const selected =
+    sanitizeModelId(opts.modelOverride ?? opts.model) ?? sanitizeModelId(resolved.model);
+  const router = resolved.provider === "openrouter";
   if (resolved.provider === "gemini") {
+    let usedModel = "";
     let tokens = { inputTokens: 0, outputTokens: 0 };
     const text = await geminiGenerate({
       credential: { kind: "gemini_key", value: resolved.apiKey },
-      ...(opts.model ? { model: opts.model } : {}),
+      ...(selected ? { model: selected, exact: true } : {}),
+      fetchImpl: request,
+      onModel: (m) => {
+        usedModel = m;
+      },
       system: opts.system,
-      turns: (opts.messages?.length ? opts.messages : [{ role: "user" as const, content: opts.prompt }]).map((message) => ({
-        role: message.role === "assistant" ? "model" as const : "user" as const,
+      turns: (opts.messages?.length
+        ? opts.messages
+        : [{ role: "user" as const, content: opts.prompt }]
+      ).map((message) => ({
+        role: message.role === "assistant" ? ("model" as const) : ("user" as const),
         parts: [{ text: message.content }],
       })),
-      onTokens: (t) => { tokens = t; },
+      onTokens: (t) => {
+        tokens = t;
+      },
       ...(opts.json != null ? { json: opts.json } : {}),
       ...(opts.maxTokens != null ? { maxTokens: opts.maxTokens } : {}),
       ...(opts.disableThinking ? { disableThinking: true } : {}),
     });
-    return { text, ...tokens };
+    return { model: usedModel, text, ...tokens };
   }
   if (resolved.provider === "anthropic") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
+    const model = selected ?? "claude-3-5-haiku-latest";
+    const res = await request("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": resolved.apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: resolved.model || "claude-3-5-haiku-latest", max_tokens: opts.maxTokens ?? 2048, system: opts.system, messages: opts.messages?.length ? opts.messages : [{ role: "user", content: opts.prompt }] }),
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": resolved.apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: opts.maxTokens ?? 2048,
+        system: opts.system,
+        messages: opts.messages?.length ? opts.messages : [{ role: "user", content: opts.prompt }],
+      }),
     });
-    if (!res.ok) throw new GeminiHttpError(res.status, `Claude: ${await errorDetail(res)}`);
-    const body = await res.json() as { content?: { text?: string }[] };
-    return { text: (body.content ?? []).map((part) => part.text ?? "").join(""), ...readUsageTokens(body) };
+    if (!res.ok)
+      throw new GeminiHttpError(
+        res.status,
+        `Claude: ${(await errorDetail(res)).replaceAll(resolved.apiKey, "[redacted]")}`,
+      );
+    const body = (await res.json()) as { content?: { text?: string }[] };
+    return {
+      model,
+      text: (body.content ?? []).map((part) => part.text ?? "").join(""),
+      ...readUsageTokens(body),
+    };
   }
   const config = OPENAI_COMPATIBLE[resolved.provider];
-  const base = (resolved.endpoint || config?.base || "").replace(/\/+$/, "");
-  if (resolved.endpoint && !isAllowedAiEndpoint(resolved.endpoint)) {
-    throw new GeminiHttpError(400, "This key's custom address is not a recognised AI provider https:// address. Edit it in API Manager.");
-  }
-  if (!base) throw new UserAiError("unsupported_task", "This AI has no valid connection address.");
-  const model = await liveProviderModel(resolved, base, config?.model ?? "");
-  if (!model) throw new UserAiError("unsupported_task", "This AI account did not return a usable text model.");
+  const custom = resolved.provider === "custom";
+  if (custom ? !isSafeCustomAiEndpoint(resolved.endpoint) : !isAllowedAiEndpoint(resolved.endpoint))
+    throw new GeminiHttpError(400, "Invalid AI endpoint.");
+  const address = router ? config?.base : resolved.endpoint || config?.base;
+  if (!address) throw new UserAiError("unsupported_task", "Missing AI endpoint.");
+  const url = new URL(address);
+  const base = url.origin + url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
+  const model =
+    selected ??
+    (custom
+      ? null
+      : await liveProviderModel({ ...resolved, model: null }, base, config?.model ?? "", request));
+  if (!model)
+    throw new UserAiError(
+      "unsupported_task",
+      "This AI account did not return a usable text model.",
+    );
   // Free community models usually cap well below the Gemini-sized budgets the
   // callers ask for, and an oversized cap is rejected outright.
   const cap = Math.min(opts.maxTokens ?? 2048, 4096);
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await request(base + "/chat/completions" + url.search, {
+    redirect: "error",
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
+    headers: {
+      ...(router ? { "HTTP-Referer": "https://ever-mind.dev", "X-Title": "Evermind" } : {}),
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${resolved.apiKey}`,
+    },
     // Some real jobs return a JSON array (translation), while OpenAI-compatible
     // json_object mode only permits an object. The system prompt still demands
     // JSON; omitting response_format keeps every compatible provider usable.
-    body: JSON.stringify({ model, max_tokens: cap, messages: [{ role: "system", content: opts.system }, ...(opts.messages?.length ? opts.messages : [{ role: "user" as const, content: opts.prompt }])] }),
+    body: JSON.stringify({
+      model,
+      max_tokens: cap,
+      messages: [
+        { role: "system", content: opts.system },
+        ...(opts.messages?.length
+          ? opts.messages
+          : [{ role: "user" as const, content: opts.prompt }]),
+      ],
+    }),
   });
-  if (!res.ok) throw new GeminiHttpError(res.status, `${resolved.provider}: ${await errorDetail(res)}`);
-  const body = await res.json() as {
-    choices?: { message?: { content?: string | { text?: string }[]; reasoning_content?: string } }[];
+  if (!res.ok)
+    throw new GeminiHttpError(
+      res.status,
+      `${resolved.provider}: ${(await errorDetail(res)).replaceAll(resolved.apiKey, "[redacted]")}`,
+    );
+  const body = (await res.json()) as {
+    choices?: {
+      message?: { content?: string | { text?: string }[]; reasoning_content?: string };
+    }[];
   };
   const content = body.choices?.[0]?.message?.content;
-  const text = typeof content === "string"
-    ? content
-    : (content ?? []).map((part) => part.text ?? "").join("");
-  return { text: text.trim(), ...readUsageTokens(body) };
+  const text =
+    typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("");
+  return { model, text: text.trim(), ...readUsageTokens(body) };
 }
 
 const OPENAI_COMPATIBLE: Record<string, { base: string; model: string }> = {
   groq: { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
   mistral: { base: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
   cerebras: { base: "https://api.cerebras.ai/v1", model: "gpt-oss-120b" },
-  together: { base: "https://api.together.ai/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free" },
+  together: {
+    base: "https://api.together.ai/v1",
+    model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free",
+  },
   github: { base: "https://models.github.ai/inference", model: "openai/gpt-4o-mini" },
-  openrouter: { base: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free" },
+  openrouter: {
+    base: "https://openrouter.ai/api/v1",
+    model: "meta-llama/llama-3.3-70b-instruct:free",
+  },
   openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   moonshot: { base: "https://api.moonshot.ai/v1", model: "kimi-k2-0711-preview" },
   deepseek: { base: "https://api.deepseek.com/v1", model: "deepseek-chat" },
@@ -543,20 +798,28 @@ const OPENAI_COMPATIBLE: Record<string, { base: string; model: string }> = {
 };
 
 /** Text generation using the provider actually assigned to the role. */
-export async function generateRoleText(opts: {
-  userId: string;
-  role: "translate" | "mine_write" | "core_brain" | "chat" | "assistant";
-  system: string;
-  prompt: string;
-  /** Real chat turns. When present, providers receive these as separate messages. */
-  messages?: RoleTextMessage[];
-  json?: boolean;
-  maxTokens?: number;
-  /** What this call was for, so the usage history can name it. */
-  subjectKind?: "video" | "mind" | "project" | "test" | "other";
-  subjectId?: string;
-  subjectLabel?: string;
-}): Promise<{ text: string; provider: string; tail: string; skippedAssigned?: SkippedAssigned }> {
+export async function generateRoleText(
+  opts: Routing & {
+    userId: string;
+    role: "translate" | "mine_write" | "core_brain" | "chat" | "assistant";
+    system: string;
+    prompt: string;
+    /** Real chat turns. When present, providers receive these as separate messages. */
+    messages?: RoleTextMessage[];
+    json?: boolean;
+    maxTokens?: number;
+    /** What this call was for, so the usage history can name it. */
+    subjectKind?: "video" | "mind" | "project" | "test" | "other";
+    subjectId?: string;
+    subjectLabel?: string;
+  },
+): Promise<{
+  text: string;
+  model: string;
+  provider: string;
+  tail: string;
+  skippedAssigned?: SkippedAssigned;
+}> {
   const { recordAiUsage } = await import("@/lib/ai-usage.server");
   const log = async (key: ResolvedUserKey, run: RoleTextRun) => {
     await recordAiUsage(
@@ -566,7 +829,7 @@ export async function generateRoleText(opts: {
         provider: key.provider,
         keyId: key.id,
         keyTail: key.tail,
-        model: key.model ?? "",
+        model: run.model,
         subjectKind: opts.subjectKind ?? "other",
         ...(opts.subjectId ? { subjectId: opts.subjectId } : {}),
         ...(opts.subjectLabel ? { subjectLabel: opts.subjectLabel } : {}),
@@ -577,6 +840,8 @@ export async function generateRoleText(opts: {
   const call = (key: ResolvedUserKey) =>
     generateRoleTextOnce({
       resolved: key,
+      fetchImpl: opts.fetchImpl,
+      modelOverride: opts.modelOverride,
       system: opts.system,
       prompt: opts.prompt,
       ...(opts.messages?.length ? { messages: opts.messages } : {}),
@@ -585,15 +850,18 @@ export async function generateRoleText(opts: {
       // Translation does not need long internal reasoning. Flash-Lite plus a
       // zero thinking budget is faster and avoids burning thousands of hidden
       // tokens on a short subtitle batch.
-      ...(opts.role === "translate" && key.provider === "gemini" ? { model: "gemini-3.1-flash-lite", disableThinking: true } : {}),
+      ...(opts.role === "translate" && key.provider === "gemini"
+        ? { model: "gemini-3.1-flash-lite", disableThinking: true }
+        : {}),
     });
   const skipped: string[] = [];
   let lastError: unknown = new UserAiError("no_credential", NO_CREDENTIAL);
   for (;;) {
     let resolved: ResolvedUserKey;
     try {
-      resolved = await resolveUserAiKey(opts.userId, opts.role, skipped);
-    } catch {
+      resolved = await resolveUserAiKey(opts.userId, opts.role, skipped, opts);
+    } catch (e) {
+      if (opts.providerId !== undefined) throw e;
       throw lastError;
     }
     try {
@@ -601,6 +869,7 @@ export async function generateRoleText(opts: {
       const run = await call(current);
       await log(resolved, run);
       return {
+        model: run.model,
         text: run.text,
         provider: resolved.provider,
         tail: resolved.tail,
@@ -610,22 +879,39 @@ export async function generateRoleText(opts: {
       lastError = error;
       const limit = isLimitError(error);
       await recordAiUsage(
-        { userId: opts.userId, role: opts.role, provider: resolved.provider, keyId: resolved.id, keyTail: resolved.tail, subjectKind: opts.subjectKind ?? "other", ...(opts.subjectLabel ? { subjectLabel: opts.subjectLabel } : {}) },
-        { status: limit ? "quota" : "error", errorCode: limit ? "limit" : (error instanceof Error ? error.message : "provider error").slice(0, 120) },
+        {
+          userId: opts.userId,
+          role: opts.role,
+          provider: resolved.provider,
+          keyId: resolved.id,
+          keyTail: resolved.tail,
+          subjectKind: opts.subjectKind ?? "other",
+          ...(opts.subjectLabel ? { subjectLabel: opts.subjectLabel } : {}),
+        },
+        { status: limit ? "quota" : "error", errorCode: limit ? "limit" : "provider error" },
       );
       // A key the provider itself rejects is not a temporary problem: park it
       // so every later job skips it instead of losing a round trip each time.
       if (isRejectedKeyError(error)) {
         // Parked for a day, not forever: later jobs skip it, but the key comes
         // back on its own in case the refusal was temporary.
-        await markKeyUnavailable(resolved.id, "invalid", new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+        await markKeyUnavailable(
+          resolved.id,
+          "invalid",
+          new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        );
       }
       if (limit) {
         // 5xx after same-key retries: brief rest, never "exhausted".
         const rest = limitCooldown(error, resolved.id);
         await markKeyUnavailable(resolved.id, rest.status, rest.until);
       }
-      if (httpStatusOf(error) === 403 || (error instanceof UserAiError && error.httpStatus === 403) || httpStatusOf(error) === 422) throw error;
+      if (
+        httpStatusOf(error) === 403 ||
+        (error instanceof UserAiError && error.httpStatus === 403) ||
+        httpStatusOf(error) === 422
+      )
+        throw error;
       skipped.push(resolved.id);
       if (!resolved.autoFallback) throw error;
     }
@@ -687,7 +973,9 @@ export async function resolveRoleProviderKey(
   role: AiRole,
 ): Promise<{ provider: string; apiKey: string } | null> {
   const resolved = await resolveUserAiKey(userId, role);
-  return resolved.provider === "gemini" ? null : { provider: resolved.provider, apiKey: resolved.apiKey };
+  return resolved.provider === "gemini"
+    ? null
+    : { provider: resolved.provider, apiKey: resolved.apiKey };
 }
 
 /**
@@ -713,7 +1001,15 @@ export async function roleKeyReport(
   userId: string,
   role: AiRole,
   fallbackProvider: string,
-): Promise<{ provider: string; assignedProvider: string | null; assignedTail: string | null; assignedKeyId: string | null; effectiveProvider: string | null; effectiveTail: string | null; missing: boolean }> {
+): Promise<{
+  provider: string;
+  assignedProvider: string | null;
+  assignedTail: string | null;
+  assignedKeyId: string | null;
+  effectiveProvider: string | null;
+  effectiveTail: string | null;
+  missing: boolean;
+}> {
   const choice = await roleChoice(userId, role);
   let resolved: ResolvedUserKey | null = null;
   try {
@@ -743,18 +1039,26 @@ export async function testRoleKey(
 ): Promise<{ ok: boolean; message: string; tail: string | null }> {
   const report = await roleKeyReport(userId, role, fallbackProvider);
   const assigned = await assignedUserAiKey(userId, role);
-  const resolved = assigned ?? await resolveUserAiKey(userId, role);
+  const resolved = assigned ?? (await resolveUserAiKey(userId, role));
   if (!resolved) return { ok: false, message: "No key saved for this job yet.", tail: null };
   const key = resolved.apiKey;
 
   try {
     if (resolved.provider === "elevenlabs") {
-      const res = await fetch("https://api.elevenlabs.io/v1/voices", { headers: { "xi-api-key": key } });
+      const res = await fetch("https://api.elevenlabs.io/v1/voices", {
+        headers: { "xi-api-key": key },
+      });
       return res.ok
         ? { ok: true, message: "Working.", tail: report.effectiveTail }
         : { ok: false, message: `Rejected (${res.status}).`, tail: report.effectiveTail };
     }
-    if (role === "translate" || role === "mine_write" || role === "core_brain" || role === "chat" || role === "assistant") {
+    if (
+      role === "translate" ||
+      role === "mine_write" ||
+      role === "core_brain" ||
+      role === "chat" ||
+      role === "assistant"
+    ) {
       // A role test must prove the selected key itself. It must never report
       // green because automatic fallback quietly reached a different provider.
       const translation = role === "translate";
@@ -773,30 +1077,63 @@ export async function testRoleKey(
             : "Saved knowledge: Mina builds small educational robots. Question: What does Mina build?",
         json: translation || structured,
         maxTokens: 512,
-        ...(translation && resolved.provider === "gemini" ? { model: "gemini-3.1-flash-lite", disableThinking: true } : {}),
+        ...(translation && resolved.provider === "gemini"
+          ? { model: "gemini-3.1-flash-lite", disableThinking: true }
+          : {}),
       });
       let valid = Boolean(tested.text.trim());
       if (translation) {
         try {
           const parsed = JSON.parse(tested.text) as unknown;
-          valid = Array.isArray(parsed) && parsed.length === 2 && parsed.some((item) => typeof item === "string" && !["The robot picked up the red cup.", "The next lesson starts tomorrow."].includes(item));
-        } catch { valid = false; }
+          valid =
+            Array.isArray(parsed) &&
+            parsed.length === 2 &&
+            parsed.some(
+              (item) =>
+                typeof item === "string" &&
+                !["The robot picked up the red cup.", "The next lesson starts tomorrow."].includes(
+                  item,
+                ),
+            );
+        } catch {
+          valid = false;
+        }
       } else if (structured) {
         try {
           const parsed = JSON.parse(tested.text) as { summary?: unknown; facts?: unknown };
           valid = typeof parsed.summary === "string" && Array.isArray(parsed.facts);
-        } catch { valid = false; }
+        } catch {
+          valid = false;
+        }
       }
       if (valid) await markKeyUnavailable(resolved.id, "ok", null);
       return valid
-        ? { ok: true, message: `Working through ${resolved.provider} ···${resolved.tail}.`, tail: resolved.tail }
-        : { ok: false, message: "The engine answered, but its result did not work for this job.", tail: report.effectiveTail };
+        ? {
+            ok: true,
+            message: `Working through ${resolved.provider} ···${resolved.tail}.`,
+            tail: resolved.tail,
+          }
+        : {
+            ok: false,
+            message: "The engine answered, but its result did not work for this job.",
+            tail: report.effectiveTail,
+          };
     }
     if (resolved.provider === "gemini") {
-      const tested = await generateRoleTextOnce({ resolved, system: "Return only the word OK.", prompt: "Connection test.", maxTokens: 64 });
-      if (!tested.text) return { ok: false, message: "Connected but returned no text.", tail: resolved.tail };
+      const tested = await generateRoleTextOnce({
+        resolved,
+        system: "Return only the word OK.",
+        prompt: "Connection test.",
+        maxTokens: 64,
+      });
+      if (!tested.text)
+        return { ok: false, message: "Connected but returned no text.", tail: resolved.tail };
       await markKeyUnavailable(resolved.id, "ok", null);
-      return { ok: true, message: `Working through Gemini ···${resolved.tail}.`, tail: resolved.tail };
+      return {
+        ok: true,
+        message: `Working through Gemini ···${resolved.tail}.`,
+        tail: resolved.tail,
+      };
     }
     return { ok: true, message: "Working.", tail: report.effectiveTail };
   } catch (error) {
@@ -806,15 +1143,26 @@ export async function testRoleKey(
     // The old generic "could not reach" hid the real reason (wrong model, bad
     // key, quota), which made a broken engine impossible to fix.
     const detail = error instanceof Error ? error.message : "";
-    return { ok: false, message: detail ? detail.slice(0, 180) : "Could not reach the engine.", tail: report.effectiveTail };
+    return {
+      ok: false,
+      message: detail ? detail.slice(0, 180) : "Could not reach the engine.",
+      tail: report.effectiveTail,
+    };
   }
 }
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-function geminiUrl(model: string, method: string, cred: AiCredential): { url: string; headers: HeadersInit } {
+function geminiUrl(
+  model: string,
+  method: string,
+  cred: AiCredential,
+): { url: string; headers: HeadersInit } {
   const path = `${GEMINI_BASE}/models/${model}:${method}`;
-  return { url: `${path}?key=${encodeURIComponent(cred.value)}`, headers: { "Content-Type": "application/json" } };
+  return {
+    url: `${path}?key=${encodeURIComponent(cred.value)}`,
+    headers: { "Content-Type": "application/json" },
+  };
 }
 
 export class GeminiHttpError extends Error {
@@ -877,11 +1225,24 @@ async function raiseForGemini(res: Response): Promise<never> {
     );
   }
   if (res.status === 400 && /api key|key not valid|permission/i.test(detail)) {
-    throw new UserAiError("no_credential", "That Gemini key was rejected. Add or replace it in API Manager.", 401);
+    throw new UserAiError(
+      "no_credential",
+      "That Gemini key was rejected. Add or replace it in API Manager.",
+      401,
+    );
   }
-  if (res.status === 403) throw new UserAiError("unsupported_task", detail || "Gemini denied access to this request.", 403);
+  if (res.status === 403)
+    throw new UserAiError(
+      "unsupported_task",
+      detail || "Gemini denied access to this request.",
+      403,
+    );
   if (res.status === 401) {
-    throw new UserAiError("no_credential", "Gemini rejected this key. Add or replace it in API Manager.", 401);
+    throw new UserAiError(
+      "no_credential",
+      "Gemini rejected this key. Add or replace it in API Manager.",
+      401,
+    );
   }
   throw new GeminiHttpError(res.status, detail || `Gemini request failed (${res.status}).`);
 }
@@ -905,7 +1266,11 @@ export async function withMinuteRetry<T>(fn: () => Promise<T>): Promise<T> {
         await new Promise((r) => setTimeout(r, wait));
         continue;
       }
-      if (busyTries < 2 && err instanceof GeminiHttpError && (err.status === 503 || err.status === 500)) {
+      if (
+        busyTries < 2 &&
+        err instanceof GeminiHttpError &&
+        (err.status === 503 || err.status === 500)
+      ) {
         await new Promise((r) => setTimeout(r, 1500 * 2 ** busyTries));
         busyTries += 1;
         continue;
@@ -947,7 +1312,9 @@ export async function resolveFreeGeminiModel(apiKey: string, refresh = false): P
   try {
     const res = await fetch(`${GEMINI_BASE}/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
     if (!res.ok) return cached?.model ?? GEMINI_DEFAULT_MODEL;
-    const data = (await res.json()) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] };
+    const data = (await res.json()) as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+    };
     const names = (data.models ?? [])
       .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
       .map((m) => (m.name ?? "").replace(/^models\//, ""))
@@ -960,7 +1327,10 @@ export async function resolveFreeGeminiModel(apiKey: string, refresh = false): P
     const pool = lite.length ? lite : usable;
     const stable = pool.filter((n) => !/preview|exp/i.test(n));
     const pick = (stable.length ? stable : pool).sort((a, b) => versionOf(b) - versionOf(a))[0];
-    const model = !refresh && usable.includes(GEMINI_DEFAULT_MODEL) ? GEMINI_DEFAULT_MODEL : pick ?? GEMINI_DEFAULT_MODEL;
+    const model =
+      !refresh && usable.includes(GEMINI_DEFAULT_MODEL)
+        ? GEMINI_DEFAULT_MODEL
+        : (pick ?? GEMINI_DEFAULT_MODEL);
     FREE_MODEL_CACHE.set(apiKey, { model, at: Date.now() });
     return model;
   } catch {
@@ -969,6 +1339,9 @@ export async function resolveFreeGeminiModel(apiKey: string, refresh = false): P
 }
 
 type GeminiGenerateOpts = {
+  exact?: boolean;
+  fetchImpl?: typeof fetch;
+  onModel?: (model: string) => void;
   credential: AiCredential;
   /** Bounded video-only chain, independent of text model discovery. */
   videoMining?: boolean;
@@ -993,12 +1366,17 @@ type GeminiGenerateOpts = {
  * that once — the user never sees an "update your model" error.
  */
 export async function geminiGenerate(opts: GeminiGenerateOpts): Promise<string> {
+  if (opts.exact) return geminiGenerateOnce(opts);
   if (opts.videoMining) {
     return runVideoMiningModels((model, signal) => geminiGenerateOnce({ ...opts, model, signal }));
   }
   if (!isAutoModel(opts.model)) {
-    try { return await geminiGenerateOnce(opts); }
-    catch (err) { if (!isCongestion(err)) throw err; return cascadeModels(opts, opts.model ?? GEMINI_DEFAULT_MODEL, err); }
+    try {
+      return await geminiGenerateOnce(opts);
+    } catch (err) {
+      if (!isCongestion(err)) throw err;
+      return cascadeModels(opts, opts.model ?? GEMINI_DEFAULT_MODEL, err);
+    }
   }
   const key = opts.credential.value;
   const model = FREE_MODEL_CACHE.get(key)?.model ?? GEMINI_DEFAULT_MODEL;
@@ -1033,7 +1411,11 @@ function isCongestion(err: unknown): boolean {
  * One model's pool is busy (503/429): walk the free cascade on the same key
  * inside this request before the job is ever deferred. Retired models skip.
  */
-async function cascadeModels(opts: GeminiGenerateOpts, tried: string, firstError: unknown): Promise<string> {
+async function cascadeModels(
+  opts: GeminiGenerateOpts,
+  tried: string,
+  firstError: unknown,
+): Promise<string> {
   let lastError = firstError;
   for (const model of geminiCascadeAfter(tried)) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -1053,7 +1435,8 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
   const { url, headers } = geminiUrl(model, "generateContent", opts.credential);
   let res: Response;
   try {
-    res = await fetch(url, {
+    opts.onModel?.(model);
+    res = await (opts.fetchImpl ?? fetch)(url, {
       method: "POST",
       headers,
       ...(opts.signal ? { signal: opts.signal } : {}),
@@ -1074,7 +1457,10 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
   if (!res.ok) {
     if (opts.usage) {
       const { recordAiUsage } = await import("@/lib/ai-usage.server");
-      await recordAiUsage({ provider: "gemini", model, ...opts.usage }, { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) });
+      await recordAiUsage(
+        { provider: "gemini", model, ...opts.usage },
+        { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) },
+      );
     }
     await raiseForGemini(res);
   }
@@ -1089,7 +1475,10 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
   if (candidate?.finishReason && /safety/i.test(candidate.finishReason)) {
     throw new GeminiHttpError(422, "SAFETY_BLOCKED");
   }
-  return (candidate?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+  return (candidate?.content?.parts ?? [])
+    .map((p) => p.text ?? "")
+    .join("")
+    .trim();
 }
 
 /** Extracts a YouTube id from any of the URL shapes the app accepts. */
@@ -1101,7 +1490,12 @@ export function youtubeIdFromUrl(url: string): string | null {
  * Video analysis part for Gemini's native API. Video work requires a real
  * Gemini key owned by the user.
  */
-export function youtubeVideoPart(url: string, credential: AiCredential, startSec: number, endSec: number): GeminiPart {
+export function youtubeVideoPart(
+  url: string,
+  credential: AiCredential,
+  startSec: number,
+  endSec: number,
+): GeminiPart {
   const id = youtubeIdFromUrl(url);
   if (!id) throw new GeminiHttpError(400, "Invalid YouTube link.");
   // Gemini rejects "#t=" links ("Request contains an invalid argument"); the
@@ -1157,7 +1551,10 @@ export async function geminiStream(opts: {
   if (!res.ok) {
     if (opts.usage) {
       const { recordAiUsage } = await import("@/lib/ai-usage.server");
-      await recordAiUsage({ provider: "gemini", model, ...opts.usage }, { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) });
+      await recordAiUsage(
+        { provider: "gemini", model, ...opts.usage },
+        { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) },
+      );
     }
     await raiseForGemini(res);
   }

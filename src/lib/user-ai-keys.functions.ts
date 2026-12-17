@@ -6,10 +6,18 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { isAllowedAiEndpoint } from "@/lib/safe-endpoint";
+import { isAllowedAiEndpoint, isSafeCustomAiEndpoint } from "@/lib/safe-endpoint";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-const KEY_RE = /^[A-Za-z0-9_\-:.]{8,200}$/;
+const KEY_RE = /^[A-Za-z0-9_\-:.+/=@]{8,400}$/;
+async function validateSettings(provider: string, model?: string | null, endpoint?: string | null) {
+  const { sanitizeModelId } = await import("./user-ai.server");
+  const id = sanitizeModelId(model);
+  if ((model && !id) || (provider === "custom" && !id)) throw new Error("Invalid model ID.");
+  if (provider === "custom" ? !isSafeCustomAiEndpoint(endpoint) : !isAllowedAiEndpoint(endpoint))
+    throw new Error("Invalid AI endpoint.");
+  return id;
+}
 
 const PROVIDER = z.enum([
   "gemini",
@@ -39,60 +47,66 @@ async function verifyGeminiKey(apiKey: string): Promise<void> {
     headers: { "x-goog-api-key": apiKey },
   });
   if (list.status === 429) {
-    throw new Error("That key works, but its free quota is used up for today. Try it again after the daily reset.");
+    throw new Error(
+      "That key works, but its free quota is used up for today. Try it again after the daily reset.",
+    );
   }
   if (list.ok) {
     const body = (await list.json().catch(() => ({}))) as {
       models?: { name?: string; supportedGenerationMethods?: string[] }[];
     };
-    const usable = (body.models ?? []).some((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"));
+    const usable = (body.models ?? []).some((m) =>
+      (m.supportedGenerationMethods ?? []).includes("generateContent"),
+    );
     if (usable) return;
     throw new Error(
       "That key is valid, but this Google account has no text models enabled yet. Create the key in Google AI Studio and try again.",
     );
   }
-  throw new Error("Gemini rejected that key. Copy it again from Google AI Studio — it is free and takes a minute.");
+  throw new Error(
+    "Gemini rejected that key. Copy it again from Google AI Studio — it is free and takes a minute.",
+  );
 }
-
 
 export const saveUserAiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>
-    z.object({
-      provider: PROVIDER,
-      apiKey: z.string().min(8).max(200),
-      label: z.string().max(80).optional(),
-      rank: z.number().int().min(0).max(10000).optional(),
-      enabled: z.boolean().optional(),
-      model: z.string().max(160).optional(),
-      endpoint: z.string().url().max(500).refine((u) => isAllowedAiEndpoint(u), "Use a recognised AI provider https:// address").optional(),
-      costKind: z.enum(["free-tier", "free-model", "paid"]).optional(),
-      monthlyLimitUsd: z.number().min(0).max(10000).optional(),
-    }).parse(input),
+    z
+      .object({
+        provider: PROVIDER,
+        apiKey: z.string().min(8).max(400),
+        label: z.string().max(80).optional(),
+        rank: z.number().int().min(0).max(10000).optional(),
+        enabled: z.boolean().optional(),
+        model: z.string().max(160).optional(),
+        endpoint: z.string().url().max(500).optional(),
+        costKind: z.enum(["free-tier", "free-model", "paid"]).optional(),
+        monthlyLimitUsd: z.number().min(0).max(10000).optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
+    const model = await validateSettings(data.provider, data.model, data.endpoint);
     const apiKey = data.apiKey.trim();
     if (!KEY_RE.test(apiKey)) throw new Error("That does not look like an API key.");
     // Gemini is verified on save. Other engines are proved through the real
     // role test, which uses the same request and parser as the actual job.
     if (data.provider === "gemini") await verifyGeminiKey(apiKey);
-    const { error } = await context.supabase
-      .from("user_ai_keys")
-      .upsert(
-        {
-          user_id: context.userId,
-          provider: data.provider,
-          api_key: apiKey,
-          label: data.label ?? "",
-          rank: data.rank ?? 9000,
-          enabled: data.enabled ?? true,
-          model: data.model ?? null,
-          endpoint: data.endpoint ?? null,
-          cost_kind: data.costKind ?? "free-tier",
-          monthly_limit_usd: data.monthlyLimitUsd ?? 0,
-        },
-        { onConflict: "user_id,provider,api_key" },
-      );
+    const { error } = await context.supabase.from("user_ai_keys").upsert(
+      {
+        user_id: context.userId,
+        provider: data.provider,
+        api_key: apiKey,
+        label: data.label ?? "",
+        rank: data.rank ?? 9000,
+        enabled: data.enabled ?? true,
+        model,
+        endpoint: data.endpoint ?? null,
+        cost_kind: data.costKind ?? "free-tier",
+        monthly_limit_usd: data.monthlyLimitUsd ?? 0,
+      },
+      { onConflict: "user_id,provider,api_key" },
+    );
     if (error) throw new Error(error.message);
     return { ok: true as const };
   });
@@ -102,60 +116,98 @@ export const getUserAiKeyStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const { data } = await context.supabase
       .from("user_ai_keys")
-      .select("id, provider, api_key, label, rank, enabled, model, endpoint, cost_kind, monthly_limit_usd, spend_usd, status, cooldown_until, created_at, updated_at")
+      .select(
+        "id, provider, api_key, label, rank, enabled, model, endpoint, cost_kind, monthly_limit_usd, spend_usd, status, cooldown_until, created_at, updated_at",
+      )
       .order("rank", { ascending: true })
       .order("updated_at", { ascending: false });
     const now = new Date().toISOString();
     const maxRest = new Date(Date.now() + 20 * 60 * 1000).toISOString();
     const healIds = (data ?? [])
-      .filter((r) => r.status === "exhausted" && (!r.cooldown_until || r.cooldown_until <= now || r.cooldown_until > maxRest))
+      .filter(
+        (r) =>
+          r.status === "exhausted" &&
+          (!r.cooldown_until || r.cooldown_until <= now || r.cooldown_until > maxRest),
+      )
       .map((r) => r.id);
     if (healIds.length) {
-      await context.supabase.from("user_ai_keys").update({ status: "ok", cooldown_until: null }).in("id", healIds);
+      await context.supabase
+        .from("user_ai_keys")
+        .update({ status: "ok", cooldown_until: null })
+        .in("id", healIds);
     }
-    return (data ?? []).map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r)).map((row) => ({
-      id: row.id,
-      provider: row.provider,
-      tail: row.api_key.slice(-4),
-      label: row.label,
-      rank: row.rank,
-      enabled: row.enabled,
-      model: row.model,
-      endpoint: row.endpoint,
-      costKind: row.cost_kind,
-      monthlyLimitUsd: Number(row.monthly_limit_usd),
-      spendUsd: Number(row.spend_usd),
-      status: row.status,
-      cooldownUntil: row.cooldown_until,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    }));
+    return (data ?? [])
+      .map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r))
+      .map((row) => ({
+        id: row.id,
+        provider: row.provider,
+        tail: row.api_key.slice(-4),
+        label: row.label,
+        rank: row.rank,
+        enabled: row.enabled,
+        model: row.model,
+        endpoint: row.endpoint,
+        costKind: row.cost_kind,
+        monthlyLimitUsd: Number(row.monthly_limit_usd),
+        spendUsd: Number(row.spend_usd),
+        status: row.status,
+        cooldownUntil: row.cooldown_until,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
   });
 
 export const updateUserAiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>
-    z.object({
-      id: z.string().uuid(),
-      rank: z.number().int().min(0).max(10000).optional(),
-      enabled: z.boolean().optional(),
-      monthlyLimitUsd: z.number().min(0).max(10000).optional(),
-    }).parse(input),
+    z
+      .object({
+        id: z.string().uuid(),
+        model: z.string().max(160).nullable().optional(),
+        endpoint: z.string().max(500).nullable().optional(),
+        rank: z.number().int().min(0).max(10000).optional(),
+        enabled: z.boolean().optional(),
+        monthlyLimitUsd: z.number().min(0).max(10000).optional(),
+      })
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const patch: { rank?: number; enabled?: boolean; monthly_limit_usd?: number; updated_at: string } = {
+    const patch: {
+      model?: string | null;
+      endpoint?: string | null;
+      rank?: number;
+      enabled?: boolean;
+      monthly_limit_usd?: number;
+      updated_at: string;
+    } = {
       updated_at: new Date().toISOString(),
     };
+    const { data: row } = await context.supabase
+      .from("user_ai_keys")
+      .select("provider,model,endpoint")
+      .eq("id", data.id)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!row) throw new Error("Key unavailable.");
+    const model = await validateSettings(
+      row.provider,
+      data.model === undefined ? row.model : data.model,
+      data.endpoint === undefined ? row.endpoint : data.endpoint,
+    );
+    if (data.model !== undefined) patch.model = model;
+    if (data.endpoint !== undefined) patch.endpoint = data.endpoint || null;
     if (data.rank != null) patch.rank = data.rank;
     if (data.enabled != null) patch.enabled = data.enabled;
     if (data.monthlyLimitUsd != null) patch.monthly_limit_usd = data.monthlyLimitUsd;
-    const { error } = await context.supabase
+    const { data: updated, error } = await context.supabase
       .from("user_ai_keys")
       .update(patch)
       .eq("id", data.id)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .select("id,provider,label,model,endpoint,rank,enabled,cost_kind,status,monthly_limit_usd")
+      .single();
     if (error) throw new Error(error.message);
-    return { ok: true as const };
+    return { ok: true as const, ...updated };
   });
 
 export const deleteUserAiKey = createServerFn({ method: "POST" })

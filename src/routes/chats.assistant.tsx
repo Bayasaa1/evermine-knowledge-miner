@@ -28,10 +28,13 @@ import {
   ASSISTANT_HUB_COPY,
   MAX_ASSISTANT_MINDS,
   filterAssistantMinds,
+  formatProviderLabel,
   toggleSelectedMindId,
   type AssistantMindItem,
+  type AssistantProviderChoice,
 } from "@/lib/assistant-hub";
 import { pickCopy, useLang } from "@/lib/i18n";
+import { Cpu } from "lucide-react";
 
 export const Route = createFileRoute("/chats/assistant")({
   head: () => ({
@@ -62,6 +65,9 @@ function AssistantHubPage() {
   const [mode, setMode] = useState<"chat" | "task">("chat");
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
+  const [availableProviders, setAvailableProviders] = useState<AssistantProviderChoice[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState("");
+  const [modelOverride, setModelOverride] = useState("");
   const [selectedMindIds, setSelectedMindIds] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mindQuery, setMindQuery] = useState("");
@@ -82,11 +88,15 @@ function AssistantHubPage() {
       const data = (await res.json().catch(() => ({}))) as {
         messages?: AssistantMessage[];
         availableMinds?: AssistantMindItem[];
+        availableProviders?: AssistantProviderChoice[];
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? t.requestFailed);
       setMessages(data.messages ?? []);
       setAvailableMinds(data.availableMinds ?? []);
+      const providers = data.availableProviders ?? [];
+      setAvailableProviders(providers);
+      setSelectedProviderId((prev) => (prev && providers.some((p) => p.id === prev) ? prev : ""));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.requestFailed);
     } finally {
@@ -96,6 +106,9 @@ function AssistantHubPage() {
 
   useEffect(() => {
     void loadWorkspace();
+    const onKeys = () => void loadWorkspace();
+    window.addEventListener("evermind:ai-keys-changed", onKeys);
+    return () => window.removeEventListener("evermind:ai-keys-changed", onKeys);
   }, [loadWorkspace]);
 
   useEffect(() => {
@@ -143,6 +156,7 @@ function AssistantHubPage() {
     setMessages((prev) => [...prev, optimistic]);
     try {
       const uiLang = lang === "mn" || lang === "ko" ? lang : "en";
+      const cleanModel = modelOverride.trim();
       const res = await apiFetch("/api/assistant-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -150,6 +164,8 @@ function AssistantHubPage() {
           message: text,
           selectedMindIds,
           lang: uiLang,
+          ...(selectedProviderId ? { providerId: selectedProviderId } : {}),
+          ...(cleanModel ? { modelOverride: cleanModel } : {}),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -276,6 +292,44 @@ function AssistantHubPage() {
           </button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <Cpu className="h-3 w-3 text-primary" />
+            {t.modelLabel}:
+          </span>
+          <select
+            aria-label={t.modelLabel}
+            value={selectedProviderId}
+            onChange={(e) => setSelectedProviderId(e.target.value)}
+            className="h-7 min-w-0 max-w-[260px] flex-1 rounded-lg border border-border bg-background px-2 text-[11px] text-foreground outline-none focus:border-primary"
+          >
+            <option value="">{t.modelAuto}</option>
+            {availableProviders.map((p) => (
+              <option key={p.id} value={p.id}>
+                {formatProviderLabel(p)}
+              </option>
+            ))}
+          </select>
+          <input
+            value={modelOverride}
+            onChange={(e) => setModelOverride(e.target.value.slice(0, 160))}
+            placeholder={t.modelOverridePh}
+            aria-label={t.modelOverridePh}
+            className="h-7 min-w-[135px] max-w-[190px] rounded-lg border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary"
+          />
+          <Link
+            to="/keys"
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors ${
+              availableProviders.length === 0
+                ? "border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            <KeyRound className="h-3 w-3" />
+            {t.manageKeys}
+          </Link>
+        </div>
+
         {mode === "chat" && (
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -385,7 +439,10 @@ function AssistantHubPage() {
       {/* Main Content */}
       {mode === "task" ? (
         <section className="min-h-0 flex-1 overflow-y-auto pb-8">
-          <AgentRunner />
+          <AgentRunner
+            providerId={selectedProviderId || undefined}
+            modelOverride={modelOverride.trim() || undefined}
+          />
         </section>
       ) : (
         <>

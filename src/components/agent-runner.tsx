@@ -292,7 +292,15 @@ export function stepSummaryText(step: AgentStepView): string {
   return step.kind;
 }
 
-export function AgentRunner({ operatorMindId }: { operatorMindId?: string | undefined }) {
+export function AgentRunner({
+  operatorMindId,
+  providerId,
+  modelOverride,
+}: {
+  operatorMindId?: string | undefined;
+  providerId?: string | undefined;
+  modelOverride?: string | undefined;
+}) {
   const { lang } = useLang();
   const t = pickCopy(AGENT_RUNNER_COPY, lang);
   const localOperator = useOperatorMind();
@@ -369,7 +377,12 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
       const res = await apiFetch("/api/agent-run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, lang }),
+        body: JSON.stringify({
+          ...body,
+          lang,
+          ...(providerId ? { providerId } : {}),
+          ...(modelOverride?.trim() ? { modelOverride: modelOverride.trim() } : {}),
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         run?: AgentRunView;

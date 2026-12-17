@@ -59,6 +59,9 @@ export const Route = createFileRoute("/api/agent-run")({
         const lang = rawLang === "mn" || rawLang === "ko" ? rawLang : "en";
 
         try {
+          const { parseAiSelection } = await import("@/lib/user-ai.server");
+          const selection = parseAiSelection(body["providerId"], body["modelOverride"]);
+          if (!selection) return Response.json({ error: "Invalid AI selection" }, { status: 400 });
           const agent = await import("@/lib/evermind-agent.server");
 
           const connectorIds = Array.isArray(body["connectorIds"])
@@ -72,6 +75,7 @@ export const Route = createFileRoute("/api/agent-run")({
             const operatorMindId =
               typeof body["operatorMindId"] === "string" ? body["operatorMindId"] : undefined;
             const bundle = await agent.startAutonomousRun(auth.userId, {
+              ...selection,
               goal,
               operatorMindId,
               connectorIds,
@@ -87,6 +91,7 @@ export const Route = createFileRoute("/api/agent-run")({
 
           if (action === "rerun") {
             const bundle = await agent.rerunAutonomousRun(auth.userId, runId, {
+              ...selection,
               lang,
               connectorIds,
             });
@@ -94,7 +99,7 @@ export const Route = createFileRoute("/api/agent-run")({
           }
 
           if (action === "step") {
-            const bundle = await agent.stepAutonomousRun(auth.userId, runId, lang);
+            const bundle = await agent.stepAutonomousRun(auth.userId, runId, lang, selection);
             return Response.json(bundle);
           }
 
@@ -104,7 +109,13 @@ export const Route = createFileRoute("/api/agent-run")({
             if (!Number.isInteger(stepIndex) || stepIndex < 0) {
               return Response.json({ error: "Invalid stepIndex" }, { status: 400 });
             }
-            const bundle = await agent.approveAgentAction(auth.userId, runId, stepIndex, lang);
+            const bundle = await agent.approveAgentAction(
+              auth.userId,
+              runId,
+              stepIndex,
+              lang,
+              selection,
+            );
             return Response.json(bundle);
           }
 
@@ -121,6 +132,7 @@ export const Route = createFileRoute("/api/agent-run")({
               stepIndex,
               reason,
               lang,
+              selection,
             );
             return Response.json(bundle);
           }

@@ -5,8 +5,10 @@ import {
   ASSISTANT_HUB_THREAD_ID,
   MAX_ASSISTANT_MINDS,
   filterAssistantMinds,
+  formatProviderLabel,
   toggleSelectedMindId,
   type AssistantMindItem,
+  type AssistantProviderChoice,
 } from "./assistant-hub";
 
 describe("assistant-hub UI helpers", () => {
@@ -49,5 +51,34 @@ describe("assistant-hub UI helpers", () => {
       filterAssistantMinds(minds, "alpha").map((m) => m.mindId),
       ["project:1"],
     );
+  });
+
+  test("formats BYOK provider choice labels cleanly without leaking keys", () => {
+    const p: AssistantProviderChoice = {
+      id: "k1",
+      provider: "openrouter",
+      label: "OpenRouter",
+      tail: "9z1x",
+      model: "anthropic/claude-3.5-sonnet",
+      endpointHost: null,
+      costKind: "paid",
+      status: "ok",
+    };
+    const formatted = formatProviderLabel(p);
+    assert.match(formatted, /OpenRouter/);
+    assert.match(formatted, /claude-3\.5-sonnet/);
+    assert.match(formatted, /••••9z1x/);
+
+    const custom: AssistantProviderChoice = {
+      id: "k2",
+      provider: "custom",
+      label: "Team vLLM",
+      tail: "ab12",
+      model: "qwen-72b",
+      endpointHost: "llm.example.com",
+      costKind: "paid",
+      status: "ok",
+    };
+    assert.match(formatProviderLabel(custom), /@ llm\.example\.com/);
   });
 });
