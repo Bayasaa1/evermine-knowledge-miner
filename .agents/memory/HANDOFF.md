@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Evermind v2.0 Phase 1 complete on main (2026-12-17)
+
+- Upgraded `src/lib/connectors/evermind-internal.ts` (`[astra]`) with 3 strictly user-scoped, read-only built-in tools: `evermind.search_vault_knowledge` (ranked cited snippets with `mindId` filter, `snippet` 300-char & `snippets` 6000-char payload caps), `evermind.compare_minds` (2–4 owned Minds compared by topic across `beliefs`, `decisionLogic`, `keywords`, `keyPoints`, and `citations`), and `evermind.get_mining_health` (status aggregation + up to 8 recent failures).
+- Added 4 proof unit tests in `src/lib/evermind-internal.test.ts` verifying user isolation, payload caps, citation formatting, empty-result handling, and planner execution without approval pauses.
+- Verified `bun x --bun tsc --noEmit` (exit 0), `bun test src/` (534 pass, 6 skip, 0 fail across 111 files), and `bun run build` (exit 0). Next: **Evermind v2.0 Phase 2 (Connectors v2)**.
+
 ## Domain E Audit complete on main (2026-12-17) — All `/audit` Domains (A–E) Complete
 
 - Completed `/audit` Domain E (Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments) (`AUDIT_REPORT.md` + `BUG_LOG.md`).
@@ -108,3 +114,5 @@ bunx tsc --noEmit and bun run build passed. bun test src/ with network for searc
 ## Domain C Phase 3 local edits (2026-12-17)
 C-01 through C-04, hostname normalization, redirect controls and MCP tool checks implemented locally. Migration 0079 requires last_status = untested on URL change, with null error and test timestamp. Discovery errors now fail the leased run. Proofs in domain-c.test.ts and evermind-agent.test.ts use simulated queries, stores and HTTP. No live approval race exercised.
 bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6, failed 0 with network for search. Generated files checked for CRLF-only differences. No commit or push.
+
+## 2026-12-17 Astra | Evermind v2 Phase 1 | main at 1e47b7bd (archived bottom note merged above)
