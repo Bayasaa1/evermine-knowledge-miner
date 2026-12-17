@@ -107,7 +107,17 @@ export function parsePendingApproval(raw: unknown): PendingApproval | null {
       ? (r["args"] as Record<string, unknown>)
       : {};
   if (stepIndex < 0 || !connectorId || !toolName) return null;
-  return { stepIndex, connectorId, connectorName, toolName, method, summary, args };
+  return {
+    stepIndex,
+    connectorId,
+    connectorName,
+    toolName,
+    method,
+    summary,
+    args,
+    ...(typeof r["targetRoomTitle"] === "string" ? { targetRoomTitle: r["targetRoomTitle"] } : {}),
+    ...(typeof r["draftMessage"] === "string" ? { draftMessage: r["draftMessage"] } : {}),
+  };
 }
 
 export function toAgentRunView(row: RunRow): AgentRunView {

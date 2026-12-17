@@ -8,6 +8,7 @@ import { AgentRunError } from "@/lib/agent-run-error";
  * automatically; any mutating/write tool pauses the run in `waiting_approval`
  * until the user explicitly approves it.
  */
+import { resolveRoomForApproval } from "./connectors/room-tools";
 import type { AgentRunView, AgentStepView, PendingApproval } from "@/lib/agent-types";
 import {
   appendAgentStep,
@@ -73,6 +74,7 @@ const defaultStore: AgentStore = {
 };
 
 export type AgentDependencies = {
+  resolveRoomForApproval?: typeof resolveRoomForApproval;
   store?: Partial<AgentStore>;
   resolveOperator?: typeof resolveOperatorMind;
   planStep?: (opts: {
@@ -384,6 +386,41 @@ async function runClaimedLoop(
             decision.action.summary || `Execute ${matched.tool.name} on ${matched.connectorName}`,
           args: decision.action.args,
         };
+        if (
+          matched.connectorId === "evermind:internal" &&
+          matched.tool.name === "evermind.send_room_message"
+        ) {
+          const { roomId, body } = approval.args;
+          const check =
+            typeof roomId === "string"
+              ? await (deps.resolveRoomForApproval ?? resolveRoomForApproval)(userId, roomId)
+              : { ok: false as const, error: "Invalid roomId" };
+          if (!check.ok) {
+            steps = [
+              ...steps,
+              await store.appendAgentStep(
+                userId,
+                run.id,
+                {
+                  stepIndex,
+                  kind: "error",
+                  connectorId: matched.connectorId,
+                  toolName: matched.tool.name,
+                  inputJson: approval.args,
+                  outputJson: { error: check.error },
+                  status: "error",
+                },
+                secrets,
+              ),
+            ];
+            await advanceStep();
+            continue;
+          }
+          approval.targetRoomTitle = check.title;
+          approval.draftMessage = typeof body === "string" ? body.trim().slice(0, 2000) : "";
+          approval.summary =
+            'Send to "' + check.title + '": ' + approval.draftMessage.slice(0, 120);
+        }
         const reqStep = await store.appendAgentStep(
           userId,
           run.id,

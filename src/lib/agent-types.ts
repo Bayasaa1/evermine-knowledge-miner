@@ -48,6 +48,8 @@ export type AgentStepKind =
 export type AgentStepStatus = "ok" | "pending" | "approved" | "rejected" | "error";
 
 export type PendingApproval = {
+  targetRoomTitle?: string | undefined;
+  draftMessage?: string | undefined;
   stepIndex: number;
   connectorId: string;
   connectorName: string;

@@ -44,6 +44,8 @@ export const AGENT_RUNNER_COPY = {
     continueStep: "Continue run",
     cancel: "Cancel",
     approvalTitle: "Approval required before external action",
+    targetRoomLabel: "Target chat room",
+    draftMessageLabel: "Draft message to send",
     approve: "Approve & Execute",
     reject: "Reject",
     answer: "Final answer",
@@ -58,6 +60,7 @@ export const AGENT_RUNNER_COPY = {
     noRuns: "No agent runs yet.",
     playbooksTitle: "Quick Playbooks (1-click)",
     playbooks: {
+      summarize_chats: "Summarize my recent chats",
       compare_minds: "Compare 2 Minds",
       search_vault: "Search my Vault & synthesize",
       mining_health: "Check mining failures & summarize",
@@ -97,6 +100,8 @@ export const AGENT_RUNNER_COPY = {
     continueStep: "Үргэлжлүүлэх",
     cancel: "Зогсоох",
     approvalTitle: "Гадаад үйлдэл хийхийн өмнө зөвшөөрөл шаардлагатай",
+    targetRoomLabel: "Илгээх чат өрөө",
+    draftMessageLabel: "Илгээх мессежийн ноорог",
     approve: "Зөвшөөрч гүйцэтгэх",
     reject: "Татгалзах",
     answer: "Эцсийн хариулт",
@@ -111,6 +116,7 @@ export const AGENT_RUNNER_COPY = {
     noRuns: "Одоогоор агентын гүйцэтгэл алга.",
     playbooksTitle: "Түргэн загварууд (1 дарж эхлүүлэх)",
     playbooks: {
+      summarize_chats: "Сүүлийн чатуудыг дүгнэх",
       compare_minds: "2 Mind харьцуулах",
       search_vault: "Vault-аас хайж нэгтгэх",
       mining_health: "Майнингийн алдааг шалгаж дүгнэх",
@@ -150,6 +156,8 @@ export const AGENT_RUNNER_COPY = {
     continueStep: "계속 실행",
     cancel: "취소",
     approvalTitle: "외부 작업 실행 전 승인 필요",
+    targetRoomLabel: "대상 채팅방",
+    draftMessageLabel: "전송할 메시지 초안",
     approve: "승인 및 실행",
     reject: "거절",
     answer: "최종 답변",
@@ -164,6 +172,7 @@ export const AGENT_RUNNER_COPY = {
     noRuns: "아직 에이전트 실행 기록이 없습니다.",
     playbooksTitle: "빠른 플레이북 (원클릭)",
     playbooks: {
+      summarize_chats: "최근 채팅 요약",
       compare_minds: "2개 마인드 비교",
       search_vault: "내 볼트 검색 및 종합",
       mining_health: "마이닝 오류 점검 및 요약",
@@ -210,9 +219,15 @@ export function canCancelRun(status: AgentRunStatus): boolean {
   return status === "queued" || status === "running" || status === "waiting_approval";
 }
 
-export type PlaybookId = "compare_minds" | "search_vault" | "mining_health" | "audit_minds";
+export type PlaybookId =
+  "summarize_chats" | "compare_minds" | "search_vault" | "mining_health" | "audit_minds";
 
 export const AGENT_PLAYBOOK_PROMPTS: Record<PlaybookId, { en: string; mn: string; ko: string }> = {
+  summarize_chats: {
+    en: "List my recent chat rooms, read recent messages in the most active rooms, and summarize key topics, decisions, and open action items.",
+    mn: "Миний сүүлийн чат өрөөнүүдийг жагсааж, хамгийн идэвхтэй өрөөнүүдийн мессежүүдийг уншаад гол сэдэв, шийдвэр болон хийх ажлуудыг дүгнэ.",
+    ko: "내 최근 채팅방 목록과 최근 메시지를 읽어 핵심 주제, 결정 사항 및 후속 할 일을 요약해 주세요.",
+  },
   compare_minds: {
     en: "List my Minds, pick the top 2 owned Minds, and compare their core beliefs, decisions, agreements, contradictions, and unique insights with citations.",
     mn: "Миний эзэмшдэг Mind-уудыг жагсааж эхний 2-ыг нь сонгоод үндсэн итгэл үнэмшил, шийдвэр гаргалт, ижил болон ялгаатай талуудыг эшлэлтэй нь харьцуулж дүгнэ.",
@@ -693,6 +708,26 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
                   <p className="mt-1 text-xs text-muted-foreground">
                     {activeRun.pendingApproval.summary}
                   </p>
+                  {activeRun.pendingApproval.targetRoomTitle && (
+                    <p className="mt-1.5 text-xs text-foreground">
+                      <span className="font-semibold text-muted-foreground">
+                        {t.targetRoomLabel}:{" "}
+                      </span>
+                      <span className="rounded bg-background/80 px-1.5 py-0.5 font-medium">
+                        {activeRun.pendingApproval.targetRoomTitle}
+                      </span>
+                    </p>
+                  )}
+                  {activeRun.pendingApproval.draftMessage && (
+                    <div className="mt-1.5 rounded-lg border border-amber-500/30 bg-background/90 p-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        {t.draftMessageLabel}
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap text-xs text-foreground">
+                        {activeRun.pendingApproval.draftMessage}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
               <pre className="max-h-32 overflow-auto rounded-lg bg-background/80 p-2 font-mono text-[10px] text-foreground">

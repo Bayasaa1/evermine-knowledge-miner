@@ -1,7 +1,4 @@
-﻿/**
- * Internal Evermind connector: exposes strictly read-only owner-scoped tools
- * for listing Minds, searching saved project outlines, and inspecting health.
- */
+import { chatTool } from "./room-tools";
 import type { ConnectorToolDef } from "@/lib/agent-types";
 import {
   analyzeBrainHealth,
@@ -13,84 +10,62 @@ import { isPersonaMindId, isProjectMindId, isValidUuid } from "@/lib/mind-id";
 export const EVERMIND_INTERNAL_CONNECTOR_ID = "evermind:internal";
 export const EVERMIND_INTERNAL_CONNECTOR_NAME = "Evermind Vault & Minds";
 
-export const EVERMIND_INTERNAL_TOOLS: ConnectorToolDef[] = [
-  {
-    name: "evermind.list_minds",
-    description: "List the signed-in user's owned Personas and Projects.",
-    readOnly: true,
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  },
-  {
-    name: "evermind.search_knowledge",
-    description:
-      "Search the user's indexed project outlines (scope, keywords, chapters) by query string.",
-    readOnly: true,
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Search keywords" },
-        projectId: { type: "string", description: "Optional project UUID filter" },
-      },
-      required: ["query"],
-    },
-  },
-  {
-    name: "evermind.inspect_health",
-    description:
-      "Inspect read-only brain health metrics for a project or attached Mind IDs (e.g. project:<uuid> or persona:<uuid>).",
-    readOnly: true,
-    inputSchema: {
-      type: "object",
-      properties: {
-        projectId: { type: "string", description: "Optional owned project UUID" },
-        attachedMindIds: {
-          type: "array",
-          items: { type: "string" },
-          description: "Optional list of persona:<id> or project:<id>",
-        },
-      },
-    },
-  },
-
-  {
-    name: "evermind.search_vault_knowledge",
-    description: "Find cited knowledge across owned Minds or one project:<uuid> / persona:<uuid>.",
-    readOnly: true,
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string" },
-        mindId: { type: "string" },
-        limit: { type: "integer", minimum: 1, maximum: 8, default: 6 },
-      },
-      required: ["query"],
-    },
-  },
-  {
-    name: "evermind.compare_minds",
-    description: "Compare owned Minds' beliefs, decisions and evidence by topic.",
-    readOnly: true,
-    inputSchema: {
-      type: "object",
-      properties: {
-        mindIds: {
-          type: "array",
-          minItems: 2,
-          maxItems: 4,
-          uniqueItems: true,
-          items: { type: "string", description: "project:<uuid> or persona:<uuid>" },
-        },
-        topic: { type: "string" },
-      },
-      required: ["mindIds"],
-    },
-  },
-  {
-    name: "evermind.get_mining_health",
-    description: "Count recent mining jobs and list failures, optionally by project UUID.",
-    readOnly: true,
-    inputSchema: { type: "object", properties: { projectId: { type: "string" } } },
-  },
+function tool(
+  name: string,
+  description: string,
+  properties: Record<string, unknown> = {},
+  required: string[] = [],
+  readOnly = true,
+): ConnectorToolDef {
+  return {
+    name: "evermind." + name,
+    description,
+    readOnly,
+    ...(Object.keys(properties).length
+      ? { inputSchema: { type: "object", properties, ...(required.length ? { required } : {}) } }
+      : {}),
+  };
+}
+const str = { type: "string" },
+  ids = { type: "array", items: str, maxItems: 4 },
+  limit = { type: "integer" },
+  roomId = str,
+  query = str,
+  projectId = str;
+const chatTools = [
+  tool("list_my_chats", "List recent rooms"),
+  tool("read_chat_summary", "Read recent messages", { roomId, limit }, ["roomId"]),
+  tool("search_my_chats", "Search messages", { query, roomId, limit }, ["query"]),
+  tool(
+    "create_chat_room",
+    "Create room with Minds",
+    { title: str, mindIds: ids },
+    ["title"],
+    false,
+  ),
+  tool("send_room_message", "Send to room", { roomId, body: str }, ["roomId", "body"], false),
+];
+export const EVERMIND_INTERNAL_TOOLS = [
+  tool("list_minds", "List owned project:<uuid> and persona:<uuid> Minds"),
+  tool("search_knowledge", "Search project outlines", { query, projectId }, ["query"]),
+  tool("inspect_health", "Inspect brain health", {
+    projectId,
+    attachedMindIds: { type: "array", items: str },
+  }),
+  tool(
+    "search_vault_knowledge",
+    "Find cited Mind evidence",
+    { query, mindId: str, limit: { ...limit, minimum: 1, maximum: 8, default: 6 } },
+    ["query"],
+  ),
+  tool(
+    "compare_minds",
+    "Compare 2-4 Minds",
+    { mindIds: { ...ids, minItems: 2, uniqueItems: true }, topic: str },
+    ["mindIds"],
+  ),
+  tool("get_mining_health", "Mining jobs and failures", { projectId }),
+  ...chatTools,
 ];
 
 export async function executeEvermindInternalTool(
@@ -99,6 +74,18 @@ export async function executeEvermindInternalTool(
   args: Record<string, unknown>,
   deps?: { db?: Db },
 ): Promise<{ ok: boolean; data?: unknown; error?: string }> {
+  if (chatTools.some((t) => t.name === toolName)) {
+    try {
+      return await chatTool(
+        deps?.db ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin,
+        userId,
+        toolName,
+        args,
+      );
+    } catch {
+      return { ok: false, error: "Chat operation failed." };
+    }
+  }
   if (
     [
       "evermind.search_vault_knowledge",

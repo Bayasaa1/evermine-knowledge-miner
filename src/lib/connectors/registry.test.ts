@@ -25,14 +25,11 @@ const makeConnector = (
 });
 
 describe("connectors/registry", () => {
-  test("includes built-in read-only Evermind tools and marks webhook.post non-readOnly", () => {
+  test("classifies built-in Evermind tools and marks webhook.post non-readOnly", () => {
     const tools = resolveAvailableTools([makeConnector()]);
     const internal = tools.filter((t) => t.kind === "evermind_internal");
-    assert.ok(internal.length >= 3);
-    assert.equal(
-      internal.every((t) => t.tool.readOnly),
-      true,
-    );
+    assert.equal(internal.length, 11);
+    assert.equal(internal.filter((t) => t.tool.readOnly).length, 9);
 
     const webhookGet = tools.find((t) => t.tool.name === "webhook.get");
     const webhookPost = tools.find((t) => t.tool.name === "webhook.post");

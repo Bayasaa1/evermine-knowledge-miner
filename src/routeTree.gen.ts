@@ -25,6 +25,7 @@ import { Route as VaultsRouteImport } from './routes/vaults'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AdminControlSessionRouteImport } from './routes/admin/control-session'
 import { Route as ApiAgentRunRouteImport } from './routes/api/agent-run'
+import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant-chat'
 import { Route as ApiChatAttachRouteImport } from './routes/api/chat-attach'
 import { Route as ApiConnectorsRouteImport } from './routes/api/connectors'
 import { Route as ApiDiagnoseChatRouteImport } from './routes/api/diagnose-chat'
@@ -40,6 +41,7 @@ import { Route as ApiUserMineRouteImport } from './routes/api/user-mine'
 import { Route as ApiVoiceCloneRouteImport } from './routes/api/voice-clone'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsRoomIdRouteImport } from './routes/chats.$roomId'
+import { Route as ChatsAssistantRouteImport } from './routes/chats.assistant'
 import { Route as PersonaIdRouteImport } from './routes/persona.$id'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
@@ -133,6 +135,11 @@ const ApiAgentRunRoute = ApiAgentRunRouteImport.update({
   path: '/api/agent-run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAssistantChatRoute = ApiAssistantChatRouteImport.update({
+  id: '/api/assistant-chat',
+  path: '/api/assistant-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiChatAttachRoute = ApiChatAttachRouteImport.update({
   id: '/api/chat-attach',
   path: '/api/chat-attach',
@@ -206,6 +213,11 @@ const ChatsIndexRoute = ChatsIndexRouteImport.update({
 const ChatsRoomIdRoute = ChatsRoomIdRouteImport.update({
   id: '/chats/$roomId',
   path: '/chats/$roomId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatsAssistantRoute = ChatsAssistantRouteImport.update({
+  id: '/chats/assistant',
+  path: '/chats/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PersonaIdRoute = PersonaIdRouteImport.update({
@@ -284,6 +296,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
@@ -298,6 +311,7 @@ export interface FileRoutesByFullPath {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/chats/assistant': typeof ChatsAssistantRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
@@ -328,6 +342,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
@@ -342,6 +357,7 @@ export interface FileRoutesByTo {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/chats/assistant': typeof ChatsAssistantRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
@@ -373,6 +389,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
@@ -387,6 +404,7 @@ export interface FileRoutesById {
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
+  '/chats/assistant': typeof ChatsAssistantRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
@@ -419,6 +437,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
@@ -433,6 +452,7 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/chats/assistant'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
@@ -463,6 +483,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
@@ -477,6 +498,7 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/chats/assistant'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
@@ -507,6 +529,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
@@ -521,6 +544,7 @@ export interface FileRouteTypes {
     | '/api/user-mine'
     | '/api/voice-clone'
     | '/chats/$roomId'
+    | '/chats/assistant'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
@@ -552,6 +576,7 @@ export interface RootRouteChildren {
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   AdminControlSessionRoute: typeof AdminControlSessionRoute
   ApiAgentRunRoute: typeof ApiAgentRunRoute
+  ApiAssistantChatRoute: typeof ApiAssistantChatRoute
   ApiChatAttachRoute: typeof ApiChatAttachRoute
   ApiConnectorsRoute: typeof ApiConnectorsRouteWithChildren
   ApiDiagnoseChatRoute: typeof ApiDiagnoseChatRoute
@@ -566,6 +591,7 @@ export interface RootRouteChildren {
   ApiUserMineRoute: typeof ApiUserMineRoute
   ApiVoiceCloneRoute: typeof ApiVoiceCloneRoute
   ChatsRoomIdRoute: typeof ChatsRoomIdRoute
+  ChatsAssistantRoute: typeof ChatsAssistantRoute
   PersonaIdRoute: typeof PersonaIdRoute
   ProjectIdRoute: typeof ProjectIdRoute
   UHandleRoute: typeof UHandleRoute
@@ -693,6 +719,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRunRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/assistant-chat': {
+      id: '/api/assistant-chat'
+      path: '/api/assistant-chat'
+      fullPath: '/api/assistant-chat'
+      preLoaderRoute: typeof ApiAssistantChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/chat-attach': {
       id: '/api/chat-attach'
       path: '/api/chat-attach'
@@ -796,6 +829,13 @@ declare module '@tanstack/react-router' {
       path: '/chats/$roomId'
       fullPath: '/chats/$roomId'
       preLoaderRoute: typeof ChatsRoomIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chats/assistant': {
+      id: '/chats/assistant'
+      path: '/chats/assistant'
+      fullPath: '/chats/assistant'
+      preLoaderRoute: typeof ChatsAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/persona/$id': {
@@ -908,6 +948,7 @@ const rootRouteChildren: RootRouteChildren = {
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   AdminControlSessionRoute: AdminControlSessionRoute,
   ApiAgentRunRoute: ApiAgentRunRoute,
+  ApiAssistantChatRoute: ApiAssistantChatRoute,
   ApiChatAttachRoute: ApiChatAttachRoute,
   ApiConnectorsRoute: ApiConnectorsRouteWithChildren,
   ApiDiagnoseChatRoute: ApiDiagnoseChatRoute,
@@ -922,6 +963,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiUserMineRoute: ApiUserMineRoute,
   ApiVoiceCloneRoute: ApiVoiceCloneRoute,
   ChatsRoomIdRoute: ChatsRoomIdRoute,
+  ChatsAssistantRoute: ChatsAssistantRoute,
   PersonaIdRoute: PersonaIdRoute,
   ProjectIdRoute: ProjectIdRoute,
   UHandleRoute: UHandleRoute,

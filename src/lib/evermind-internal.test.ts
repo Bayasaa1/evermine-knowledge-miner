@@ -202,10 +202,14 @@ test("health maps statuses and limits recent errors", async () => {
   assert.deepEqual(empty.recentFailures, []);
   assert.equal((await execute("me", health, { projectId: "bad" }, { db })).ok, false);
 });
-test("six internal reads fit the catalog and the agent executes three without approval", async () => {
+test("eleven internal tools fit the catalog and the agent executes three without approval", async () => {
   const tools = resolveAvailableTools([]);
-  assert.equal(tools.length, 6);
-  assert.ok(tools.every((t) => t.tool.readOnly));
+  assert.equal(tools.length, 11);
+  assert.equal(tools.filter((t) => t.tool.readOnly).length, 9);
+  assert.deepEqual(
+    tools.filter((t) => !t.tool.readOnly).map((t) => t.tool.name),
+    ["evermind.create_chat_room", "evermind.send_room_message"],
+  );
   assert.ok(JSON.stringify(tools).length < 4000);
   const actions = [
     { toolName: search, args: { query: "citation" } },
@@ -260,4 +264,96 @@ test("six internal reads fit the catalog and the agent executes three without ap
   assert.deepEqual(calls, [search, compare, health]);
   assert.equal(bundle.run.status, "completed");
   assert.equal(bundle.run.pendingApproval, null);
+});
+
+test("chat tools scope rooms, cap proof-free content and verify writes", async () => {
+  const writes: Row[] = [];
+  const body = "[[clip:1]][[yt:video]]needle" + "x".repeat(500);
+  const db = createClient<Database>("https://example.org", "test", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        const url = new URL(String(input)),
+          q = url.searchParams,
+          name = url.pathname.split("/").pop();
+        if (init?.method !== "GET") {
+          const payload = JSON.parse(String(init?.body));
+          writes.push(...[payload].flat());
+          return Response.json({ id: a });
+        }
+        if (name === "chat_room_members") {
+          assert.equal(q.get("user_id"), "eq.me");
+          return Response.json(
+            q.has("room_id")
+              ? q.get("room_id") === "eq." + a
+                ? [{ id: b, display_name: "Me" }]
+                : []
+              : [{ room_id: a }],
+          );
+        }
+        if (name === "projects") {
+          assert.equal(q.get("user_id"), "eq.me");
+          return Response.json(q.get("id") === "eq." + a ? [{ title: "Alpha" }] : []);
+        }
+        if (name === "chat_rooms") {
+          if (q.has("id") && q.get("id")?.startsWith("in")) {
+            assert.equal(q.get("id"), "in.(" + a + ")");
+            assert.equal(q.get("limit"), "20");
+            return Response.json([
+              {
+                id: a,
+                title: "Room",
+                chat_room_members: [{ count: 2 }],
+                chat_room_minds: [{ count: 1 }],
+                chat_room_messages: [{ body }],
+              },
+            ]);
+          }
+          return Response.json({ title: "Room", kind: "group" });
+        }
+        assert.equal(name, "chat_room_messages");
+        const search = q.get("room_id")?.startsWith("in");
+        assert.equal(q.get("room_id"), search ? "in.(" + a + ")" : "eq." + a);
+        assert.equal(q.get("limit"), search ? "120" : "40");
+        return Response.json([
+          { body, room_id: a, chat_rooms: { title: "Room" } },
+          { body: "older" },
+        ]);
+      },
+    },
+  });
+  const call = (name: string, args: Row = {}) => execute("me", "evermind." + name, args, { db });
+  for (const name of ["read_chat_summary", "search_my_chats", "send_room_message"]) {
+    const res = await call(name, { roomId: c, query: "needle", body: "hi" });
+    assert.equal(res.ok, false);
+    assert.match(res.error!, /403/);
+  }
+  assert.match(
+    (await call("create_chat_room", { title: "New", mindIds: [foreign] })).error!,
+    /403/,
+  );
+  assert.equal(writes.length, 0);
+  const chats = (await call("list_my_chats")).data as { chats: Row[] };
+  assert.equal(chats.chats[0]?.["lastMessagePreview"], "needle" + "x".repeat(114));
+  assert.equal(chats.chats[0]?.["memberCount"], 2);
+  const summary = (await call("read_chat_summary", { roomId: a, limit: 90 })).data as {
+    messages: { body: string }[];
+  };
+  assert.deepEqual(
+    summary.messages.map((m) => m.body),
+    ["older", "needle" + "x".repeat(394)],
+  );
+  const result = (await call("search_my_chats", { query: "needle", roomId: a })).data as {
+    matches: Row[];
+  };
+  assert.equal(result.matches[0]?.["snippet"], "needle" + "x".repeat(234));
+  assert.equal((await call("create_chat_room", { title: "New", mindIds: [project] })).ok, true);
+  assert.equal((await call("send_room_message", { roomId: a, body: " hi " })).ok, true);
+  assert.deepEqual(writes.slice(0, 4), [
+    { owner_id: "me", title: "New" },
+    { room_id: a, user_id: "me", role: "owner", display_name: "You" },
+    { room_id: a, mind_id: project, mind_name: "Alpha", added_by: "me", role: "debater", sort: 0 },
+    { room_id: a, sender_user_id: "me", sender_kind: "user", author_name: "Me", body: "hi" },
+  ]);
+  assert.ok(writes[4]?.["updated_at"]);
 });
