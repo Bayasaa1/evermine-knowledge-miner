@@ -47,7 +47,7 @@ export const Route = createFileRoute("/api/mind-vision")({
           const credential = await resolveGeminiCredential(auth.userId, body, "face_clone");
           if (body.mode === "movement_coach" && drill?.success) {
             const raw = await geminiGenerate({
-              credential, model: "gemini-3.1-flash-lite", json: true, maxTokens: 512,
+              credential, model: "gemini-2.5-flash-lite", json: true, maxTokens: 512,
               usage: { userId: auth.userId, role: "face_clone", subjectKind: "mind", subjectLabel: "Movement form check" },
               system: [
                 "You are an observational movement technique coach, not a medical or biomechanical measurement device.",
@@ -78,7 +78,7 @@ export const Route = createFileRoute("/api/mind-vision")({
           if (body.mode === "embodied") {
             const raw = await geminiGenerate({
               credential,
-              model: "gemini-3.1-flash-lite",
+              model: "gemini-2.5-flash-lite",
               json: true,
               maxTokens: 256,
               usage: { userId: auth.userId, role: "face_clone", subjectKind: "mind", subjectLabel: "Robot action decision" },
@@ -118,7 +118,7 @@ export const Route = createFileRoute("/api/mind-vision")({
           }
           const seen = await geminiGenerate({
             credential,
-            model: "gemini-3.1-flash-lite",
+            model: "gemini-2.5-flash-lite",
             maxTokens: 256,
             usage: { userId: auth.userId, role: "face_clone", subjectKind: "mind", subjectLabel: "Seeing on video calls" },
             system: [

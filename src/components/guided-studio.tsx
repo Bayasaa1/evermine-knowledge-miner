@@ -105,7 +105,7 @@ import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
 import { SubtitleUpload } from "@/components/subtitle-upload";
 
 
-const MODEL = "gemini-3.1-flash-lite";
+const MODEL = "gemini-2.5-flash-lite";
 
 type Tab = "youtube" | "drive" | "link" | "file";
 

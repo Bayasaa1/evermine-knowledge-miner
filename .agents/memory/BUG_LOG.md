@@ -76,3 +76,6 @@ MCP 3.6.0 rejected src/routes because Vite supplies a slash-separated root and W
 - **Pre-existing roadmap open items (see `roadmap.md`):**
   - Confirm `0079_connectors_and_agent_runs.sql` applies cleanly in Supabase / Lovable deployment and test `/api/connectors` + `/api/agent-run` end-to-end on `ever-mind.dev`.
   - Storage `public_buckets_blocked` for public avatars bucket and live funded 5-network crypto transfer verification remain open in `roadmap.md`.
+
+## 2026-12-17 Resolved Gemini mining 404 loop
+Stale defaults and video discovery bypass exhausted models. Added TTL discovery, key cooldown and owner guards, plus grouped monitor reasons. Regression coverage in video-mining-models.test.ts and mining-monitor.test.ts.

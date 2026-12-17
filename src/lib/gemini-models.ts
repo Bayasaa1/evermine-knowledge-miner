@@ -1,7 +1,7 @@
 // Single source of truth for Gemini model choices.
 // Free tier only by default — paid models are never selected automatically.
-export const GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-lite";
-export const GEMINI_PAID_MODEL = "gemini-3.8-flash";
+export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash-lite";
+export const GEMINI_PAID_MODEL = "gemini-2.5-pro";
 
 /**
  * Free models tried in order when one model's capacity pool is congested
@@ -10,14 +10,11 @@ export const GEMINI_PAID_MODEL = "gemini-3.8-flash";
 export const GEMINI_CONGESTION_CASCADE = [
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
 ] as const;
 
 /** Models to try after `current`, never repeating it. */
 export function geminiCascadeAfter(current: string): string[] {
-  const index = GEMINI_CONGESTION_CASCADE.findIndex((m) => m === current);
-  return GEMINI_CONGESTION_CASCADE.slice(index + 1);
+  return GEMINI_CONGESTION_CASCADE.filter(m => m !== current);
 }
 
 /** 503 overload / 429 rate-limit: another model may succeed right away. */

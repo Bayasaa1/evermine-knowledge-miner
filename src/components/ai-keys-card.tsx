@@ -268,7 +268,7 @@ const MODEL_PRESETS: Partial<Record<ProviderId, string[]>> = {
     "deepseek/deepseek-chat-v3-0324",
   ],
   openai: ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"],
-  gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.1-flash-lite"],
+  gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
   anthropic: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   custom: ["gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct", "qwen-2.5-72b-instruct"],
@@ -318,7 +318,7 @@ async function testKey(
           detail: (await list.text().catch(() => "")).slice(0, 200),
         };
       }
-      const preferred = chosenModel ? [chosenModel] : ["gemini-3.1-flash-lite"];
+      const preferred = chosenModel ? [chosenModel] : ["gemini-2.5-flash-lite"];
       const ordered = [
         ...preferred,
         ...models.filter((m) => /flash|pro/.test(m) && !preferred.includes(m)),

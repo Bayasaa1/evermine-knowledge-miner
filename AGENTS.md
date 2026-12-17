@@ -32,6 +32,13 @@ When the user writes `/audit` (or `шалгаад зас`), loop automatically t
 3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that domain (Phase 1 independent scan & experiment by Hydrogen + Astra `codex exec` -> Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus -> Phase 3 surgical fixes & proof tests -> Phase 4 `bunx tsc --noEmit`, `bun test src/`, `bun run build` verification -> `AUDIT_REPORT.md`, `BUG_LOG.md`, `AUDIT_QUEUE.md`, `HANDOFF.md` updates -> commit & `git push origin main`).
 4. Immediately continue to the next unchecked domain until all domains are `[x]` (or a valid stop condition above is reached), then give a concise Mongolian summary of what both models debated, fixed, and proved.
 
+## `/visual-audit` Visual & Responsive Self-Audit Loop
+When the user triggers `/visual-audit` or asks for UI/layout/mobile/desktop polish:
+1. Read `.agents/skills/visual-qa-loop.md` and run `bun scripts/visual-audit.mjs` against a scratch `--out` directory (outside git).
+2. Inspect `report.json` AND visually inspect the captured **Android (`360x800`)** and **Desktop (`1440x900`)** PNG screenshots directly via `read_file`.
+3. Delegate ALL code fixes to `codex exec --approve-for-me -m gpt-6.3-astra -`, then re-run `scripts/visual-audit.mjs` and re-inspect AFTER screenshots until there are **0 horizontal overflows, 0 colliding/clipped/occluded controls, 0 page errors**, and clean Desktop + Android visual hierarchy.
+4. Run `bunx tsc --noEmit`, `bun test src/`, `bun run build`, verify zero temp PNGs remain in the repo, commit, and push.
+
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.
 - Chat prompt knowledge is query-ranked to eight topic chunks with a bounded system context, while structured conversation history remains separate and intact.

@@ -28,8 +28,8 @@ export const BRAIN_PROVIDERS: BrainProvider[] = [
     keyField: "GEMINI_API_KEY",
     keyPlaceholder: "AIza...",
     models: [
-      { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", note: "Free tier · recommended" },
-      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", note: "Paid · faster" },
+      { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite", note: "Free tier · recommended" },
+      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", note: "Paid · advanced reasoning" },
     ],
   },
   {

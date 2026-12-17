@@ -279,6 +279,19 @@ export const MINING_BUSY_RETRY_MS = 20_000;
  * Job retry timers are at most 20s. Exhausted credentials remain separately
  * parked by the account resolver, so a short job timer cannot revive a spent key.
  */
+export function miningKeyFailure(error: unknown, status?: number) {
+  const e = error as {code?: string; httpStatus?: number; status?: number; message?: string} | null;
+  const http = e?.httpStatus ?? e?.status ?? status;
+  if (e?.code === "model_unavailable" || /changed its free Gemini models|model_unavailable/i.test(e?.message ?? "")) return 404;
+  if (http === 401 || http === 403 || http === 429) return http;
+  if (e?.code === "quota" || e?.code === "rate_minute" || /429|quota|rate.?limit|resource_exhausted|too many requests/i.test(e?.message ?? "")) return 429;
+  return undefined;
+}
+
+export function miningKeyRetryAfter(now = Date.now()) {
+  return new Date(now + 20 * 60_000).toISOString();
+}
+
 export function quotaRetryAfter(message: string, now = new Date()): string {
   void message;
   return new Date(now.getTime() + MINING_BUSY_RETRY_MS).toISOString();

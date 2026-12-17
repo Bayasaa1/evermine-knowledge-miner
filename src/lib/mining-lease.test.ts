@@ -38,9 +38,9 @@ test("all job cooldowns are capped at 20 seconds; key cooldowns remain separate"
   assert.equal(Date.parse(qra("Your free Gemini daily quota is used up", now)) - now.getTime(), 20_000);
 });
 test("cascade order after a congested model", () => {
-  assert.deepEqual(geminiCascadeAfter("gemini-2.5-flash"), ["gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-1.5-flash"]);
+  assert.deepEqual(geminiCascadeAfter("gemini-2.5-flash"), ["gemini-2.5-flash-lite"]);
   assert.equal(isGeminiCongestionError(503), true);
   assert.equal(isGeminiCongestionError(400, "bad request"), false);
   assert.equal(isGeminiCongestionError(403, "unavailable"), false);
-  assert.deepEqual(geminiCascadeAfter("gemini-2.0-flash"), ["gemini-1.5-flash"]);
+  assert.deepEqual(geminiCascadeAfter("gemini-2.5-flash-lite"), ["gemini-2.5-flash"]);
 });

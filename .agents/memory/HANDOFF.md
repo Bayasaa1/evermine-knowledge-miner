@@ -171,3 +171,11 @@ bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6,
 
 ## Phase 3 navigation and settings (2026-12-17)
 Shared responsive dock and account links in src/lib/app-nav.ts. Settings redirects legacy vault/api URLs, preserves persona creation and combines earnings. Profile + opens Studio. Assistant and Agent Runner use /keys. Proof in src/lib/app-coherence.test.ts. TSC and build passed, bun test src/ 630 pass, 6 skipped with Supabase network access. Generated CRLF changes restored. ESLint still reports Prettier formatting in agent-runner, profile and settings (1169 errors) and 7 existing Fast Refresh warnings. Avoid mass reformatting these files. No browser QA.
+
+## 2026-12-17 Phase 1 Gemini recovery
+Local changes. Text and video share 30-minute per-key Flash discovery after retirement, bounded to six additional candidates. Mining key failures pause for 20 minutes without consuming job attempts. Cron guards duplicate owners. Monitor groups localized reasons and links to /keys. bunx tsc --noEmit passed. bun test src/ 635 passed, 6 skipped, 0 failed with Supabase access. Gemini tests use mocked fetch.
+
+## Visual audit harness & full Android/Desktop overhaul (2026-12-17)
+- Added `scripts/visual-audit.mjs`, `.agents/skills/visual-qa-loop.md`, and `/visual-audit` protocol in `AGENTS.md`.
+- Completed Phase 1 (Gemini 404 dynamic `/v1beta/models` discovery + 20m key cooldown + cron owner deduplication + grouped EN/MN/KO mining error reasons with `/keys` CTA) and Phase 3 (dedicated Desktop `lg:` sidebar workspace replacing floating mobile dock on desktop, fixed `youtube-stage` `Show controls` 82-overlap + high-contrast mobile action scrims, `pb-28` dock clearance across `/search`, `/creator`, `/settings`, `/keys`, `/mining`, refined `360px` Android keys/mining cards and signed-out cards).
+- Verified clean after all edits: `bunx tsc --noEmit` (exit 0), `bun test src/` (635 pass, 6 skip, 0 fail across 121 files), `bun run build` (exit 0), and `bun scripts/visual-audit.mjs` across all 11 routes on Android `360x800` & Desktop `1440x900` (0 violations, exit 0, PNG screenshots visually inspected).

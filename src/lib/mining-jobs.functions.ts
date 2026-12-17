@@ -8,7 +8,7 @@ import {
   claimBlock,
   miningFailure,
   MINING_LEASE_STALE_MS,
-  isQuotaMessage,
+  miningKeyFailure, miningKeyRetryAfter, isQuotaMessage,
   packInstructions,
   quotaRetryAfter,
   shouldSaveMind,
@@ -488,14 +488,16 @@ export const runNextChunk = createServerFn({ method: "POST" })
         done: status === "done",
       };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const quota = isQuotaMessage(message);
       const { httpStatusOf } = await import("@/lib/retry");
       const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
+      const keyFailure = miningKeyFailure(err, providerStatus);
+      const detail = err instanceof Error ? err.message : String(err);
+      const message = keyFailure ? `HTTP ${keyFailure} · ${detail}` : detail;
+      const quota = !!keyFailure || isQuotaMessage(message);
       const failure = miningFailure(row.attempts, quota);
       const status: MiningJobStatus =
-        providerStatus === 403 || providerStatus === 422 ? "stopped" : failure.status;
-      const retryAfter = quotaRetryAfter(message);
+        providerStatus === 422 ? "stopped" : failure.status;
+      const retryAfter = keyFailure ? miningKeyRetryAfter() : quotaRetryAfter(message);
       await context.supabase
         .from("mining_jobs")
         .update({
