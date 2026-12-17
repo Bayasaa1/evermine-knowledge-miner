@@ -45,6 +45,8 @@ import { Route as ProjectIdRouteImport } from './routes/project.$id'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as ApiConnectorsTestRouteImport } from './routes/api/connectors/test'
+import { Route as ApiMiningRetryFailedRouteImport } from './routes/api/mining/retry-failed'
+import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
 import { Route as ApiPublicPingRouteImport } from './routes/api/public/ping'
 import { Route as ApiPublicCronCryptoPayoutsRouteImport } from './routes/api/public/cron/crypto-payouts'
 import { Route as ApiPublicCronResumeMiningRouteImport } from './routes/api/public/cron/resume-mining'
@@ -231,6 +233,16 @@ const ApiConnectorsTestRoute = ApiConnectorsTestRouteImport.update({
   path: '/test',
   getParentRoute: () => ApiConnectorsRoute,
 } as any)
+const ApiMiningRetryFailedRoute = ApiMiningRetryFailedRouteImport.update({
+  id: '/api/mining/retry-failed',
+  path: '/api/mining/retry-failed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicHealthRoute = ApiPublicHealthRouteImport.update({
+  id: '/api/public/health',
+  path: '/api/public/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPingRoute = ApiPublicPingRouteImport.update({
   id: '/api/public/ping',
   path: '/api/public/ping',
@@ -292,6 +304,8 @@ export interface FileRoutesByFullPath {
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
+  '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -334,6 +348,8 @@ export interface FileRoutesByTo {
   '/chats': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
+  '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -377,6 +393,8 @@ export interface FileRoutesById {
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
+  '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
+  '/api/public/health': typeof ApiPublicHealthRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -421,6 +439,8 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/.lovable/oauth/consent'
     | '/api/connectors/test'
+    | '/api/mining/retry-failed'
+    | '/api/public/health'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -463,6 +483,8 @@ export interface FileRouteTypes {
     | '/chats'
     | '/.lovable/oauth/consent'
     | '/api/connectors/test'
+    | '/api/mining/retry-failed'
+    | '/api/public/health'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -505,6 +527,8 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/.lovable/oauth/consent'
     | '/api/connectors/test'
+    | '/api/mining/retry-failed'
+    | '/api/public/health'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -547,6 +571,8 @@ export interface RootRouteChildren {
   UHandleRoute: typeof UHandleRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiMiningRetryFailedRoute: typeof ApiMiningRetryFailedRoute
+  ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicPingRoute: typeof ApiPublicPingRoute
   ApiPublicCronCryptoPayoutsRoute: typeof ApiPublicCronCryptoPayoutsRoute
   ApiPublicCronResumeMiningRoute: typeof ApiPublicCronResumeMiningRoute
@@ -807,6 +833,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiConnectorsTestRouteImport
       parentRoute: typeof ApiConnectorsRoute
     }
+    '/api/mining/retry-failed': {
+      id: '/api/mining/retry-failed'
+      path: '/api/mining/retry-failed'
+      fullPath: '/api/mining/retry-failed'
+      preLoaderRoute: typeof ApiMiningRetryFailedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/health': {
+      id: '/api/public/health'
+      path: '/api/public/health'
+      fullPath: '/api/public/health'
+      preLoaderRoute: typeof ApiPublicHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/ping': {
       id: '/api/public/ping'
       path: '/api/public/ping'
@@ -887,6 +927,8 @@ const rootRouteChildren: RootRouteChildren = {
   UHandleRoute: UHandleRoute,
   ChatsIndexRoute: ChatsIndexRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiMiningRetryFailedRoute: ApiMiningRetryFailedRoute,
+  ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicPingRoute: ApiPublicPingRoute,
   ApiPublicCronCryptoPayoutsRoute: ApiPublicCronCryptoPayoutsRoute,
   ApiPublicCronResumeMiningRoute: ApiPublicCronResumeMiningRoute,

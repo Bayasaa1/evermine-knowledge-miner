@@ -1,0 +1,163 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { MiningRetryError, retryFailedMiningJobsForUser as retry } from "./mining-retry.server";
+import { checkPublicHealth } from "./public-health.server";
+import { MINING_LEASE_STALE_MS } from "./mining-jobs";
+
+const owner = crypto.randomUUID();
+const nowMs = Date.now();
+function job(status: string, age = 600_000, user_id = owner, project_id = owner) {
+  return {
+    id: crypto.randomUUID(),
+    status,
+    user_id,
+    project_id,
+    updated_at: new Date(nowMs - age).toISOString(),
+    next_index: 7,
+    results: ["saved"],
+    retry_after: "later",
+    last_error: "failed",
+    attempts: 3,
+  };
+}
+
+function database(rows: ReturnType<typeof job>[]) {
+  return {
+    from(table: string) {
+      assert.equal(table, "mining_jobs");
+      return {
+        update(patch: object) {
+          assert.deepEqual(patch, {
+            status: "queued",
+            attempts: 0,
+            last_error: null,
+            retry_after: null,
+          });
+          let scoped = false;
+          let matches = rows;
+          return {
+            eq(key: "user_id" | "status" | "project_id", value: string) {
+              if (key === "user_id" && value === owner) scoped = true;
+              matches = matches.filter((row) => row[key] === value);
+              return this;
+            },
+            in(key: "status" | "id", values: string[]) {
+              matches = matches.filter((row) => values.includes(row[key]));
+              return this;
+            },
+            lt(key: "updated_at", value: string) {
+              matches = matches.filter((row) => row[key] < value);
+              return this;
+            },
+            select(key: string) {
+              assert.ok(scoped);
+              assert.equal(key, "id");
+              return { data: matches.map((row) => Object.assign(row, patch)), error: null };
+            },
+          };
+        },
+      };
+    },
+  } as never;
+}
+
+test("retry preserves active leases, foreign jobs, user decisions and checkpoints", async () => {
+  const eligible = ["running", "error", "abandoned", "paused_quota"].map((s) => job(s));
+  const untouched = [
+    job("running", 60_000),
+    job("running", MINING_LEASE_STALE_MS),
+    job("paused_user"),
+    job("stopped"),
+    job("done"),
+    job("running", 600_000, crypto.randomUUID()),
+    job("error", 0, crypto.randomUUID()),
+  ];
+  const before = structuredClone(untouched);
+  const result = await retry(
+    owner,
+    { nowMs },
+    { sb: database([...eligible, ...untouched]), skipRateLimit: true },
+  );
+  assert.deepEqual(result, {
+    ok: true,
+    retriedCount: 4,
+    stalledRecovered: 1,
+    failedReset: 3,
+    jobIds: eligible.map((row) => row.id),
+  });
+  assert.deepEqual(untouched, before);
+  for (const row of eligible) {
+    assert.equal(row.status, "queued");
+    assert.equal(row.next_index, 7);
+    assert.deepEqual(row.results, ["saved"]);
+  }
+});
+
+test("both updates intersect project and job filters, including empty selections", async () => {
+  const rows = ["running", "error"].flatMap((s) => [
+    job(s),
+    job(s, 600_000, owner, crypto.randomUUID()),
+  ]);
+  const deps = { sb: database(rows), skipRateLimit: true };
+  assert.equal((await retry(owner, { jobIds: [] }, deps)).retriedCount, 0);
+  const jobIds = rows.filter((r) => r.project_id !== owner).map((r) => r.id);
+  assert.equal((await retry(owner, { projectId: owner, jobIds, nowMs }, deps)).retriedCount, 0);
+});
+
+test("retry rejects excess requests and invalid identifiers before writes", async () => {
+  const status = (code: number) => (e: unknown) =>
+    e instanceof MiningRetryError && e.status === code;
+  await assert.rejects(
+    retry(
+      owner,
+      {},
+      {
+        rateLimitFn(...args) {
+          assert.deepEqual(args, ["mining-retry-failed", owner, 6]);
+          return new Response(null, { status: 429 });
+        },
+      },
+    ),
+    status(429),
+  );
+  await assert.rejects(retry("bad"), status(400));
+  await assert.rejects(retry(owner, { projectId: "" }), status(400));
+  await assert.rejects(retry(owner, { jobIds: ["bad"] }), status(400));
+});
+
+test("healthy database reports the configured auth mode", async () => {
+  for (const flag of ["true", "false"]) {
+    const { payload, httpStatus } = await checkPublicHealth({
+      directAuthFlag: flag,
+      probeDb: async () => true,
+    });
+    assert.equal(httpStatus, 200);
+    assert.deepEqual(payload, {
+      status: "ok",
+      dbReachable: true,
+      timestamp: new Date(payload.timestamp).toISOString(),
+      authMode: flag === "true" ? "direct" : "lovable",
+    });
+  }
+});
+
+test("failed probes expose no diagnostics", async () => {
+  for (const probeDb of [
+    async () => false,
+    async () => {
+      throw new Error("sb_secret_LEAKED_12345");
+    },
+  ]) {
+    const { payload, httpStatus } = await checkPublicHealth({ probeDb });
+    assert.equal(httpStatus, 503);
+    assert.equal(payload.status, "degraded");
+    assert.equal(payload.dbReachable, false);
+    assert.doesNotMatch(JSON.stringify(payload), /sb_secret_LEAKED_12345|Error:/);
+  }
+});
+
+test("unresponsive database degrades within the probe deadline", async () => {
+  const result = await checkPublicHealth({ probeDb: () => new Promise<boolean>(() => {}) });
+  assert.equal(result.httpStatus, 503);
+  assert.equal(result.payload.dbReachable, false);
+});

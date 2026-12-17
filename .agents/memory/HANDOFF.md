@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Evermind v2.0 Phase 4 complete on main (2026-12-17) — All v2.0 Phases (1–4) Complete
+
+- Backend (`[astra]`): Created `src/lib/mining-retry.server.ts` (`retryFailedMiningJobsForUser` enforcing `userId` scoping, 6/min rate limit, and Domain B `MINING_LEASE_STALE_MS` lease/CAS invariants without overwriting `next_index`/`results`), `POST /api/mining/retry-failed` (`src/routes/api/mining/retry-failed.ts`), `retryFailedMiningJobs` server function (`src/lib/mining-jobs.functions.ts`), and `src/lib/public-health.server.ts` + `GET`/`HEAD /api/public/health` (`src/routes/api/public/health.ts` returning `{ status, timestamp, authMode, dbReachable }` with 2.5s DB probe timeout and zero secret/stack leakage). Added 6 proof tests in `src/lib/phase4-health-retry.test.ts`.
+- UI (`[hydrogen]`): Upgraded `src/components/mining-monitor.tsx` with `failedMiningSummary` (counts + recent error reasons) and localized **"Retry Failed"** control (`EN`/`MN`/`KO`) wired to `POST /api/mining/retry-failed`, plus 2 unit tests in `src/components/mining-monitor.test.ts`.
+- Verified `bun x --bun eslint` (0 errors on changed UI/backend files), `bun x --bun tsc --noEmit` (exit 0), `bun test src/` (**562 pass, 6 skip, 0 fail** across 114 files), `bun run build` (exit 0, `src/routeTree.gen.ts` updated for `/api/mining/retry-failed` & `/api/public/health`), and live `bun run dev` smoke check across `/api/public/health` (`503` degraded JSON with `dbReachable: false` without local `SUPABASE_SERVICE_ROLE_KEY`, zero stack/secret leaks), `/`, `/settings?panel=connectors`, `/chats`, `/search`, `/vaults`, `/auth` (`200`, `ssrCrash=False`), plus unauthenticated `/api/mining/retry-failed` & `/api/connectors/test` (`401`). Remaining `[human]` / post-cutover Week 3–4 items in `TASK_QUEUE.md` remain untouched.
+
 ## Evermind v2.0 Phase 3 complete on main (2026-12-17)
 
 - Backend (`[astra]`): Added optional `stepCount` on `AgentRunView` (`src/lib/agent-types.ts`), owner-scoped `listAgentRuns` step counts + `loadAgentRunTrace` (`src/lib/agent-runs-db.server.ts`), `rerunAutonomousRun` helper (`src/lib/evermind-agent.server.ts`), and `GET ?limit` / `POST { action: "rerun" }` on `src/routes/api/agent-run.ts` with 4 regression unit tests across `src/lib/agent-runs-db.test.ts` and `src/lib/evermind-agent.test.ts`.
