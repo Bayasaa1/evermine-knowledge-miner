@@ -4,10 +4,14 @@ import {
   CONNECTOR_COPY,
   EMPTY_CONNECTOR_DRAFT,
   buildConnectorPayload,
+  draftFromPreset,
   formatConnectorStatus,
+  formatDiagnosticError,
+  isHmacDraft,
   isValidPublicHttpsUrl,
   validateConnectorDraft,
 } from "./connectors-hub";
+import { CONNECTOR_PRESETS } from "@/lib/connectors/presets";
 
 describe("connectors-hub", () => {
   test("EN, MN, and KO copy tables share identical keys", () => {
@@ -69,5 +73,45 @@ describe("connectors-hub", () => {
     assert.equal(formatConnectorStatus({ lastStatus: "ok" }, "mn").tone, "ok");
     assert.equal(formatConnectorStatus({ lastStatus: "error" }, "ko").tone, "error");
     assert.equal(formatConnectorStatus({ lastStatus: "untested" }, "en").tone, "muted");
+  });
+
+  test("EN, MN, and KO nested copy maps (presets, authTypes, errorCodes) share identical keys", () => {
+    for (const group of ["kinds", "authTypes", "presetDesc", "errorCodes"] as const) {
+      const enKeys = Object.keys(CONNECTOR_COPY.en[group]).sort();
+      assert.deepEqual(Object.keys(CONNECTOR_COPY.mn[group]).sort(), enKeys);
+      assert.deepEqual(Object.keys(CONNECTOR_COPY.ko[group]).sort(), enKeys);
+    }
+  });
+
+  test("builds prefilled drafts from all presets including HMAC webhook", () => {
+    assert.equal(CONNECTOR_PRESETS.length, 4);
+    for (const preset of CONNECTOR_PRESETS) {
+      const draft = draftFromPreset(preset);
+      assert.equal(draft.name, preset.name);
+      assert.equal(draft.kind, preset.kind);
+      assert.equal(draft.authType, preset.authType);
+      assert.equal(draft.endpointUrl, "");
+      if (preset.hmacSigning) {
+        assert.equal(isHmacDraft(draft), true);
+      } else {
+        assert.equal(isHmacDraft(draft), false);
+      }
+    }
+  });
+
+  test("normalizes diagnostic error codes across EN/MN/KO", () => {
+    assert.equal(
+      formatDiagnosticError("SSRF_BLOCKED", "raw", "en"),
+      CONNECTOR_COPY.en.errorCodes.SSRF_BLOCKED,
+    );
+    assert.equal(
+      formatDiagnosticError("TIMEOUT", "raw", "mn"),
+      CONNECTOR_COPY.mn.errorCodes.TIMEOUT,
+    );
+    assert.equal(
+      formatDiagnosticError("AUTH_FAILED", "raw", "ko"),
+      CONNECTOR_COPY.ko.errorCodes.AUTH_FAILED,
+    );
+    assert.equal(formatDiagnosticError(undefined, "Custom msg", "en"), "Custom msg");
   });
 });

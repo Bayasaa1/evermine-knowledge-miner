@@ -1,3 +1,4 @@
+import { redactConnectorError } from "./connectors/transport";
 /**
  * Server-only persistence for user_connectors.
  * Secrets (auth_secret) are never returned in client-facing ConnectorView DTOs.
@@ -147,7 +148,7 @@ export function toConnectorView(row: ConnectorRow): ConnectorView {
     enabled: row.enabled,
     lastTestedAt: row.last_tested_at,
     lastStatus: status,
-    lastError: row.last_error,
+    lastError: row.last_error ? redactConnectorError(row.last_error, row.auth_secret) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -178,7 +179,7 @@ export async function listUserConnectors(userId: string): Promise<ConnectorView[
     .select("*")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return (data ?? []).map(toConnectorView);
 }
 
@@ -191,7 +192,7 @@ export async function getUserConnector(userId: string, id: string): Promise<Conn
     .eq("id", id)
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return data ? toConnectorView(data) : null;
 }
 
@@ -207,7 +208,7 @@ export async function getConnectorForExecution(
     .eq("id", id)
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return data ? toExecutionRecord(data) : null;
 }
 
@@ -226,7 +227,7 @@ export async function listConnectorsForExecution(
     query = query.in("id", validIds);
   }
   const { data, error } = await query.order("updated_at", { ascending: false });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return (data ?? []).map(toExecutionRecord);
 }
 
@@ -266,7 +267,7 @@ export async function createUserConnector(
     })
     .select("*")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return toConnectorView(data);
 }
 
@@ -347,7 +348,7 @@ export async function updateUserConnector(
     .eq("user_id", userId)
     .select("*")
     .single();
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
   return toConnectorView(data);
 }
 
@@ -363,7 +364,7 @@ export async function deleteUserConnector(userId: string, id: string): Promise<v
   if (!isValidUuid(userId) || !isValidUuid(id)) throw new Error("Invalid connector ID.");
   const sb = await db();
   const { error } = await sb.from("user_connectors").delete().eq("id", id).eq("user_id", userId);
-  if (error) throw new Error(error.message);
+  if (error) throw new Error("Connector database request failed.");
 }
 
 export async function recordConnectorHealth(
@@ -375,6 +376,23 @@ export async function recordConnectorHealth(
 ): Promise<ConnectorView | null> {
   if (!isValidUuid(userId) || !isValidUuid(id)) return null;
   const sb = await db();
+  const patch = connectorHealthPatch(status, errorMessage, tools);
+  const { data, error } = await sb
+    .from("user_connectors")
+    .update(patch)
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("*")
+    .maybeSingle();
+  if (error) throw new Error("Connector database request failed.");
+  return data ? toConnectorView(data) : null;
+}
+
+export function connectorHealthPatch(
+  status: "ok" | "error",
+  errorMessage?: string | null,
+  tools?: ConnectorToolDef[],
+) {
   const patch: Database["public"]["Tables"]["user_connectors"]["Update"] = {
     last_tested_at: new Date().toISOString(),
     last_status: status,
@@ -385,13 +403,5 @@ export async function recordConnectorHealth(
   if (tools) {
     patch.allowed_tools = parseConnectorTools(tools) as unknown as NonNullable<Json>;
   }
-  const { data, error } = await sb
-    .from("user_connectors")
-    .update(patch)
-    .eq("id", id)
-    .eq("user_id", userId)
-    .select("*")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return data ? toConnectorView(data) : null;
+  return patch;
 }

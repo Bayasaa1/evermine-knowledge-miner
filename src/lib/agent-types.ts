@@ -85,3 +85,24 @@ export type AgentStepView = {
   durationMs: number | null;
   createdAt: string;
 };
+
+export type ConnectorErrorCode =
+  | "INVALID_URL"
+  | "SSRF_BLOCKED"
+  | "TIMEOUT"
+  | "AUTH_FAILED"
+  | "RATE_LIMITED"
+  | "HTTP_ERROR"
+  | "UNREACHABLE"
+  | "INVALID_RESPONSE"
+  | "MCP_ERROR"
+  | "UNKNOWN";
+export type ConnectorDiagnosticResult = {
+  ok: boolean;
+  status: "ok" | "error";
+  latencyMs: number;
+  toolCount: number;
+  tools: ConnectorToolDef[];
+  error?: string;
+  errorCode?: ConnectorErrorCode;
+};

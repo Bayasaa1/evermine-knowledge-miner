@@ -1,3 +1,4 @@
+import { withReadOnlyRetry, redactConnectorError, type Sleep } from "./transport";
 /**
  * Outbound MCP JSON-RPC 2.0 client adapter over HTTPS.
  * Tools default to readOnly=false unless the server explicitly advertises readOnlyHint=true.
@@ -6,11 +7,18 @@ import type { ConnectorToolDef } from "@/lib/agent-types";
 import type { ConnectorExecutionRecord } from "@/lib/connectors-db.server";
 
 export type McpCallOptions = {
+  sleep?: Sleep | undefined;
   buildHeaders: (connector: ConnectorExecutionRecord) => Record<string, string>;
   safeFetch: (
     url: string,
     init: RequestInit,
-    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean; allowRedirect?: boolean; isAllowedRedirectUrl?: (nextUrl: string) => boolean },
+    opts?: {
+      timeoutMs?: number;
+      maxBytes?: number;
+      allowAuthHeader?: boolean;
+      allowRedirect?: boolean;
+      isAllowedRedirectUrl?: (nextUrl: string) => boolean;
+    },
   ) => Promise<{ status: number; headers: Headers; text: string }>;
 };
 
@@ -45,6 +53,7 @@ async function rpcCall(
   method: string,
   params: Record<string, unknown>,
   opts: McpCallOptions,
+  retry: boolean,
   sessionId?: string,
 ): Promise<{ rpc: JsonRpcResponse; sessionId: string | undefined }> {
   const headers: Record<string, string> = {
@@ -54,29 +63,38 @@ async function rpcCall(
     ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
   };
 
-  const res = await opts.safeFetch(
-    connector.endpointUrl,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: `${method}-${Date.now()}`,
-        method,
-        params,
-      }),
-    },
-    { timeoutMs: 10_000, maxBytes: 512 * 1024, allowAuthHeader: true, allowRedirect: false },
-  );
+  const request = () =>
+    opts.safeFetch(
+      connector.endpointUrl,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: `${method}-${Date.now()}`,
+          method,
+          params,
+        }),
+      },
+      { timeoutMs: 10_000, maxBytes: 512 * 1024, allowAuthHeader: true, allowRedirect: false },
+    );
 
+  const res = retry ? await withReadOnlyRetry(request, opts.sleep) : await request();
   if (res.status < 200 || res.status >= 300) {
     throw new Error(`MCP server HTTP ${res.status}`);
   }
   const nextSession = res.headers.get("mcp-session-id") ?? sessionId;
   const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
   const rpc = parseRpcBody(res.text, contentType);
+  if (!rpc || typeof rpc !== "object" || !("result" in rpc || rpc.error))
+    throw new Error("Invalid MCP response");
   if (rpc.error) {
-    throw new Error(rpc.error.message || `MCP error (${rpc.error.code ?? "unknown"})`);
+    throw new Error(
+      redactConnectorError(
+        "MCP error: " + (rpc.error.message ?? "RPC failed"),
+        connector.authSecret,
+      ),
+    );
   }
   return { rpc, sessionId: nextSession };
 }
@@ -84,6 +102,7 @@ async function rpcCall(
 async function initSession(
   connector: ConnectorExecutionRecord,
   opts: McpCallOptions,
+  retry: boolean,
 ): Promise<string | undefined> {
   const { sessionId } = await rpcCall(
     connector,
@@ -94,6 +113,7 @@ async function initSession(
       clientInfo: { name: "evermind-agent", version: "1.0.0" },
     },
     opts,
+    retry,
   );
   return sessionId;
 }
@@ -128,8 +148,12 @@ export async function listMcpConnectorTools(
   connector: ConnectorExecutionRecord,
   opts: McpCallOptions,
 ): Promise<ConnectorToolDef[]> {
-  const sessionId = await initSession(connector, opts);
-  const { rpc } = await rpcCall(connector, "tools/list", {}, opts, sessionId);
+  const sessionId = await initSession(connector, opts, true);
+  const { rpc } = await rpcCall(connector, "tools/list", {}, opts, true, sessionId);
+  if (!Array.isArray((rpc.result as { tools?: unknown } | null)?.tools))
+    throw new Error("Invalid MCP tools response");
+  if (connector.authSecret && JSON.stringify(rpc.result).includes(connector.authSecret))
+    throw new Error("Invalid MCP response: credential echoed");
   return normalizeMcpTools(rpc.result);
 }
 
@@ -139,21 +163,32 @@ export async function callMcpConnectorTool(
   args: Record<string, unknown>,
   opts: McpCallOptions,
 ): Promise<{ ok: boolean; data?: unknown; error?: string }> {
-  if (connector.allowedTools.length && !connector.allowedTools.some((tool) => tool.name === toolName)) {
+  if (
+    connector.allowedTools.length &&
+    !connector.allowedTools.some((tool) => tool.name === toolName)
+  ) {
     return { ok: false, error: "MCP tool is not in allowedTools." };
   }
-  const sessionId = await initSession(connector, opts);
+  const retry = connector.allowedTools.find((t) => t.name === toolName)?.readOnly === true;
+  const sessionId = await initSession(connector, opts, retry);
   const { rpc } = await rpcCall(
     connector,
     "tools/call",
     { name: toolName, arguments: args },
     opts,
+    retry,
     sessionId,
   );
   const res = rpc.result as
     { isError?: boolean; content?: unknown; structuredContent?: unknown } | undefined;
   if (res?.isError) {
-    return { ok: false, error: JSON.stringify(res.content ?? res).slice(0, 1000) };
+    return {
+      ok: false,
+      error: redactConnectorError(JSON.stringify(res.content ?? res), connector.authSecret).slice(
+        0,
+        1000,
+      ),
+    };
   }
   return { ok: true, data: res?.structuredContent ?? res?.content ?? rpc.result };
 }

@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Evermind v2.0 Phase 2 complete on main (2026-12-17)
+
+- Backend (`[astra]`): Added `src/lib/connectors/presets.ts` (4 presets + HMAC header detection), `src/lib/connectors/transport.ts` (read-only exponential backoff retry, error normalization, secret redaction), `src/lib/connectors/diagnostic.server.ts`, and `POST /api/connectors/test` (`src/routes/api/connectors/test.ts`) alongside shared `action: "test"` on `POST /api/connectors`. Upgraded `webhook.ts`, `registry.ts`, `mcp-client.ts`, `connectors-db.server.ts`, and `agent-types.ts` with Web Crypto HMAC-SHA256 webhook signing (`X-Evermind-Signature` + `X-Evermind-Timestamp`), strict read-only-only retry bounds, and zero DB schema changes (`0079` compatible). Added unit tests in `src/lib/connectors-v2.test.ts`.
+- UI (`[hydrogen]`): Added one-click preset cards, webhook HMAC-SHA256 auth selector/hint, and live "Test Connection" diagnostics (latency ms badge, discovered MCP tool count, localized EN/MN/KO error messages) in `src/components/connectors-hub.tsx` and expanded `src/components/connectors-hub.test.ts`.
+- Verified `bun x --bun eslint` (0 errors on changed UI files), `bun x --bun tsc --noEmit` (exit 0), `bun test src/` (548 pass, 6 skip, 0 fail across 112 files), and `bun run build` (exit 0, `src/routeTree.gen.ts` updated for `/api/connectors/test`). Next: **Evermind v2.0 Phase 3 (Autonomous Agent UX v2)**.
+
 ## Evermind v2.0 Phase 1 complete on main (2026-12-17)
 
 - Upgraded `src/lib/connectors/evermind-internal.ts` (`[astra]`) with 3 strictly user-scoped, read-only built-in tools: `evermind.search_vault_knowledge` (ranked cited snippets with `mindId` filter, `snippet` 300-char & `snippets` 6000-char payload caps), `evermind.compare_minds` (2–4 owned Minds compared by topic across `beliefs`, `decisionLogic`, `keywords`, `keyPoints`, and `citations`), and `evermind.get_mining_health` (status aggregation + up to 8 recent failures).

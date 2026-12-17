@@ -1,3 +1,37 @@
+import { withReadOnlyRetry, type Sleep } from "./transport";
+import { HMAC_TIMESTAMP_HEADER, isHmacSignatureHeader } from "./presets";
+export async function signWebhookPayload(
+  secret: string,
+  timestampSec: string,
+  rawBody: string,
+): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const bytes = await crypto.subtle.sign("HMAC", key, encoder.encode(timestampSec + "." + rawBody));
+  return (
+    "sha256=" + Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("")
+  );
+}
+export async function webhookHeaders(
+  connector: ConnectorExecutionRecord,
+  build: HttpCallOptions["buildHeaders"],
+  body = "",
+) {
+  const { authHeaderName: name, authSecret: secret } = connector;
+  if (connector.authType !== "header" || !name || !isHmacSignatureHeader(name) || !secret)
+    return build(connector);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  return {
+    [name]: await signWebhookPayload(secret, timestamp, body),
+    [HMAC_TIMESTAMP_HEADER]: timestamp,
+  };
+}
 /**
  * Safe HTTP Webhook & Web Allowlist adapters.
  * webhook.post is always marked readOnly=false so it pauses for user approval.
@@ -7,11 +41,18 @@ import type { ConnectorExecutionRecord } from "@/lib/connectors-db.server";
 import { isSafeEndpoint } from "@/lib/safe-endpoint";
 
 export type HttpCallOptions = {
+  sleep?: Sleep | undefined;
   buildHeaders: (connector: ConnectorExecutionRecord) => Record<string, string>;
   safeFetch: (
     url: string,
     init: RequestInit,
-    opts?: { timeoutMs?: number; maxBytes?: number; allowAuthHeader?: boolean; allowRedirect?: boolean; isAllowedRedirectUrl?: (nextUrl: string) => boolean },
+    opts?: {
+      timeoutMs?: number;
+      maxBytes?: number;
+      allowAuthHeader?: boolean;
+      allowRedirect?: boolean;
+      isAllowedRedirectUrl?: (nextUrl: string) => boolean;
+    },
   ) => Promise<{ status: number; headers: Headers; text: string }>;
 };
 
@@ -86,10 +127,14 @@ export async function executeWebhookTool(
         }
       }
     }
-    const res = await opts.safeFetch(
-      target.toString(),
-      { method: "GET", headers: opts.buildHeaders(connector) },
-      { timeoutMs: 8_000, maxBytes: 256 * 1024, allowAuthHeader: true },
+    const res = await withReadOnlyRetry(
+      async () =>
+        opts.safeFetch(
+          target.toString(),
+          { method: "GET", headers: await webhookHeaders(connector, opts.buildHeaders) },
+          { timeoutMs: 8_000, maxBytes: 256 * 1024, allowAuthHeader: true, allowRedirect: false },
+        ),
+      opts.sleep,
     );
     if (res.status < 200 || res.status >= 300) {
       return { ok: false, error: `Webhook GET returned HTTP ${res.status}` };
@@ -105,13 +150,14 @@ export async function executeWebhookTool(
 
   if (toolName === "webhook.post") {
     const payload = args["payload"] && typeof args["payload"] === "object" ? args["payload"] : args;
+    const body = JSON.stringify(payload);
     const headers: Record<string, string> = {
-      ...opts.buildHeaders(connector),
+      ...(await webhookHeaders(connector, opts.buildHeaders, body)),
       "Content-Type": "application/json",
     };
     const res = await opts.safeFetch(
       connector.endpointUrl,
-      { method: "POST", headers, body: JSON.stringify(payload) },
+      { method: "POST", headers, body },
       { timeoutMs: 10_000, maxBytes: 256 * 1024, allowAuthHeader: true, allowRedirect: false },
     );
     if (res.status < 200 || res.status >= 300) {
@@ -151,15 +197,22 @@ export async function executeWebAllowlistTool(
     return { ok: false, error: `URL host ${targetHost} is outside connector host ${baseHost}.` };
   }
 
-  const res = await opts.safeFetch(
-    requestedRaw,
-    { method: "GET", headers: { Accept: "text/html,application/json,text/plain" } },
-    { timeoutMs: 6_000, maxBytes: 400 * 1024, allowAuthHeader: false,
-      isAllowedRedirectUrl: (nextUrl) => {
-        const host = new URL(nextUrl).hostname.toLowerCase();
-        return host === baseHost || host.endsWith("." + baseHost);
-      },
-    },
+  const res = await withReadOnlyRetry(
+    () =>
+      opts.safeFetch(
+        requestedRaw,
+        { method: "GET", headers: { Accept: "text/html,application/json,text/plain" } },
+        {
+          timeoutMs: 6_000,
+          maxBytes: 400 * 1024,
+          allowAuthHeader: false,
+          isAllowedRedirectUrl: (nextUrl) => {
+            const host = new URL(nextUrl).hostname.toLowerCase();
+            return host === baseHost || host.endsWith("." + baseHost);
+          },
+        },
+      ),
+    opts.sleep,
   );
   if (res.status < 200 || res.status >= 300) {
     return { ok: false, error: `Page fetch returned HTTP ${res.status}` };

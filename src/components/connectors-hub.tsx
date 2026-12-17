@@ -3,12 +3,14 @@ import { toast } from "sonner";
 import {
   CheckCircle2,
   Globe,
+  KeyRound,
   Loader2,
   Pencil,
   Plug,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Webhook,
   Wrench,
@@ -16,10 +18,19 @@ import {
 } from "lucide-react";
 import type {
   ConnectorAuthType,
+  ConnectorDiagnosticResult,
+  ConnectorErrorCode,
   ConnectorKind,
   ConnectorToolDef,
   ConnectorView,
 } from "@/lib/agent-types";
+import {
+  CONNECTOR_PRESETS,
+  HMAC_SIGNATURE_HEADER,
+  isHmacSignatureHeader,
+  type ConnectorPreset,
+  type ConnectorPresetId,
+} from "@/lib/connectors/presets";
 import { apiFetch } from "@/lib/api-fetch";
 import { pickCopy, useLang, type Lang } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -63,8 +74,17 @@ export const CONNECTOR_COPY = {
     save: "Save connector",
     cancel: "Cancel",
     builtInName: "Evermind Vault & Minds",
-    builtInDesc: "Built-in read-only tools: list Minds, search outlines, inspect health.",
+    builtInDesc:
+      "Built-in read-only tools: list Minds, search Vault & outlines, compare Minds, inspect mining health.",
     alwaysOn: "Built-in · Read-only",
+    presetsTitle: "Quick-start presets",
+    presetsSub: "Click a template to prefill safe defaults.",
+    presetDesc: {
+      notion_mcp: "Connect a Notion MCP server with Bearer auth.",
+      slack_discord_webhook: "Send approved updates with HMAC-SHA256 signing.",
+      generic_mcp: "Any HTTPS JSON-RPC 2.0 MCP tool server.",
+      docs_allowlist: "Read-only public docs or JSON API URLs.",
+    },
     name: "Connector name",
     namePh: "e.g. Notion MCP or Team Webhook",
     kind: "Type",
@@ -76,14 +96,22 @@ export const CONNECTOR_COPY = {
     url: "Endpoint URL (HTTPS)",
     urlPh: "https://example.com/mcp",
     authType: "Authentication",
-    authTypes: { none: "None", bearer: "Bearer token", header: "Custom header" },
+    authTypes: {
+      none: "None",
+      bearer: "Bearer token",
+      header: "Custom header",
+      hmac: "HMAC-SHA256 signature",
+    },
+    hmacHint:
+      "Signs POST bodies with X-Evermind-Signature (sha256) and X-Evermind-Timestamp. Secret never leaves the server.",
     headerName: "Header name",
     secret: "Secret / token",
     secretKeep: "Leave blank to keep saved secret",
     secretPh: "Paste token (stored server-side only)",
-    test: "Test",
+    test: "Test Connection",
     testing: "Testing…",
     tools: "Tools",
+    discoveredTools: (n: number) => `${n} MCP tool${n === 1 ? "" : "s"} discovered`,
     readOnly: "Read-only",
     approvalNeeded: "Approval required",
     statusOk: "Connected",
@@ -99,6 +127,18 @@ export const CONNECTOR_COPY = {
     errName: "Enter a connector name.",
     errUrl: "Enter a valid public HTTPS URL (localhost/private IPs are blocked).",
     errHeader: "Enter a valid custom header name.",
+    errorCodes: {
+      INVALID_URL: "Invalid public HTTPS URL.",
+      SSRF_BLOCKED: "Blocked private or unsafe network address.",
+      TIMEOUT: "Connection timed out.",
+      AUTH_FAILED: "Authentication failed (check secret/token).",
+      RATE_LIMITED: "Target endpoint rate-limited the request.",
+      HTTP_ERROR: "Endpoint returned an error status.",
+      UNREACHABLE: "Could not reach the endpoint host.",
+      INVALID_RESPONSE: "Endpoint returned an unexpected response.",
+      MCP_ERROR: "MCP server returned a protocol error.",
+      UNKNOWN: "Connection diagnostic failed.",
+    },
   },
   mn: {
     title: "Холбогч ба Гадаад Хэрэгслүүд",
@@ -109,8 +149,17 @@ export const CONNECTOR_COPY = {
     save: "Хадгалах",
     cancel: "Болих",
     builtInName: "Evermind Vault & Minds",
-    builtInDesc: "Үндсэн унших хэрэгслүүд: Mind жагсаах, тойм хайх, эрүүл мэнд шалгах.",
+    builtInDesc:
+      "Үндсэн унших хэрэгслүүд: Mind жагсаах, Vault/тойм хайх, Mind харьцуулах, майнинг эрүүл мэнд шалгах.",
     alwaysOn: "Суурилуулсан · Зөвхөн унших",
+    presetsTitle: "Бэлэн загварууд",
+    presetsSub: "Загвар дээр дарж аюулгүй тохиргоог шууд бөглөнө үү.",
+    presetDesc: {
+      notion_mcp: "Bearer токеноор Notion MCP сервер холбох.",
+      slack_discord_webhook: "HMAC-SHA256 гарын үсэгтэй зөвшөөрөлт мэдэгдэл илгээх.",
+      generic_mcp: "Дурын HTTPS JSON-RPC 2.0 MCP сервер.",
+      docs_allowlist: "Зөвхөн унших нийтийн баримт бичиг эсвэл JSON API.",
+    },
     name: "Холбогчийн нэр",
     namePh: "Жнь: Notion MCP эсвэл Багийн Webhook",
     kind: "Төрөл",
@@ -122,14 +171,22 @@ export const CONNECTOR_COPY = {
     url: "Холбогдох хаяг (HTTPS)",
     urlPh: "https://example.com/mcp",
     authType: "Баталгаажуулалт",
-    authTypes: { none: "Байхгүй", bearer: "Bearer токен", header: "Тусгай header" },
+    authTypes: {
+      none: "Байхгүй",
+      bearer: "Bearer токен",
+      header: "Тусгай header",
+      hmac: "HMAC-SHA256 гарын үсэг",
+    },
+    hmacHint:
+      "POST хүсэлт бүрийг X-Evermind-Signature (sha256) болон X-Evermind-Timestamp header-ээр гарын үсэг зурна. Нууц түлхүүр хэзээ ч илгээгдэхгүй.",
     headerName: "Header нэр",
     secret: "Нууц түлхүүр / токен",
     secretKeep: "Хадгалсан нууц утгыг хэвээр үлдээх бол хоосон орхино уу",
     secretPh: "Токен оруулах (зөвхөн серверт хадгалагдана)",
-    test: "Шалгах",
+    test: "Холболт шалгах",
     testing: "Шалгаж байна…",
     tools: "Хэрэгслүүд",
+    discoveredTools: (n: number) => `${n} MCP хэрэгсэл олдлоо`,
     readOnly: "Зөвхөн унших",
     approvalNeeded: "Зөвшөөрөл шаардана",
     statusOk: "Холбогдсон",
@@ -146,6 +203,18 @@ export const CONNECTOR_COPY = {
     errName: "Холбогчийн нэр оруулна уу.",
     errUrl: "Зөвхөн нийтийн HTTPS хаяг оруулна уу (localhost/дотоод IP хориотой).",
     errHeader: "Зөв header нэр оруулна уу.",
+    errorCodes: {
+      INVALID_URL: "Хүчингүй нийтийн HTTPS хаяг байна.",
+      SSRF_BLOCKED: "Дотоод эсвэл аюултай сүлжээний хаяг хаагдлаа.",
+      TIMEOUT: "Холболтын хугацаа дууслаа.",
+      AUTH_FAILED: "Баталгаажуулалт амжилтгүй (нууц түлхүүрээ шалгана уу).",
+      RATE_LIMITED: "Серверийн хандалтын хязгаар хэтэрлээ.",
+      HTTP_ERROR: "Сервер алдааны код буцаалаа.",
+      UNREACHABLE: "Сервер рүү холбогдож чадсангүй.",
+      INVALID_RESPONSE: "Серверээс буруу бүтэцтэй хариу ирлээ.",
+      MCP_ERROR: "MCP сервер протоколын алдаа буцаалаа.",
+      UNKNOWN: "Холболт шалгах үед алдаа гарлаа.",
+    },
   },
   ko: {
     title: "커넥터 및 외부 도구",
@@ -156,8 +225,16 @@ export const CONNECTOR_COPY = {
     save: "저장",
     cancel: "취소",
     builtInName: "Evermind Vault & Minds",
-    builtInDesc: "기본 읽기 전용 도구: 마인드 목록, 개요 검색, 상태 점검.",
+    builtInDesc: "기본 읽기 전용 도구: 마인드 목록, 볼트/개요 검색, 마인드 비교, 마이닝 상태 점검.",
     alwaysOn: "기본 내장 · 읽기 전용",
+    presetsTitle: "빠른 시작 프리셋",
+    presetsSub: "템플릿을 눌러 안전한 기본값을 자동으로 채우세요.",
+    presetDesc: {
+      notion_mcp: "Bearer 토큰으로 Notion MCP 서버를 연결합니다.",
+      slack_discord_webhook: "HMAC-SHA256 서명으로 승인된 알림을 전송합니다.",
+      generic_mcp: "모든 HTTPS JSON-RPC 2.0 MCP 도구 서버.",
+      docs_allowlist: "읽기 전용 공개 문서 또는 JSON API URL.",
+    },
     name: "커넥터 이름",
     namePh: "예: Notion MCP 또는 팀 웹훅",
     kind: "유형",
@@ -169,14 +246,22 @@ export const CONNECTOR_COPY = {
     url: "엔드포인트 URL (HTTPS)",
     urlPh: "https://example.com/mcp",
     authType: "인증 방식",
-    authTypes: { none: "없음", bearer: "Bearer 토큰", header: "사용자 지정 헤더" },
+    authTypes: {
+      none: "없음",
+      bearer: "Bearer 토큰",
+      header: "사용자 지정 헤더",
+      hmac: "HMAC-SHA256 서명",
+    },
+    hmacHint:
+      "POST 요청을 X-Evermind-Signature(sha256) 및 X-Evermind-Timestamp 헤더로 서명합니다. 비밀 키는 전송되지 않습니다.",
     headerName: "헤더 이름",
     secret: "비밀 키 / 토큰",
     secretKeep: "저장된 토큰을 유지하려면 비워 두세요",
     secretPh: "토큰 입력 (서버에만 저장됨)",
-    test: "테스트",
+    test: "연결 테스트",
     testing: "테스트 중…",
     tools: "도구",
+    discoveredTools: (n: number) => `MCP 도구 ${n}개 발견됨`,
     readOnly: "읽기 전용",
     approvalNeeded: "승인 필요",
     statusOk: "연결됨",
@@ -192,6 +277,18 @@ export const CONNECTOR_COPY = {
     errName: "커넥터 이름을 입력하세요.",
     errUrl: "올바른 공개 HTTPS URL을 입력하세요 (localhost/사설 IP 차단).",
     errHeader: "올바른 헤더 이름을 입력하세요.",
+    errorCodes: {
+      INVALID_URL: "올바른 공개 HTTPS URL이 아닙니다.",
+      SSRF_BLOCKED: "사설 또는 안전하지 않은 네트워크 주소가 차단되었습니다.",
+      TIMEOUT: "연결 시간이 초과되었습니다.",
+      AUTH_FAILED: "인증에 실패했습니다 (비밀 키/토큰을 확인하세요).",
+      RATE_LIMITED: "대상 엔드포인트 요청 제한을 초과했습니다.",
+      HTTP_ERROR: "엔드포인트가 오류 상태를 반환했습니다.",
+      UNREACHABLE: "엔드포인트 호스트에 연결할 수 없습니다.",
+      INVALID_RESPONSE: "엔드포인트 응답 형식이 올바르지 않습니다.",
+      MCP_ERROR: "MCP 서버가 프로토콜 오류를 반환했습니다.",
+      UNKNOWN: "연결 진단에 실패했습니다.",
+    },
   },
 } as const;
 
@@ -279,6 +376,39 @@ export function formatConnectorStatus(
   return { label: t.statusUntested, tone: "muted" };
 }
 
+export function isHmacDraft(
+  draft: Pick<ConnectorDraft, "kind" | "authType" | "authHeaderName">,
+): boolean {
+  return (
+    draft.kind === "webhook" &&
+    draft.authType === "header" &&
+    isHmacSignatureHeader(draft.authHeaderName)
+  );
+}
+
+export function draftFromPreset(preset: ConnectorPreset): ConnectorDraft {
+  return {
+    name: preset.name,
+    kind: preset.kind,
+    endpointUrl: "",
+    authType: preset.authType,
+    authHeaderName: preset.authHeaderName ?? "X-API-Key",
+    authSecret: "",
+  };
+}
+
+export function formatDiagnosticError(
+  errorCode: ConnectorErrorCode | undefined,
+  fallbackError: string | undefined,
+  lang: Lang = "en",
+): string {
+  const t = pickCopy(CONNECTOR_COPY, lang);
+  if (errorCode && errorCode in t.errorCodes) {
+    return t.errorCodes[errorCode];
+  }
+  return fallbackError || t.errorCodes.UNKNOWN;
+}
+
 function KindIcon({ kind }: { kind: ConnectorKind }) {
   if (kind === "mcp_server") return <Plug className="size-4 text-primary" />;
   if (kind === "webhook") return <Webhook className="size-4 text-primary" />;
@@ -297,6 +427,9 @@ export function ConnectorsHub() {
   const [draft, setDraft] = useState<ConnectorDraft>(EMPTY_CONNECTOR_DRAFT);
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [activePresetId, setActivePresetId] = useState<ConnectorPresetId | null>(null);
+  const [urlPh, setUrlPh] = useState<string | null>(null);
+  const [diagById, setDiagById] = useState<Record<string, ConnectorDiagnosticResult>>({});
   const [deleteTarget, setDeleteTarget] = useState<ConnectorView | null>(null);
 
   const load = useCallback(async () => {
@@ -324,7 +457,19 @@ export function ConnectorsHub() {
     setEditingId(null);
     setEditingHasSecret(false);
     setEditingMask(null);
+    setActivePresetId(null);
+    setUrlPh(null);
     setDraft(EMPTY_CONNECTOR_DRAFT);
+    setFormOpen(true);
+  };
+
+  const applyPreset = (preset: ConnectorPreset) => {
+    setEditingId(null);
+    setEditingHasSecret(false);
+    setEditingMask(null);
+    setActivePresetId(preset.id);
+    setUrlPh(preset.urlPlaceholder);
+    setDraft(draftFromPreset(preset));
     setFormOpen(true);
   };
 
@@ -332,6 +477,8 @@ export function ConnectorsHub() {
     setEditingId(c.id);
     setEditingHasSecret(c.hasSecret);
     setEditingMask(c.secretMask);
+    setActivePresetId(null);
+    setUrlPh(null);
     setDraft({
       name: c.name,
       kind: c.kind,
@@ -397,25 +544,40 @@ export function ConnectorsHub() {
   const runTest = async (c: ConnectorView) => {
     setTestingId(c.id);
     try {
-      const res = await apiFetch("/api/connectors", {
+      const res = await apiFetch("/api/connectors/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test", id: c.id }),
+        body: JSON.stringify({ connectorId: c.id }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        tools?: ConnectorToolDef[];
+      const data = (await res.json().catch(() => ({}))) as Partial<ConnectorDiagnosticResult> & {
         error?: string;
       };
-      if (!res.ok) throw new Error(data.error ?? "Health check failed");
-      if (data.ok) {
-        toast.success(`${t.testOk}${data.tools?.length ? ` (${data.tools.length})` : ""}`);
+      if (!res.ok)
+        throw new Error(data.error ?? formatDiagnosticError(data.errorCode, undefined, lang));
+      const diag: ConnectorDiagnosticResult = {
+        ok: Boolean(data.ok),
+        status: data.status === "ok" ? "ok" : "error",
+        latencyMs: typeof data.latencyMs === "number" ? data.latencyMs : 0,
+        toolCount: typeof data.toolCount === "number" ? data.toolCount : (data.tools?.length ?? 0),
+        tools: Array.isArray(data.tools) ? data.tools : [],
+        ...(data.errorCode ? { errorCode: data.errorCode } : {}),
+        ...(data.error ? { error: data.error } : {}),
+      };
+      setDiagById((prev) => ({ ...prev, [c.id]: diag }));
+      if (diag.ok) {
+        const suffix =
+          c.kind === "mcp_server"
+            ? ` · ${t.discoveredTools(diag.toolCount)}`
+            : ` (${diag.latencyMs}ms)`;
+        toast.success(`${t.testOk}${suffix}`);
       } else {
-        toast.error(data.error ?? "Health check failed");
+        toast.error(formatDiagnosticError(diag.errorCode, diag.error, lang));
       }
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Health check failed");
+      toast.error(
+        err instanceof Error ? err.message : formatDiagnosticError(undefined, undefined, lang),
+      );
     } finally {
       setTestingId(null);
     }
@@ -470,6 +632,49 @@ export function ConnectorsHub() {
         </div>
       </div>
 
+      {/* Quick-start presets */}
+      <div className="space-y-2 rounded-xl border border-border bg-card p-3.5">
+        <div className="flex items-center gap-1.5">
+          <Sparkles className="size-3.5 text-primary" />
+          <p className="text-xs font-semibold text-foreground">{t.presetsTitle}</p>
+          <span className="text-[11px] text-muted-foreground">· {t.presetsSub}</span>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {CONNECTOR_PRESETS.map((preset) => {
+            const active = formOpen && activePresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset)}
+                className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+                  active
+                    ? "border-primary bg-primary/5"
+                    : "border-border bg-background/70 hover:border-primary/40 hover:bg-muted/40"
+                }`}
+              >
+                <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <KindIcon kind={preset.kind} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-medium text-foreground">
+                      {preset.name}
+                    </span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {preset.badge}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                    {t.presetDesc[preset.id]}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {formOpen && (
         <div className="space-y-3 rounded-xl border border-primary/40 bg-card p-4">
           <p className="text-sm font-semibold text-foreground">{editingId ? t.edit : t.add}</p>
@@ -506,7 +711,7 @@ export function ConnectorsHub() {
               type="url"
               value={draft.endpointUrl}
               onChange={(e) => setDraft((d) => ({ ...d, endpointUrl: e.target.value }))}
-              placeholder={t.urlPh}
+              placeholder={urlPh ?? t.urlPh}
               className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary"
             />
           </label>
@@ -515,19 +720,37 @@ export function ConnectorsHub() {
             <label className="block space-y-1">
               <span className="text-xs text-muted-foreground">{t.authType}</span>
               <select
-                value={draft.authType}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, authType: e.target.value as ConnectorAuthType }))
-                }
+                value={isHmacDraft(draft) ? "hmac" : draft.authType}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "hmac") {
+                    setDraft((d) => ({
+                      ...d,
+                      authType: "header",
+                      authHeaderName: HMAC_SIGNATURE_HEADER,
+                    }));
+                  } else {
+                    const nextAuth = val as ConnectorAuthType;
+                    setDraft((d) => ({
+                      ...d,
+                      authType: nextAuth,
+                      authHeaderName:
+                        nextAuth === "header" && isHmacSignatureHeader(d.authHeaderName)
+                          ? "X-API-Key"
+                          : d.authHeaderName,
+                    }));
+                  }
+                }}
                 className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary"
               >
                 <option value="none">{t.authTypes.none}</option>
                 <option value="bearer">{t.authTypes.bearer}</option>
                 <option value="header">{t.authTypes.header}</option>
+                {draft.kind === "webhook" && <option value="hmac">{t.authTypes.hmac}</option>}
               </select>
             </label>
 
-            {draft.authType === "header" && (
+            {draft.authType === "header" && !isHmacDraft(draft) && (
               <label className="block space-y-1">
                 <span className="text-xs text-muted-foreground">{t.headerName}</span>
                 <input
@@ -539,6 +762,13 @@ export function ConnectorsHub() {
               </label>
             )}
           </div>
+
+          {isHmacDraft(draft) && (
+            <p className="flex items-start gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-2.5 py-2 text-[11px] text-muted-foreground">
+              <KeyRound className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span>{t.hmacHint}</span>
+            </p>
+          )}
 
           {draft.authType !== "none" && (
             <label className="block space-y-1">
@@ -591,6 +821,11 @@ export function ConnectorsHub() {
         <div className="space-y-3">
           {connectors.map((c) => {
             const st = formatConnectorStatus(c, lang);
+            const diag = diagById[c.id];
+            const hmacMode =
+              c.kind === "webhook" &&
+              c.authType === "header" &&
+              isHmacSignatureHeader(c.authHeaderName);
             return (
               <div key={c.id} className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
                 <div className="flex items-start justify-between gap-2">
@@ -616,20 +851,32 @@ export function ConnectorsHub() {
                           {st.tone === "ok" && <CheckCircle2 className="size-3" />}
                           {st.tone === "error" && <XCircle className="size-3" />}
                           {st.label}
+                          {diag ? ` · ${diag.latencyMs}ms` : ""}
                         </span>
+                        {diag?.ok && c.kind === "mcp_server" && (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                            {t.discoveredTools(diag.toolCount)}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {c.endpointUrl}
                       </p>
                       {c.hasSecret && (
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {c.authType === "header" ? c.authHeaderName : "Bearer"} ·{" "}
-                          <span className="font-mono">{c.secretMask}</span>
+                          {hmacMode
+                            ? `HMAC-SHA256 (${c.authHeaderName})`
+                            : c.authType === "header"
+                              ? c.authHeaderName
+                              : "Bearer"}{" "}
+                          · <span className="font-mono">{c.secretMask}</span>
                         </p>
                       )}
-                      {c.lastError && c.lastStatus === "error" && (
+                      {c.lastStatus === "error" && (diag?.errorCode || c.lastError) && (
                         <p className="mt-1 break-words text-[11px] text-destructive">
-                          {c.lastError}
+                          {diag?.errorCode
+                            ? formatDiagnosticError(diag.errorCode, c.lastError ?? undefined, lang)
+                            : c.lastError}
                         </p>
                       )}
                     </div>

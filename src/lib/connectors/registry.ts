@@ -1,3 +1,13 @@
+import type { ConnectorDiagnosticResult } from "../agent-types";
+import { isHmacSignatureHeader } from "./presets";
+import { webhookHeaders } from "./webhook";
+import {
+  withReadOnlyRetry,
+  normalizeConnectorError,
+  redactConnectorError,
+  type Sleep,
+} from "./transport";
+export { withReadOnlyRetry, normalizeConnectorError } from "./transport";
 /**
  * Connector Registry & SSRF-safe HTTP transport for Evermind Autonomous Agent.
  */
@@ -39,6 +49,7 @@ export function buildConnectorAuthHeaders(
     return { Authorization: `Bearer ${connector.authSecret}` };
   }
   if (connector.authType === "header" && connector.authHeaderName) {
+    if (connector.kind === "webhook" && isHmacSignatureHeader(connector.authHeaderName)) return {};
     return { [connector.authHeaderName]: connector.authSecret };
   }
   return {};
@@ -60,13 +71,13 @@ export async function safeConnectorFetch(
     fetchImpl?: typeof fetch;
   } = {},
 ): Promise<SafeFetchResult> {
-  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const timeoutMs = Math.min(opts.timeoutMs ?? 10_000, 10000);
   const maxBytes = opts.maxBytes ?? 512 * 1024;
   const fetchFn = opts.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  try {
+  const perform = async () => {
     let current = url;
     const initialOrigin = new URL(url).origin;
     for (let redirect = 0; redirect <= 2; redirect++) {
@@ -125,6 +136,16 @@ export async function safeConnectorFetch(
       return { status: response.status, headers: response.headers, text };
     }
     throw new Error("Too many redirects from connector.");
+  };
+  try {
+    return await Promise.race([
+      perform(),
+      new Promise<never>((_, reject) =>
+        controller.signal.addEventListener("abort", () => reject(new Error("Connector timeout")), {
+          once: true,
+        }),
+      ),
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -162,59 +183,65 @@ export function resolveAvailableTools(
 export async function testConnectorConnection(
   connector: ConnectorExecutionRecord,
   fetchImpl?: typeof fetch,
-): Promise<{ ok: boolean; tools: ConnectorToolDef[]; error?: string }> {
-  if (!connector.endpointUrl || !isSafeEndpoint(connector.endpointUrl)) {
-    return { ok: false, tools: [], error: "Connector URL failed safety validation." };
-  }
-  const boundFetch: NonNullable<Parameters<typeof listMcpConnectorTools>[1]["safeFetch"]> = (
-    u,
-    init,
-    o,
-  ) => safeConnectorFetch(u, init, { ...o, ...(fetchImpl ? { fetchImpl } : {}) });
-
+  opts: { sleep?: Sleep; timeoutMs?: number } = {},
+): Promise<ConnectorDiagnosticResult> {
+  const start = Date.now();
+  const url = connector.endpointUrl;
   try {
-    if (connector.kind === "mcp_server") {
-      const tools = await listMcpConnectorTools(connector, {
-        buildHeaders: buildConnectorAuthHeaders,
-        safeFetch: boundFetch,
+    if (!url || !URL.canParse(url)) throw new Error("Invalid URL");
+    if (!isSafeEndpoint(url)) throw new Error("Blocked unsafe connector endpoint");
+    const safeFetch: Parameters<typeof listMcpConnectorTools>[1]["safeFetch"] = (u, init, o) =>
+      safeConnectorFetch(u, init, {
+        ...o,
+        ...(fetchImpl ? { fetchImpl } : {}),
+        ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
       });
-      return { ok: true, tools };
-    }
-    if (connector.kind === "webhook") {
-      const res = await boundFetch(
-        connector.endpointUrl,
-        { method: "HEAD", headers: buildConnectorAuthHeaders(connector) },
-        { timeoutMs: 6_000, maxBytes: 32 * 1024, allowAuthHeader: true },
-      ).catch(() =>
-        boundFetch(
-          connector.endpointUrl,
-          { method: "GET", headers: buildConnectorAuthHeaders(connector) },
-          { timeoutMs: 6_000, maxBytes: 64 * 1024, allowAuthHeader: true },
-        ),
+    let tools: ConnectorToolDef[];
+    if (connector.kind === "mcp_server") {
+      tools = await listMcpConnectorTools(connector, {
+        safeFetch,
+        buildHeaders: buildConnectorAuthHeaders,
+        sleep: opts.sleep,
+      });
+    } else {
+      const webhook = connector.kind === "webhook";
+      const res = await withReadOnlyRetry(
+        async () =>
+          safeFetch(
+            url,
+            {
+              method: "GET",
+              headers: webhook
+                ? await webhookHeaders(connector, buildConnectorAuthHeaders)
+                : { Accept: "text/html,application/json,text/plain" },
+            },
+            {
+              timeoutMs: 6000,
+              maxBytes: 128 * 1024,
+              allowAuthHeader: webhook,
+              allowRedirect: !webhook,
+            },
+          ),
+        opts.sleep,
       );
-      if (res.status >= 500) {
-        return { ok: false, tools: WEBHOOK_TOOLS, error: `Endpoint returned HTTP ${res.status}` };
-      }
-      return { ok: true, tools: WEBHOOK_TOOLS };
+      if (res.status < 200 || res.status >= 300) throw new Error("Endpoint HTTP " + res.status);
+      tools = webhook ? WEBHOOK_TOOLS : WEB_ALLOWLIST_TOOLS;
     }
-    const res = await boundFetch(
-      connector.endpointUrl,
-      { method: "GET", headers: { Accept: "text/html,application/json,text/plain" } },
-      { timeoutMs: 6_000, maxBytes: 128 * 1024, allowAuthHeader: false },
-    );
-    if (res.status < 200 || res.status >= 400) {
-      return {
-        ok: false,
-        tools: WEB_ALLOWLIST_TOOLS,
-        error: `Endpoint returned HTTP ${res.status}`,
-      };
-    }
-    return { ok: true, tools: WEB_ALLOWLIST_TOOLS };
+    return {
+      ok: true,
+      status: "ok",
+      latencyMs: Date.now() - start,
+      tools,
+      toolCount: tools.length,
+    };
   } catch (err) {
     return {
       ok: false,
+      status: "error",
+      latencyMs: Date.now() - start,
       tools: [],
-      error: err instanceof Error ? err.message : "Connector health check failed.",
+      toolCount: 0,
+      ...normalizeConnectorError(err, connector.authSecret),
     };
   }
 }
@@ -256,29 +283,26 @@ export async function executeResolvedTool(
       o,
     ) => safeConnectorFetch(u, init, { ...o, ...(fetchImpl ? { fetchImpl } : {}) });
 
-    if (connector.kind === "mcp_server") {
-      const res = await callMcpConnectorTool(connector, toolName, args, {
-        buildHeaders: buildConnectorAuthHeaders,
-        safeFetch: boundFetch,
-      });
-      return { ...res, durationMs: Date.now() - started };
-    }
-    if (connector.kind === "webhook") {
-      const res = await executeWebhookTool(connector, toolName, args, {
-        buildHeaders: buildConnectorAuthHeaders,
-        safeFetch: boundFetch,
-      });
-      return { ...res, durationMs: Date.now() - started };
-    }
-    const res = await executeWebAllowlistTool(connector, toolName, args, {
+    const execute =
+      connector.kind === "mcp_server"
+        ? callMcpConnectorTool
+        : connector.kind === "webhook"
+          ? executeWebhookTool
+          : executeWebAllowlistTool;
+    const res = await execute(connector, toolName, args, {
       buildHeaders: buildConnectorAuthHeaders,
       safeFetch: boundFetch,
     });
-    return { ...res, durationMs: Date.now() - started };
+    return {
+      ...res,
+      ...(res.error ? { error: redactConnectorError(res.error, connector.authSecret) } : {}),
+      durationMs: Date.now() - started,
+    };
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Tool execution failed.",
+      error: normalizeConnectorError(err, connectors.find((c) => c.id === connectorId)?.authSecret)
+        .error,
       durationMs: Date.now() - started,
     };
   }

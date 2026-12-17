@@ -44,6 +44,7 @@ import { Route as PersonaIdRouteImport } from './routes/persona.$id'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
+import { Route as ApiConnectorsTestRouteImport } from './routes/api/connectors/test'
 import { Route as ApiPublicPingRouteImport } from './routes/api/public/ping'
 import { Route as ApiPublicCronCryptoPayoutsRouteImport } from './routes/api/public/cron/crypto-payouts'
 import { Route as ApiPublicCronResumeMiningRouteImport } from './routes/api/public/cron/resume-mining'
@@ -225,6 +226,11 @@ const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   path: '/.lovable/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiConnectorsTestRoute = ApiConnectorsTestRouteImport.update({
+  id: '/test',
+  path: '/test',
+  getParentRoute: () => ApiConnectorsRoute,
+} as any)
 const ApiPublicPingRoute = ApiPublicPingRouteImport.update({
   id: '/api/public/ping',
   path: '/api/public/ping',
@@ -267,7 +273,7 @@ export interface FileRoutesByFullPath {
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
-  '/api/connectors': typeof ApiConnectorsRoute
+  '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
@@ -285,6 +291,7 @@ export interface FileRoutesByFullPath {
   '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -308,7 +315,7 @@ export interface FileRoutesByTo {
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
-  '/api/connectors': typeof ApiConnectorsRoute
+  '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
@@ -326,6 +333,7 @@ export interface FileRoutesByTo {
   '/u/$handle': typeof UHandleRoute
   '/chats': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -350,7 +358,7 @@ export interface FileRoutesById {
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
-  '/api/connectors': typeof ApiConnectorsRoute
+  '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
@@ -368,6 +376,7 @@ export interface FileRoutesById {
   '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/public/ping': typeof ApiPublicPingRoute
   '/api/public/cron/crypto-payouts': typeof ApiPublicCronCryptoPayoutsRoute
   '/api/public/cron/resume-mining': typeof ApiPublicCronResumeMiningRoute
@@ -411,6 +420,7 @@ export interface FileRouteTypes {
     | '/u/$handle'
     | '/chats/'
     | '/.lovable/oauth/consent'
+    | '/api/connectors/test'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
     | '/u/$handle'
     | '/chats'
     | '/.lovable/oauth/consent'
+    | '/api/connectors/test'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -493,6 +504,7 @@ export interface FileRouteTypes {
     | '/u/$handle'
     | '/chats/'
     | '/.lovable/oauth/consent'
+    | '/api/connectors/test'
     | '/api/public/ping'
     | '/api/public/cron/crypto-payouts'
     | '/api/public/cron/resume-mining'
@@ -517,7 +529,7 @@ export interface RootRouteChildren {
   AdminControlSessionRoute: typeof AdminControlSessionRoute
   ApiAgentRunRoute: typeof ApiAgentRunRoute
   ApiChatAttachRoute: typeof ApiChatAttachRoute
-  ApiConnectorsRoute: typeof ApiConnectorsRoute
+  ApiConnectorsRoute: typeof ApiConnectorsRouteWithChildren
   ApiDiagnoseChatRoute: typeof ApiDiagnoseChatRoute
   ApiMindChatRoute: typeof ApiMindChatRoute
   ApiMindCoachRoute: typeof ApiMindCoachRoute
@@ -788,6 +800,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotlovableOauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/connectors/test': {
+      id: '/api/connectors/test'
+      path: '/test'
+      fullPath: '/api/connectors/test'
+      preLoaderRoute: typeof ApiConnectorsTestRouteImport
+      parentRoute: typeof ApiConnectorsRoute
+    }
     '/api/public/ping': {
       id: '/api/public/ping'
       path: '/api/public/ping'
@@ -819,6 +838,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiConnectorsRouteChildren {
+  ApiConnectorsTestRoute: typeof ApiConnectorsTestRoute
+}
+
+const ApiConnectorsRouteChildren: ApiConnectorsRouteChildren = {
+  ApiConnectorsTestRoute: ApiConnectorsTestRoute,
+}
+
+const ApiConnectorsRouteWithChildren = ApiConnectorsRoute._addFileChildren(
+  ApiConnectorsRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthRoute: AuthRoute,
@@ -838,7 +869,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminControlSessionRoute: AdminControlSessionRoute,
   ApiAgentRunRoute: ApiAgentRunRoute,
   ApiChatAttachRoute: ApiChatAttachRoute,
-  ApiConnectorsRoute: ApiConnectorsRoute,
+  ApiConnectorsRoute: ApiConnectorsRouteWithChildren,
   ApiDiagnoseChatRoute: ApiDiagnoseChatRoute,
   ApiMindChatRoute: ApiMindChatRoute,
   ApiMindCoachRoute: ApiMindCoachRoute,

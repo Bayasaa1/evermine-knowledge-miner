@@ -32,7 +32,12 @@ export const Route = createFileRoute("/api/connectors")({
           return Response.json({ error: "Invalid JSON body" }, { status: 400 });
         }
 
+        if (!body) return Response.json({ error: "Invalid body" }, { status: 400 });
         const action = typeof body["action"] === "string" ? body["action"] : "";
+        if (action === "test") {
+          const { runConnectorDiagnostic } = await import("@/lib/connectors/diagnostic.server");
+          return runConnectorDiagnostic(auth.userId, body);
+        }
         const db = await import("@/lib/connectors-db.server");
 
         try {
@@ -92,28 +97,6 @@ export const Route = createFileRoute("/api/connectors")({
           if (action === "delete") {
             await db.deleteUserConnector(auth.userId, id);
             return Response.json({ deleted: true });
-          }
-
-          if (action === "test") {
-            const rec = await db.getConnectorForExecution(auth.userId, id);
-            if (!rec) {
-              return Response.json({ error: "Connector not found" }, { status: 404 });
-            }
-            const { testConnectorConnection } = await import("@/lib/connectors/registry");
-            const result = await testConnectorConnection(rec);
-            await db.recordConnectorHealth(
-              auth.userId,
-              id,
-              result.ok ? "ok" : "error",
-              result.error ?? null,
-              result.ok ? result.tools : undefined,
-            );
-            return Response.json({
-              ok: result.ok,
-              status: result.ok ? "ok" : "error",
-              tools: result.tools,
-              ...(result.error ? { error: result.error } : {}),
-            });
           }
 
           return Response.json({ error: "Unknown action" }, { status: 400 });
