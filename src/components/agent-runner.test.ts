@@ -1,11 +1,15 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  AGENT_PLAYBOOK_PROMPTS,
   AGENT_RUNNER_COPY,
   canCancelRun,
+  canRerunStatus,
+  playbookGoal,
   runStatusLabel,
   runStatusTone,
   stepSummaryText,
+  type PlaybookId,
 } from "./agent-runner";
 
 describe("agent-runner", () => {
@@ -74,5 +78,42 @@ describe("agent-runner", () => {
       }),
       "Timeout",
     );
+    const toolSummary = stepSummaryText({
+      id: "4",
+      runId: "r",
+      stepIndex: 3,
+      kind: "tool_result",
+      connectorId: "evermind:internal",
+      toolName: "evermind.compare_minds",
+      inputJson: null,
+      outputJson: { data: { minds: ["Alpha", "Beta"] } },
+      status: "ok",
+      durationMs: 120,
+      createdAt: "2026-12-16T00:00:03Z",
+    });
+    assert.match(toolSummary, /evermind\.compare_minds/);
+    assert.match(toolSummary, /Alpha/);
+  });
+
+  test("EN, MN, and KO nested copy maps and 4 quick playbooks are complete", () => {
+    for (const group of ["status", "stepKind", "playbooks"] as const) {
+      const enKeys = Object.keys(AGENT_RUNNER_COPY.en[group]).sort();
+      assert.deepEqual(Object.keys(AGENT_RUNNER_COPY.mn[group]).sort(), enKeys);
+      assert.deepEqual(Object.keys(AGENT_RUNNER_COPY.ko[group]).sort(), enKeys);
+    }
+    const ids = Object.keys(AGENT_PLAYBOOK_PROMPTS) as PlaybookId[];
+    assert.equal(ids.length, 4);
+    for (const id of ids) {
+      for (const lang of ["en", "mn", "ko"] as const) {
+        assert.ok(playbookGoal(id, lang).length > 20);
+      }
+    }
+  });
+
+  test("evaluates rerun eligibility cleanly", () => {
+    assert.equal(canRerunStatus("running"), false);
+    assert.equal(canRerunStatus("completed"), true);
+    assert.equal(canRerunStatus("failed"), true);
+    assert.equal(canRerunStatus("waiting_approval"), true);
   });
 });

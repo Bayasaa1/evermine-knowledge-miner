@@ -1,3 +1,4 @@
+import { isValidUuid } from "@/lib/mind-id";
 import { AgentRunError } from "@/lib/agent-run-error";
 /**
  * Autonomous Evermind Agent execution engine.
@@ -497,6 +498,29 @@ export async function startAutonomousRun(
   return stepAutonomousRun(userId, run.id, input.lang ?? "en", deps);
 }
 
+export async function rerunAutonomousRun(
+  userId: string,
+  sourceRunId: string,
+  opts?: { lang?: "en" | "mn" | "ko"; connectorIds?: string[] | undefined },
+  deps: Partial<AgentDependencies> = {},
+): Promise<AgentRunBundle> {
+  if (!isValidUuid(sourceRunId)) throw new AgentRunError("Invalid runId.", 400);
+  const store = { ...defaultStore, ...deps.store };
+  const source = await store.getAgentRun(userId, sourceRunId);
+  if (!source) throw new AgentRunError("Agent run not found.", 404);
+  return startAutonomousRun(
+    userId,
+    {
+      goal: source.goal,
+      operatorMindId: source.operatorMindId,
+      connectorIds: opts?.connectorIds ?? source.connectorIds,
+      maxSteps: source.maxSteps,
+      lang: opts?.lang,
+    },
+    deps,
+  );
+}
+
 export async function stepAutonomousRun(
   userId: string,
   runId: string,
@@ -532,7 +556,8 @@ export async function approveAgentAction(
     LEASE_SECONDS,
   );
   if (!transition) {
-    if (!(await store.getAgentRun(userId, runId))) throw new AgentRunError("Agent run not found.", 404);
+    if (!(await store.getAgentRun(userId, runId)))
+      throw new AgentRunError("Agent run not found.", 404);
     throw new AgentRunError("No matching pending approval for this agent run.", 409);
   }
 
@@ -632,7 +657,8 @@ export async function rejectAgentAction(
   const leaseToken = crypto.randomUUID();
   const transition = await store.claimApprovalTransition(userId, runId, stepIndex, leaseToken, 30);
   if (!transition) {
-    if (!(await store.getAgentRun(userId, runId))) throw new AgentRunError("Agent run not found.", 404);
+    if (!(await store.getAgentRun(userId, runId)))
+      throw new AgentRunError("Agent run not found.", 404);
     throw new AgentRunError("No matching pending approval for this agent run.", 409);
   }
 

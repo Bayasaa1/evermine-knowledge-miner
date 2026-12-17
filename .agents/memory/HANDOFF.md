@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Evermind v2.0 Phase 3 complete on main (2026-12-17)
+
+- Backend (`[astra]`): Added optional `stepCount` on `AgentRunView` (`src/lib/agent-types.ts`), owner-scoped `listAgentRuns` step counts + `loadAgentRunTrace` (`src/lib/agent-runs-db.server.ts`), `rerunAutonomousRun` helper (`src/lib/evermind-agent.server.ts`), and `GET ?limit` / `POST { action: "rerun" }` on `src/routes/api/agent-run.ts` with 4 regression unit tests across `src/lib/agent-runs-db.test.ts` and `src/lib/evermind-agent.test.ts`.
+- UI (`[hydrogen]`): Upgraded `src/components/agent-runner.tsx`, `src/components/chat/chat-modes.tsx`, and `src/components/chat/chat-mode-copy.ts` with 4 one-click Quick Playbook chips (EN/MN/KO), collapsible Execution Timeline (with tool badges, status pills, duration `ms`, and summarized output), Copy Final Answer button, and a Recent Runs drawer with per-run step counts and one-click Re-run; added 2 UI unit tests in `src/components/agent-runner.test.ts`.
+- Verified `bun x --bun eslint` (0 errors on changed UI/backend files), `bun x --bun tsc --noEmit` (exit 0), `bun test src/` (554 pass, 6 skip, 0 fail across 112 files), and `bun run build` (exit 0). Next: **Evermind v2.0 Phase 4 (Mining Self-Healing Controls, Production Healthcheck & Full Smoke Gate)**.
+
 ## Evermind v2.0 Phase 2 complete on main (2026-12-17)
 
 - Backend (`[astra]`): Added `src/lib/connectors/presets.ts` (4 presets + HMAC header detection), `src/lib/connectors/transport.ts` (read-only exponential backoff retry, error normalization, secret redaction), `src/lib/connectors/diagnostic.server.ts`, and `POST /api/connectors/test` (`src/routes/api/connectors/test.ts`) alongside shared `action: "test"` on `POST /api/connectors`. Upgraded `webhook.ts`, `registry.ts`, `mcp-client.ts`, `connectors-db.server.ts`, and `agent-types.ts` with Web Crypto HMAC-SHA256 webhook signing (`X-Evermind-Signature` + `X-Evermind-Timestamp`), strict read-only-only retry bounds, and zero DB schema changes (`0079` compatible). Added unit tests in `src/lib/connectors-v2.test.ts`.

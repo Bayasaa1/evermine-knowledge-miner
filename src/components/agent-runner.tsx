@@ -6,12 +6,18 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Copy,
+  History,
   KeyRound,
   Loader2,
   Play,
   Plug,
+  RotateCcw,
   ShieldAlert,
+  Sparkles,
   Square,
   Wrench,
   X,
@@ -41,9 +47,22 @@ export const AGENT_RUNNER_COPY = {
     approve: "Approve & Execute",
     reject: "Reject",
     answer: "Final answer",
-    steps: "Execution steps",
+    copyAnswer: "Copy Final Answer",
+    copiedAnswer: "Copied",
+    steps: "Execution timeline",
+    showTimeline: "Show timeline",
+    hideTimeline: "Hide timeline",
+    stepsCount: (n: number) => `${n} step${n === 1 ? "" : "s"}`,
     history: "Recent runs",
+    rerun: "Re-run",
     noRuns: "No agent runs yet.",
+    playbooksTitle: "Quick Playbooks (1-click)",
+    playbooks: {
+      compare_minds: "Compare 2 Minds",
+      search_vault: "Search my Vault & synthesize",
+      mining_health: "Check mining failures & summarize",
+      audit_minds: "Audit my Minds",
+    },
     addKeyHint: "Add an Assistant AI key in Settings to run the agent.",
     openKeys: "Open API keys",
     status: {
@@ -81,9 +100,22 @@ export const AGENT_RUNNER_COPY = {
     approve: "Зөвшөөрч гүйцэтгэх",
     reject: "Татгалзах",
     answer: "Эцсийн хариулт",
-    steps: "Гүйцэтгэлийн алхмууд",
+    copyAnswer: "Хариулт хуулах",
+    copiedAnswer: "Хуулагдлаа",
+    steps: "Гүйцэтгэлийн дараалал",
+    showTimeline: "Дараалал нээх",
+    hideTimeline: "Дараалал хураах",
+    stepsCount: (n: number) => `${n} алхам`,
     history: "Сүүлийн гүйцэтгэлүүд",
+    rerun: "Дахин ажиллуулах",
     noRuns: "Одоогоор агентын гүйцэтгэл алга.",
+    playbooksTitle: "Түргэн загварууд (1 дарж эхлүүлэх)",
+    playbooks: {
+      compare_minds: "2 Mind харьцуулах",
+      search_vault: "Vault-аас хайж нэгтгэх",
+      mining_health: "Майнингийн алдааг шалгаж дүгнэх",
+      audit_minds: "Миний Mind-уудыг аудитлах",
+    },
     addKeyHint: "Агент ажиллуулахын тулд Тохиргооноос Assistant AI түлхүүр нэмнэ үү.",
     openKeys: "API түлхүүр нээх",
     status: {
@@ -121,9 +153,22 @@ export const AGENT_RUNNER_COPY = {
     approve: "승인 및 실행",
     reject: "거절",
     answer: "최종 답변",
-    steps: "실행 단계",
+    copyAnswer: "답변 복사",
+    copiedAnswer: "복사됨",
+    steps: "실행 타임라인",
+    showTimeline: "타임라인 펼치기",
+    hideTimeline: "타임라인 접기",
+    stepsCount: (n: number) => `${n}단계`,
     history: "최근 실행",
+    rerun: "다시 실행",
     noRuns: "아직 에이전트 실행 기록이 없습니다.",
+    playbooksTitle: "빠른 플레이북 (원클릭)",
+    playbooks: {
+      compare_minds: "2개 마인드 비교",
+      search_vault: "내 볼트 검색 및 종합",
+      mining_health: "마이닝 오류 점검 및 요약",
+      audit_minds: "내 마인드 감사",
+    },
     addKeyHint: "에이전트를 실행하려면 설정에서 어시스턴트 AI 키를 추가하세요.",
     openKeys: "API 키 열기",
     status: {
@@ -165,6 +210,39 @@ export function canCancelRun(status: AgentRunStatus): boolean {
   return status === "queued" || status === "running" || status === "waiting_approval";
 }
 
+export type PlaybookId = "compare_minds" | "search_vault" | "mining_health" | "audit_minds";
+
+export const AGENT_PLAYBOOK_PROMPTS: Record<PlaybookId, { en: string; mn: string; ko: string }> = {
+  compare_minds: {
+    en: "List my Minds, pick the top 2 owned Minds, and compare their core beliefs, decisions, agreements, contradictions, and unique insights with citations.",
+    mn: "Миний эзэмшдэг Mind-уудыг жагсааж эхний 2-ыг нь сонгоод үндсэн итгэл үнэмшил, шийдвэр гаргалт, ижил болон ялгаатай талуудыг эшлэлтэй нь харьцуулж дүгнэ.",
+    ko: "내 마인드 목록에서 상위 2개를 선택해 핵심 신념, 의사결정 방식, 공통점, 차이점 및 고유 인사이트를 인용과 함께 비교해 주세요.",
+  },
+  search_vault: {
+    en: "Search my Vault & project outlines for the most important recurring themes and synthesize a concise executive brief with source citations.",
+    mn: "Миний Vault болон төслийн тоймуудаас давтагдах гол сэдвүүдийг хайж, эх сурвалжийн эшлэлтэй товч нэгдсэн дүгнэлт гарга.",
+    ko: "내 볼트와 프로젝트 개요에서 핵심 반복 주제를 검색하고 출처 인용을 포함한 요약 브리핑을 작성해 주세요.",
+  },
+  mining_health: {
+    en: "Inspect my mining health status, count active/queued/completed/failed jobs, and summarize recent failure reasons with concrete next actions.",
+    mn: "Миний майнингийн эрүүл мэндийг шалгаж идэвхтэй, дараалалд буй, дууссан болон алдаатай ажлуудын тоо, сүүлийн алдааны шалтгаануудыг шийдлийн хамт дүгнэ.",
+    ko: "마이닝 상태를 점검해 진행 중·대기·완료·실패 작업 수와 최근 실패 원인을 요약하고 권장 조치를 알려 주세요.",
+  },
+  audit_minds: {
+    en: "List my owned Minds and inspect brain health across my projects to identify thin coverage, missing citations, or contradictions to improve.",
+    mn: "Миний бүх Mind-уудыг жагсааж мэдлэгийн нягтрал, эшлэл дутмаг болон сайжруулах шаардлагатай хэсгүүдийг аудитлан зөвлөмж гарга.",
+    ko: "내 마인드 목록과 두뇌 상태를 점검해 근거가 부족하거나 보완이 필요한 영역과 개선 포인트를 진단해 주세요.",
+  },
+};
+
+export function playbookGoal(id: PlaybookId, lang: Lang = "en"): string {
+  return pickCopy(AGENT_PLAYBOOK_PROMPTS[id], lang);
+}
+
+export function canRerunStatus(status: AgentRunStatus): boolean {
+  return status !== "running";
+}
+
 export function stepSummaryText(step: AgentStepView): string {
   const out =
     step.outputJson && typeof step.outputJson === "object" && !Array.isArray(step.outputJson)
@@ -182,6 +260,18 @@ export function stepSummaryText(step: AgentStepView): string {
   if (step.kind === "error" && out) {
     const msg = out["error"] ?? out["message"];
     if (typeof msg === "string") return msg;
+  }
+  if (step.kind === "tool_result" && out) {
+    if (typeof out["error"] === "string" && out["error"]) return out["error"].slice(0, 180);
+    const data =
+      out["data"] && typeof out["data"] === "object"
+        ? JSON.stringify(out["data"])
+        : JSON.stringify(out);
+    if (data && data !== "{}") {
+      const prefix = step.toolName ? `${step.toolName}: ` : "";
+      const maxLen = Math.max(40, 180 - prefix.length);
+      return `${prefix}${data.length > maxLen ? `${data.slice(0, maxLen)}…` : data}`;
+    }
   }
   if (step.toolName) return step.toolName;
   return step.kind;
@@ -201,6 +291,9 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
   const [steps, setSteps] = useState<AgentStepView[]>([]);
   const [busy, setBusy] = useState(false);
   const [needsKey, setNeedsKey] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
+  const [copiedAnswer, setCopiedAnswer] = useState(false);
 
   const loadInitial = useCallback(async () => {
     try {
@@ -245,6 +338,8 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
       if (!res.ok || !data.run) throw new Error(data.error ?? t.requestFailed);
       setActiveRun(data.run);
       setSteps(data.steps ?? []);
+      setTimelineOpen(true);
+      setHistoryOpen(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t.requestFailed);
     } finally {
@@ -275,6 +370,8 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
       }
       if (data.run) {
         setActiveRun(data.run);
+        setCopiedAnswer(false);
+        setTimelineOpen(true);
         if (data.steps) setSteps(data.steps);
         setRuns((prev) => [data.run!, ...prev.filter((r) => r.id !== data.run!.id)].slice(0, 20));
       }
@@ -287,6 +384,28 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
 
   const toggleConnector = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const runPlaybook = (id: PlaybookId) => {
+    const prompt = playbookGoal(id, lang);
+    setGoal(prompt);
+    void postAgent({
+      action: "start",
+      goal: prompt,
+      operatorMindId: activeOperatorId,
+      connectorIds: selectedIds,
+    });
+  };
+
+  const copyFinalAnswer = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedAnswer(true);
+      toast.success(t.copiedAnswer);
+      window.setTimeout(() => setCopiedAnswer(false), 2000);
+    } catch {
+      toast.error(t.requestFailed);
+    }
   };
 
   return (
@@ -302,7 +421,7 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
       )}
 
       <div className="space-y-2 rounded-xl border border-border bg-card p-3">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
               <Bot className="size-4 text-primary" />
@@ -310,14 +429,140 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
             </p>
             <p className="mt-0.5 text-[11px] text-muted-foreground">{t.subtitle}</p>
           </div>
-          <Link
-            to="/settings"
-            search={{ panel: "connectors" } as never}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Plug className="size-3" />
-            {t.manageConnectors}
-          </Link>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              aria-expanded={historyOpen}
+              onClick={() => setHistoryOpen((o) => !o)}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition-colors ${
+                historyOpen
+                  ? "border-primary bg-primary/10 font-medium text-primary"
+                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <History className="size-3" />
+              {t.history}
+              {runs.length > 0 && (
+                <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums text-foreground">
+                  {runs.length}
+                </span>
+              )}
+            </button>
+            <Link
+              to="/settings"
+              search={{ panel: "connectors" } as never}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Plug className="size-3" />
+              {t.manageConnectors}
+            </Link>
+          </div>
+        </div>
+
+        {historyOpen && (
+          <div className="space-y-1.5 rounded-xl border border-border bg-background/80 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-medium text-muted-foreground">{t.history}</p>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+                aria-label={t.cancel}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            {runs.length === 0 ? (
+              <p className="py-2 text-center text-[11px] text-muted-foreground">{t.noRuns}</p>
+            ) : (
+              <div className="max-h-56 space-y-1 overflow-y-auto">
+                {runs.slice(0, 12).map((r) => {
+                  const tone = runStatusTone(r.status);
+                  return (
+                    <div
+                      key={r.id}
+                      className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors ${
+                        activeRun?.id === r.id
+                          ? "border-primary bg-primary/5"
+                          : "border-border bg-card hover:bg-muted/40"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void openRun(r.id)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-[11px] font-medium text-foreground">{r.goal}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          <span
+                            className={
+                              tone === "ok"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : tone === "error"
+                                  ? "text-destructive"
+                                  : tone === "warn"
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : ""
+                            }
+                          >
+                            {runStatusLabel(r.status, lang)}
+                          </span>{" "}
+                          · {t.stepsCount(r.stepCount ?? r.currentStep)} ·{" "}
+                          {new Date(r.updatedAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </button>
+                      {canRerunStatus(r.status) && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            void postAgent({
+                              action: "rerun",
+                              runId: r.id,
+                              connectorIds: selectedIds,
+                            })
+                          }
+                          aria-label={t.rerun}
+                          title={t.rerun}
+                          className="h-7 shrink-0 gap-1 px-2 text-[10px]"
+                        >
+                          <RotateCcw className="size-3" />
+                          {t.rerun}
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <p className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <Sparkles className="size-3 text-primary" />
+            {t.playbooksTitle}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(AGENT_PLAYBOOK_PROMPTS) as PlaybookId[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                disabled={busy}
+                onClick={() => runPlaybook(id)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 disabled:opacity-50"
+              >
+                <Play className="size-2.5 text-primary" />
+                {t.playbooks[id]}
+              </button>
+            ))}
+          </div>
         </div>
 
         <textarea
@@ -492,8 +737,24 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
           )}
 
           {activeRun.finalAnswer && (
-            <div className="space-y-1 rounded-xl border border-primary/30 bg-primary/5 p-3">
-              <p className="text-[11px] font-semibold text-primary">{t.answer}</p>
+            <div className="space-y-1.5 rounded-xl border border-primary/30 bg-primary/5 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-primary">{t.answer}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void copyFinalAnswer(activeRun.finalAnswer!)}
+                  className="h-7 gap-1 px-2 text-[10px]"
+                >
+                  {copiedAnswer ? (
+                    <Check className="size-3 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Copy className="size-3" />
+                  )}
+                  {copiedAnswer ? t.copiedAnswer : t.copyAnswer}
+                </Button>
+              </div>
               <p className="whitespace-pre-wrap text-xs text-foreground">{activeRun.finalAnswer}</p>
             </div>
           )}
@@ -507,81 +768,93 @@ export function AgentRunner({ operatorMindId }: { operatorMindId?: string | unde
 
           {steps.length > 0 && (
             <div className="space-y-1.5">
-              <p className="text-[11px] font-medium text-muted-foreground">{t.steps}</p>
-              <div className="space-y-1.5">
-                {steps.map((s) => (
-                  <div
-                    key={s.id}
-                    className="rounded-lg border border-border/70 bg-background/60 p-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                        {s.status === "error" || s.status === "rejected" ? (
-                          <XCircle className="size-3.5 text-destructive" />
-                        ) : s.status === "pending" ? (
-                          <Clock className="size-3.5 text-amber-500" />
-                        ) : (
-                          <Wrench className="size-3.5 text-primary" />
-                        )}
-                        #{s.stepIndex + 1} · {t.stepKind[s.kind]}
-                      </span>
-                      {typeof s.durationMs === "number" && (
-                        <span className="text-[10px] text-muted-foreground">{s.durationMs}ms</span>
-                      )}
-                    </div>
-                    <p className="mt-1 break-words text-[11px] text-muted-foreground">
-                      {stepSummaryText(s)}
-                    </p>
-                    {(s.inputJson !== null || s.outputJson !== null) && (
-                      <details className="mt-1">
-                        <summary className="cursor-pointer text-[10px] text-muted-foreground hover:text-foreground">
-                          JSON
-                        </summary>
-                        <pre className="mt-1 max-h-28 overflow-auto rounded bg-muted/60 p-1.5 font-mono text-[10px]">
-                          {JSON.stringify(
-                            {
-                              ...(s.inputJson !== null ? { input: s.inputJson } : {}),
-                              ...(s.outputJson !== null ? { output: s.outputJson } : {}),
-                            },
-                            null,
-                            2,
-                          )}
-                        </pre>
-                      </details>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {runs.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="text-[11px] font-medium text-muted-foreground">{t.history}</p>
-          <div className="space-y-1">
-            {runs.slice(0, 6).map((r) => (
               <button
-                key={r.id}
                 type="button"
-                disabled={busy}
-                onClick={() => void openRun(r.id)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
-                  activeRun?.id === r.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-card hover:bg-muted/50"
-                }`}
+                aria-expanded={timelineOpen}
+                onClick={() => setTimelineOpen((o) => !o)}
+                className="flex w-full items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted/40"
               >
-                <span className="min-w-0 flex-1 truncate text-[11px] text-foreground">
-                  {r.goal}
+                <span className="inline-flex items-center gap-1.5">
+                  {t.steps}
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    {t.stepsCount(steps.length)}
+                  </span>
                 </span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">
-                  {runStatusLabel(r.status, lang)}
+                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                  {timelineOpen ? t.hideTimeline : t.showTimeline}
+                  {timelineOpen ? (
+                    <ChevronUp className="size-3.5" />
+                  ) : (
+                    <ChevronDown className="size-3.5" />
+                  )}
                 </span>
               </button>
-            ))}
-          </div>
+              {timelineOpen && (
+                <div className="space-y-1.5 border-l-2 border-border/70 pl-2.5">
+                  {steps.map((s) => (
+                    <div
+                      key={s.id}
+                      className="rounded-lg border border-border/70 bg-background/60 p-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                          {s.status === "error" || s.status === "rejected" ? (
+                            <XCircle className="size-3.5 text-destructive" />
+                          ) : s.status === "pending" ? (
+                            <Clock className="size-3.5 text-amber-500" />
+                          ) : (
+                            <Wrench className="size-3.5 text-primary" />
+                          )}
+                          #{s.stepIndex + 1} · {t.stepKind[s.kind]}
+                          {s.toolName && (
+                            <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+                              {s.toolName}
+                            </span>
+                          )}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 ${
+                              s.status === "error" || s.status === "rejected"
+                                ? "bg-destructive/10 text-destructive"
+                                : s.status === "pending"
+                                  ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                            }`}
+                          >
+                            {s.status}
+                          </span>
+                          {typeof s.durationMs === "number" && (
+                            <span className="tabular-nums">{s.durationMs}ms</span>
+                          )}
+                        </span>
+                      </div>
+                      <p className="mt-1 break-words text-[11px] text-muted-foreground">
+                        {stepSummaryText(s)}
+                      </p>
+                      {(s.inputJson !== null || s.outputJson !== null) && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-[10px] text-muted-foreground hover:text-foreground">
+                            JSON
+                          </summary>
+                          <pre className="mt-1 max-h-28 overflow-auto rounded bg-muted/60 p-1.5 font-mono text-[10px]">
+                            {JSON.stringify(
+                              {
+                                ...(s.inputJson !== null ? { input: s.inputJson } : {}),
+                                ...(s.outputJson !== null ? { output: s.outputJson } : {}),
+                              },
+                              null,
+                              2,
+                            )}
+                          </pre>
+                        </details>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

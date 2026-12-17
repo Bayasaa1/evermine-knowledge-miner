@@ -1,6 +1,10 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  listAgentRuns,
+  loadAgentRunTrace,
   parsePendingApproval,
   sanitizeStepJson,
   sanitizeText,
@@ -84,5 +88,62 @@ describe("agent-runs-db.server", () => {
     });
     assert.equal(stepView.kind, "tool_call");
     assert.equal(stepView.durationMs, 42);
+  });
+});
+
+describe("run history", () => {
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const other = "22222222-2222-4222-8222-222222222222";
+  const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const empty = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const queries: URL[] = [];
+  const client = createClient<Database>("https://example.test", "test", {
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        queries.push(url);
+        const q = url.searchParams;
+        if (q.get("user_id") !== "eq." + owner) return Response.json([]);
+        if (url.pathname.endsWith("/agent_runs")) {
+          return Response.json(q.has("id") ? [{ id }] : [{ id }, { id: empty }]);
+        }
+        return Response.json([0, 1].map((step_index) => ({ run_id: id, step_index })));
+      },
+    },
+  });
+  const getDb = async () => client;
+
+  test("counts only owned steps for the recent runs including empty runs", async () => {
+    queries.length = 0;
+    const runs = await listAgentRuns(owner, 100, getDb);
+    assert.deepEqual(
+      runs.map((r) => [r.id, r.stepCount]),
+      [
+        [id, 2],
+        [empty, 0],
+      ],
+    );
+    assert.equal(queries[0]?.searchParams.get("order"), "updated_at.desc");
+    assert.equal(queries[0]?.searchParams.get("limit"), "50");
+    assert.equal(queries[1]?.searchParams.get("select"), "run_id");
+    assert.equal(queries[1]?.searchParams.get("run_id"), "in.(" + id + "," + empty + ")");
+    for (const query of queries) assert.equal(query.searchParams.get("user_id"), "eq." + owner);
+  });
+
+  test("checks ownership before fetching ordered trace steps", async () => {
+    queries.length = 0;
+    assert.equal(await loadAgentRunTrace(other, id, getDb), null);
+    assert.equal(queries.length, 1);
+    assert.equal(queries[0]?.searchParams.get("user_id"), "eq." + other);
+    const trace = await loadAgentRunTrace(owner, id, getDb);
+    assert.equal(queries[1]?.searchParams.get("id"), "eq." + id);
+    assert.equal(queries[2]?.searchParams.get("run_id"), "eq." + id);
+    assert.equal(queries[2]?.searchParams.get("user_id"), "eq." + owner);
+    assert.equal(queries[2]?.searchParams.get("order"), "step_index.asc,created_at.asc");
+    assert.equal(trace?.run.stepCount, 2);
+    assert.deepEqual(
+      trace?.steps.map((step) => step.stepIndex),
+      [0, 1],
+    );
   });
 });

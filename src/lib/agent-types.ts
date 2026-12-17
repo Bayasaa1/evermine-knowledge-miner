@@ -58,6 +58,7 @@ export type PendingApproval = {
 };
 
 export type AgentRunView = {
+  stepCount?: number | undefined;
   id: string;
   operatorMindId: string;
   goal: string;

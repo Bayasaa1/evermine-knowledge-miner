@@ -19,18 +19,21 @@ export const Route = createFileRoute("/api/agent-run")({
         const runsDb = await import("@/lib/agent-runs-db.server");
 
         try {
-          if (runId) {
+          if (runId !== null) {
             if (!isValidUuid(runId)) {
               return Response.json({ error: "Invalid runId" }, { status: 400 });
             }
-            const run = await runsDb.getAgentRun(auth.userId, runId);
-            if (!run) {
+            const trace = await runsDb.loadAgentRunTrace(auth.userId, runId);
+            if (!trace) {
               return Response.json({ error: "Agent run not found" }, { status: 404 });
             }
-            const steps = await runsDb.listAgentRunSteps(auth.userId, runId);
-            return Response.json({ run, steps });
+            return Response.json(trace);
           }
-          const runs = await runsDb.listAgentRuns(auth.userId, 20);
+          const requested = Number(url.searchParams.get("limit")?.trim() || 20);
+          const limit = Number.isFinite(requested)
+            ? Math.max(1, Math.min(50, Math.trunc(requested)))
+            : 20;
+          const runs = await runsDb.listAgentRuns(auth.userId, limit);
           return Response.json({ runs });
         } catch (err) {
           const msg = err instanceof Error ? err.message : "Failed to load agent runs.";
@@ -58,6 +61,9 @@ export const Route = createFileRoute("/api/agent-run")({
         try {
           const agent = await import("@/lib/evermind-agent.server");
 
+          const connectorIds = Array.isArray(body["connectorIds"])
+            ? body["connectorIds"].filter((id): id is string => typeof id === "string")
+            : undefined;
           if (action === "start") {
             const goal = typeof body["goal"] === "string" ? body["goal"].trim() : "";
             if (!goal) {
@@ -65,9 +71,6 @@ export const Route = createFileRoute("/api/agent-run")({
             }
             const operatorMindId =
               typeof body["operatorMindId"] === "string" ? body["operatorMindId"] : undefined;
-            const connectorIds = Array.isArray(body["connectorIds"])
-              ? body["connectorIds"].filter((id): id is string => typeof id === "string")
-              : undefined;
             const bundle = await agent.startAutonomousRun(auth.userId, {
               goal,
               operatorMindId,
@@ -80,6 +83,14 @@ export const Route = createFileRoute("/api/agent-run")({
           const runId = typeof body["runId"] === "string" ? body["runId"] : "";
           if (!isValidUuid(runId)) {
             return Response.json({ error: "Invalid runId" }, { status: 400 });
+          }
+
+          if (action === "rerun") {
+            const bundle = await agent.rerunAutonomousRun(auth.userId, runId, {
+              lang,
+              connectorIds,
+            });
+            return Response.json(bundle, { status: 201 });
           }
 
           if (action === "step") {

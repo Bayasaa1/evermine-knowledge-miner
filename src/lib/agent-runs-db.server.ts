@@ -189,7 +189,11 @@ export async function createAgentRun(
   return toAgentRunView(data);
 }
 
-export async function getAgentRun(userId: string, runId: string, getDb = db): Promise<AgentRunView | null> {
+export async function getAgentRun(
+  userId: string,
+  runId: string,
+  getDb = db,
+): Promise<AgentRunView | null> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return null;
   const sb = await getDb();
   const { data, error } = await sb
@@ -202,9 +206,13 @@ export async function getAgentRun(userId: string, runId: string, getDb = db): Pr
   return data ? toAgentRunView(data) : null;
 }
 
-export async function listAgentRuns(userId: string, limit = 20): Promise<AgentRunView[]> {
+export async function listAgentRuns(
+  userId: string,
+  limit = 20,
+  getDb = db,
+): Promise<AgentRunView[]> {
   if (!isValidUuid(userId)) throw new AgentRunError("Invalid user ID.", 400);
-  const sb = await db();
+  const sb = await getDb();
   const { data, error } = await sb
     .from("agent_runs")
     .select("*")
@@ -212,12 +220,31 @@ export async function listAgentRuns(userId: string, limit = 20): Promise<AgentRu
     .order("updated_at", { ascending: false })
     .limit(Math.max(1, Math.min(50, limit)));
   if (error) throw new Error(error.message);
-  return (data ?? []).map(toAgentRunView);
+  const runs = (data ?? []).map(toAgentRunView);
+  if (!runs.length) return [];
+  const { data: steps, error: stepError } = await sb
+    .from("agent_run_steps")
+    .select("run_id")
+    .eq("user_id", userId)
+    .in(
+      "run_id",
+      runs.map((run) => run.id),
+    );
+  if (stepError) throw new Error(stepError.message);
+  const counts = new Map<string, number>();
+  for (const { run_id } of steps ?? []) {
+    counts.set(run_id, (counts.get(run_id) ?? 0) + 1);
+  }
+  return runs.map((run) => ({ ...run, stepCount: counts.get(run.id) ?? 0 }));
 }
 
-export async function listAgentRunSteps(userId: string, runId: string): Promise<AgentStepView[]> {
+export async function listAgentRunSteps(
+  userId: string,
+  runId: string,
+  getDb = db,
+): Promise<AgentStepView[]> {
   if (!isValidUuid(userId) || !isValidUuid(runId)) return [];
-  const sb = await db();
+  const sb = await getDb();
   const { data, error } = await sb
     .from("agent_run_steps")
     .select("*")
@@ -227,6 +254,17 @@ export async function listAgentRunSteps(userId: string, runId: string): Promise<
     .order("created_at", { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map(toAgentStepView);
+}
+
+export async function loadAgentRunTrace(
+  userId: string,
+  runId: string,
+  getDb = db,
+): Promise<{ run: AgentRunView; steps: AgentStepView[] } | null> {
+  const run = await getAgentRun(userId, runId, getDb);
+  if (!run) return null;
+  const steps = await listAgentRunSteps(userId, runId, getDb);
+  return { run: { ...run, stepCount: steps.length }, steps };
 }
 
 export async function claimRunLease(

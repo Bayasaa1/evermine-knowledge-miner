@@ -1,3 +1,4 @@
+import { AgentRunError } from "./agent-run-error";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import type { AgentRunView, AgentStepView, PendingApproval } from "@/lib/agent-types";
@@ -5,6 +6,7 @@ import type { ConnectorExecutionRecord } from "@/lib/connectors-db.server";
 import {
   approveAgentAction,
   parsePlannerDecision,
+  rerunAutonomousRun,
   rejectAgentAction,
   startAutonomousRun,
   type AgentStore,
@@ -348,4 +350,73 @@ test("plan-only and unknown actions persist progress before replanning", async (
     },
   );
   assert.equal(turn, 3);
+});
+
+describe("rerunAutonomousRun", () => {
+  const owner = "22222222-2222-4222-8222-222222222222";
+  const sourceId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  test("starts fresh with source settings and honors an empty connector override", async () => {
+    for (const opts of [undefined, { connectorIds: [] }]) {
+      const { store } = createInMemoryStore([]);
+      const settings = {
+        goal: "Review project",
+        operatorMindId: "builtin:reviewer",
+        connectorIds: [webhookConn.id],
+        maxSteps: 4,
+      };
+      const lookup = store.getAgentRun!;
+      store.getAgentRun = async (user, id) => {
+        if (id !== sourceId) return lookup(user, id);
+        assert.equal(user, owner);
+        return {
+          ...settings,
+          id,
+          status: "completed",
+          currentStep: 3,
+          finalAnswer: "old",
+          pendingApproval: null,
+          errorMessage: null,
+          createdAt: "",
+          updatedAt: "",
+        };
+      };
+      const { run } = await rerunAutonomousRun(owner, sourceId, opts, {
+        store,
+        resolveOperator: async () => ({
+          id: settings.operatorMindId,
+          name: "Reviewer",
+          prompt: "Review",
+        }),
+        planStep: async () => JSON.stringify({ thought: "Done", finalAnswer: "new" }),
+      });
+      assert.notEqual(run.id, sourceId);
+      assert.equal(run.goal, settings.goal);
+      assert.equal(run.operatorMindId, settings.operatorMindId);
+      assert.equal(run.maxSteps, settings.maxSteps);
+      assert.deepEqual(run.connectorIds, opts?.connectorIds ?? settings.connectorIds);
+      assert.equal(run.finalAnswer, "new");
+    }
+  });
+
+  test("rejects invalid IDs before lookup and inaccessible runs before creation", async () => {
+    const calls: string[][] = [];
+    const store = {
+      getAgentRun: async (user: string, id: string) => {
+        calls.push([user, id]);
+        return null;
+      },
+      createAgentRun: async () => assert.fail("unexpected creation"),
+    };
+    for (const [id, status] of [
+      ["invalid", 400],
+      [sourceId, 404],
+    ] as const) {
+      await assert.rejects(
+        rerunAutonomousRun(owner, id, undefined, { store }),
+        (err) => err instanceof AgentRunError && err.statusCode === status,
+      );
+    }
+    assert.deepEqual(calls, [[owner, sourceId]]);
+  });
 });

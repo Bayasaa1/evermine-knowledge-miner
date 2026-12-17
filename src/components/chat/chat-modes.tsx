@@ -39,7 +39,9 @@ export function ChatModes({
       <div className={active ? "hidden" : "contents"}>{children}</div>
       {active && (
         <section aria-label={t.agent} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <p className="px-4 pt-2 text-xs text-muted-foreground">{t.private}</p>
+          <div className="flex items-center justify-between gap-2 px-4 pt-2">
+            <p className="text-xs text-muted-foreground">{t.private}</p>
+          </div>
           <Suspense
             fallback={
               <p role="status" className="p-4 text-sm">
