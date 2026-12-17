@@ -1,3 +1,4 @@
+import { profileSearch, type ProfileTab } from "./profile-search";
 export interface NotificationLinkInput {
   kind?: string;
   href?: string;
@@ -17,7 +18,6 @@ const pages = [
   "/community",
   "/creator",
   "/mining",
-  "/vaults",
   "/keys",
   "/profile",
   "/settings",
@@ -25,6 +25,7 @@ const pages = [
 ] as const;
 type Page = (typeof pages)[number];
 export type ResolvedNotificationLink = { href: string } & (
+  | { to: "/profile"; search: { tab: ProfileTab; create?: "persona" }; params?: never }
   | { to: Page; params?: never; search?: never }
   | { to: "/"; search: { video: string; project?: string }; params?: never }
   | { to: "/settings"; search: { panel: "connectors" | "earnings" }; params?: never }
@@ -38,7 +39,7 @@ function uuid(id?: string | null): id is string {
 const page = (to: Page): ResolvedNotificationLink => ({ to, href: to });
 function target(mind?: string | null): ResolvedNotificationLink {
   const id = mind?.replace(/^(project|persona):/, "");
-  if (!uuid(id)) return page("/vaults");
+  if (!uuid(id)) return page("/profile");
   const persona = mind?.startsWith("persona:");
   return {
     to: persona ? "/persona/$id" : "/project/$id",
@@ -76,7 +77,7 @@ export function resolveNotificationHref(n: NotificationLinkInput): ResolvedNotif
     case "project":
     case "creator_update":
     case "mind_update":
-      return n.deleted ? page("/vaults") : target(uuid(projectId) ? projectId : n.mindId);
+      return n.deleted ? page("/profile") : target(uuid(projectId) ? projectId : n.mindId);
     case "video": {
       if (!videoId || (!uuid(videoId) && !/^[\w-]{11}$/.test(videoId))) return page("/");
       const search = { video: videoId, ...(uuid(projectId) ? { project: projectId } : {}) };
@@ -91,7 +92,7 @@ export function resolveNotificationHref(n: NotificationLinkInput): ResolvedNotif
     case "mining_abandoned":
       return page("/mining");
     case "mining_done":
-      return !n.deleted && uuid(projectId) ? target(projectId) : page("/vaults");
+      return !n.deleted && uuid(projectId) ? target(projectId) : page("/profile");
     case "missing_key":
     case "setup_key":
     case "quota":
@@ -111,7 +112,7 @@ export function resolveNotificationHref(n: NotificationLinkInput): ResolvedNotif
       const q = new URLSearchParams(query);
       if (path === "/" && q.has("mind")) {
         const link = target(q.get("mind"));
-        return link.to === "/vaults" || n.deleted ? page("/") : link;
+        return link.to === "/profile" || n.deleted ? page("/") : link;
       }
       if (path === "/" && q.has("video"))
         return resolveNotificationHref({
@@ -123,6 +124,12 @@ export function resolveNotificationHref(n: NotificationLinkInput): ResolvedNotif
         return resolveNotificationHref({
           kind: q.get("panel") === "connectors" ? "connector" : "earnings",
         });
+      if (path === "/profile" || path === "/vaults") {
+        const { tab, create } = profileSearch({ tab: q.get("tab"), create: q.get("create") });
+        if (!tab) return page("/profile");
+        const search = create ? { tab, create } : { tab };
+        return { to: "/profile", search, href: "/profile?" + new URLSearchParams(search) };
+      }
       const direct = pages.find((p) => p === path);
       if (direct) return page(direct);
       const [, route, id, extra] = path.split("/");

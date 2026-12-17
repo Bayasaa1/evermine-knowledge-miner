@@ -285,6 +285,35 @@ export function VaultHub({
 
 
 
+      {!showCreate ? (
+        <button type="button" onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <Plus className="h-3.5 w-3.5" />{t("create")}
+        </button>
+      ) : (
+      <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-2">
+        <input autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={t("newPersona")}
+          className="min-h-10 min-w-0 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
+        />
+        <input
+          value={avatar}
+          onChange={(e) => setAvatar(e.target.value)}
+          placeholder={t("avatarUrl")}
+          className="min-h-10 min-w-0 w-full rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
+        />
+        <button
+          type="button"
+          disabled={!draft.trim() || busy}
+          onClick={() => void add()}
+          className="inline-flex min-h-10 justify-center items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+          {t("create")}
+        </button>
+      </div>
+      )}
       {deleting ? (
         <PersonaDeleteDialog
           lang={lang}
@@ -333,35 +362,7 @@ export function VaultHub({
         ))}
       </div>
 
-      {!showCreate ? (
-        <button type="button" onClick={() => setShowCreate(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-          <Plus className="h-3.5 w-3.5" />{t("create")}
-        </button>
-      ) : (
-      <div className="flex flex-col sm:flex-row gap-2 rounded-xl border border-border bg-card p-2">
-        <input autoFocus
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={t("newPersona")}
-          className="min-h-10 min-w-0 sm:flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
-        />
-        <input
-          value={avatar}
-          onChange={(e) => setAvatar(e.target.value)}
-          placeholder={t("avatarUrl")}
-          className="min-h-10 min-w-0 sm:flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-base text-foreground outline-none focus:border-primary"
-        />
-        <button
-          type="button"
-          disabled={!draft.trim() || busy}
-          onClick={() => void add()}
-          className="inline-flex min-h-10 justify-center items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-          {t("create")}
-        </button>
-      </div>
-      )}
+
     </section>
   );
 }

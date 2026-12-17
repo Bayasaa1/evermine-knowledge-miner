@@ -25,11 +25,10 @@ export function BottomNav({ lang }: { lang?: Lang }) {
 
   const room = /^\/chats\/[^/]+\/?$/.test(pathname);
   const extra = [
-    ACCOUNT_NAV[1],
     { to: "/mining", icon: Pickaxe, label: { en: "Mining", mn: "Олборлолт", ko: "마이닝" } },
-    ACCOUNT_NAV[2],
+    ACCOUNT_NAV[1],
     { to: "/community", icon: Users, label: { en: "Community", mn: "Нийгэмлэг", ko: "커뮤니티" } },
-    ACCOUNT_NAV[4],
+    ACCOUNT_NAV[3],
   ] as const;
   const cell = (item: (typeof APP_NAV)[number] | (typeof extra)[number]) => {
     const label = pickCopy(item.label, resolvedLang);

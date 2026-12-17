@@ -79,11 +79,12 @@ test("settings destinations, guest CTA and responsive persona creation", () => {
   const settings = route("settings");
   for (const label of ["Edit Profile", "Password & Security", 'tab: "saved"'])
     assert.ok(settings.includes(label));
-  assert.match(route("vaults"), /validateSearch[^]+?search.tab === "saved" \? <SavedMinds/);
+  assert.match(route("vaults"), /throw redirect\(\{\s*to:\s*"\/profile",\s*search,\s*replace:\s*true/);
+  assert.match(route("profile"), /validateSearch[^]+?tab === "saved"[^]+?<SavedMinds/);
   assert.match(component("notification-center"), /!isAuthenticated && <Link[^>]+to="\/auth"/);
   assert.match(
     component("vault-hub"),
-    /flex-col sm:flex-row[^]+?min-h-10[^]+?min-h-10[^]+?min-h-10/,
+    /flex-col\b[^]+?min-h-10[^]+?min-h-10[^]+?min-h-10/,
   );
 });
 

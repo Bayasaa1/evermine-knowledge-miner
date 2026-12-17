@@ -661,7 +661,7 @@ function HomeFeed() {
     const action = primaryActionFor(item.category);
     if (action.capability === "robot") setRobot(item);
     else if (action.capability === "voice") setTalk(item);
-    else void navigate({ to: "/vaults" });
+    else void navigate({ to: "/profile" });
   };
 
   return (

@@ -16,7 +16,7 @@ if (values.help) {
   process.exit(0);
 }
 const out = resolve(values.out || join(tmpdir(), "evermine-visual-audit"));
-const routes = (values.routes ?? "/,/search,/chats,/chats/assistant,/creator,/vaults,/mining,/settings,/keys,/profile,/community").split(",").map(s => s.trim());
+const routes = (values.routes ?? "/,/search,/chats,/chats/assistant,/creator,/mining,/settings,/keys,/profile,/profile?tab=minds,/profile?tab=personas,/profile?tab=saved,/profile?create=persona,/community").split(",").map(s => s.trim());
 const windows = process.platform === "win32";
 const profiles = {
   android: { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },

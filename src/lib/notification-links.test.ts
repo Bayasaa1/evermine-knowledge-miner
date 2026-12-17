@@ -52,7 +52,7 @@ for (const [kinds, href] of Object.entries({
         check(
           input,
           href.startsWith("/project/")
-            ? "/vaults"
+            ? "/profile"
             : href.startsWith("/u/")
               ? "/profile"
               : href.includes(id) && href.startsWith("/chats/")
@@ -63,7 +63,7 @@ for (const [kinds, href] of Object.entries({
         );
       }
       if (href.startsWith("/project/"))
-        check({ kind, deleted: true, projectId: id, mindId: id }, "/vaults");
+        check({ kind, deleted: true, projectId: id, mindId: id }, "/profile");
       if (href === "/community") check({ kind, deleted: true }, "/community");
     });
 test("mind formats and legacy routes", () => {
@@ -82,9 +82,16 @@ test("mind formats and legacy routes", () => {
     "/settings",
     "/keys",
     "/profile",
-    "/vaults",
     "/mining",
     "/community",
   ])
     check({ href }, href);
+});
+
+test("old notifications retain saved and persona intent", () => {
+  check({ href: "/vaults" }, "/profile");
+  for (const path of ["/vaults", "/profile"]) {
+    check({ href: path + "?tab=saved" }, "/profile?tab=saved");
+    check({ href: path + "?create=persona" }, "/profile?tab=personas&create=persona");
+  }
 });

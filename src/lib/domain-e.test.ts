@@ -223,7 +223,7 @@ test("H-01 H-02 H-03 EN/MN/KO copy and navigation have matching entries", () => 
   for (const file of [
     "routes/__root",
     "routes/auth",
-    "routes/vaults",
+    "routes/profile",
     "routes/community",
     "routes/chats.index",
     "routes/search",

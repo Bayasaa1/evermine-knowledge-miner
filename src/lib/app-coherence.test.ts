@@ -1,3 +1,4 @@
+import { profileSearch } from "./profile-search";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +14,7 @@ test("the responsive dock and account shortcuts use unique registered routes and
   );
   assert.deepEqual(
     ACCOUNT_NAV.map((item) => item.to),
-    ["/profile", "/vaults", "/keys", "/creator", "/settings"],
+    ["/profile", "/keys", "/creator", "/settings"],
   );
   for (const nav of [APP_NAV, ACCOUNT_NAV]) {
     assert.equal(new Set(nav.map((item) => item.to)).size, nav.length);
@@ -40,7 +41,8 @@ test("the responsive dock and account shortcuts use unique registered routes and
 
 test("settings delegates vault and keys, retains old bookmarks and offers one earnings row", () => {
   const page = source("routes/settings.tsx");
-  assert.match(page, /key: "vault".*to: "\/vaults"/);
+  assert.doesNotMatch(page, /key: "vault"/);
+  assert.match(page, /key: "saved".*to: "\/profile".*tab: "saved"/);
   assert.match(page, /key: "api".*to: "\/keys"/);
   assert.equal(page.match(/open\("earnings"\)/g)?.length, 1);
   assert.doesNotMatch(
@@ -49,23 +51,30 @@ test("settings delegates vault and keys, retains old bookmarks and offers one ea
   );
   assert.match(
     page,
-    /panel === "vault"\) \{\s*void navigate\(\{ to: "\/vaults".*create: search.create.*replace: true/,
+    /panel === "vault"\) \{\s*void navigate\(\{ to: "\/profile".*create: search.create.*replace: true/,
   );
   assert.match(page, /panel === "api"\) \{\s*void navigate\(\{ to: "\/keys", replace: true/);
-  assert.match(source("routes/vaults.tsx"), /startCreating=\{search.create === "persona"\}/);
+  assert.match(source("routes/profile.tsx"), /startCreating=\{search.create === "persona"\}/);
 });
 
 test("profile separates studio creation from persona creation and both assistant links open keys", () => {
   const profile = source("routes/profile.tsx");
   assert.match(profile, /<Link to="\/creator".*<Plus/);
-  assert.match(
-    profile,
-    /search.create === "persona".*to: "\/vaults", search: \{ create: "persona" \}/,
-  );
+  assert.match(profile, /\["minds", "personas", "saved"\]/);
+  assert.match(profile, /search.tab \?\? "minds"/);
+  assert.match(profile, /<SocialSavedGrid .*<SavedMinds/);
   const assistant = source("routes/chats.assistant.tsx");
   assert.equal(assistant.match(/to="\/keys"/g)?.length, 2);
   const runner = source("components/agent-runner.tsx");
   assert.match(runner, /to="\/keys"/);
   assert.match(runner, /to="\/settings"\s+search=\{\{ panel: "connectors"/);
   assert.doesNotMatch(assistant + runner, /panel: "api"/);
+});
+
+test("profile bookmarks normalize creation and discard unknown tabs", () => {
+  assert.match(source("routes/vaults.tsx"), /throw redirect\(\{ to: "\/profile", search, replace: true/);
+  assert.deepEqual(profileSearch({}), {});
+  assert.deepEqual(profileSearch({ tab: "invalid" }), {});
+  for (const tab of ["minds", "personas", "saved"]) assert.deepEqual(profileSearch({ tab }), { tab });
+  assert.deepEqual(profileSearch({ create: "persona" }), { tab: "personas", create: "persona" });
 });

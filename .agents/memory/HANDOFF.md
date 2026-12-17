@@ -1,5 +1,8 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-17 · Vault-to-Profile consolidation
+Consolidated standalone Vault into `/profile` (`Minds`, `Personas`, `Saved` tabs with EN/MN/KO labels, `?tab=minds|personas|saved`, `?create=persona`, `Advanced` toggle on persona management). Removed Vault entries from `src/lib/app-nav.ts`, `account-menu.tsx`, `bottom-nav.tsx`, and `settings.tsx` (`Saved` now links to `/profile?tab=saved`), and converted `/vaults` into a `/profile` redirect preserving `?tab=saved` and `?create=persona`. Updated `notification-links.ts`, `APP_FLOW_MAP.md`, `scripts/visual-audit.mjs`, and regression tests. Verified `bunx tsc --noEmit` (0), `bun test src/` (647 pass, 6 skip, 0 fail across 122 files), `bun run build` (0), and `bun scripts/visual-audit.mjs` (0 violations across 28 route/viewport checks on Android `360x800` and Desktop `1440x900`). Kept generated CRLF files restored.
+
 ## 2026-12-17 · FULL_UX_REPORT batches 1–3
 Implemented all three batches. The guest audit covered 11 routes at 360×800 and 1440×900 with zero violations. Chrome checks covered guest sign-in, mocked room copy denial, connector focus, idle mining, settings to Saved, persona layout, payout, Keys, Assistant and Creator. Missing public UUIDs and /u/test returned 404 on the connected dev server. A simulated backend outage still triggers recovery errors. See BUG_LOG. Real writes, OAuth, paid flows, AI and realtime sessions remain unverified. Run the two public search database tests with network access. Keep the generated routes out of commits. Formatting checks on legacy files remain noisy. No migration or server key routing change.
 
