@@ -1,4 +1,3 @@
-import { LanguageSelector } from "@/components/language-selector";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Pickaxe, Users } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -70,7 +69,6 @@ export function BottomNav({ lang }: { lang?: Lang }) {
             <profile.icon className="size-5" />
             {isAuthenticated ? pickCopy(profile.label, resolvedLang) : pickCopy(ACCOUNT_COPY, resolvedLang).signIn}
           </Link>
-          <LanguageSelector variant="inline" />
         </div>
       </aside>
       {!room && (
@@ -94,7 +92,6 @@ export function BottomNav({ lang }: { lang?: Lang }) {
               {cell(create)}
               <NotificationCenter lang={resolvedLang} />
               {cell(profile)}
-              <LanguageSelector variant="inline" compact />
             </nav>
           </div>
         </>

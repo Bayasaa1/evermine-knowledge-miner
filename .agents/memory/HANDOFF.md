@@ -1,5 +1,8 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-17 · Language placement and UX review
+Removed language controls from persistent navigation only. Settings menu tested through the last scrollable option, English to Mongolian verified. Chat-local controls unchanged. See FULL_UX_REPORT.md for three proposed batches, evidence and coverage limits. Guest visual audit 22/22 clean. Authenticated Chrome clicks used mock data, not live writes. Clipboard denial reproduced false success. Local OAuth 404 and mock response errors need staging verification. tsc and build passed, 635 tests passed, 6 skipped. No audit redesign implemented.
+
 ## Phase 3 responsive workspace (2026-12-17)
 Desktop sidebar at lg, mobile dock clearance, media background controls, responsive studio and signed-out cards. Local signed-out visual audit passed 22/22 at 360x800 and 1440x900 after separating episode dots from scrubber and reserving mobile scroll space. TypeScript and build passed, 635 tests passed, 6 skipped. Existing unrelated mining changes remain local.
 

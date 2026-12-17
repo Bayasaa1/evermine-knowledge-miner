@@ -230,6 +230,22 @@ async function audit(base,route,name,profile) {
       if (!bottom) await page.screenshot({path:join(out,screenshot),timeout:10000});
       violations.push(...await page.evaluate(geometry,bottom));
     }
+    const language = 'button[aria-haspopup="menu"]:has(svg.lucide-languages)';
+    if (await page.locator(`aside ${language}, nav ${language}`).count())
+      violations.push({type:"language-in-navigation"});
+    if (route === "/settings") {
+      await page.locator(language).click({timeout:3000});
+      const options = page.getByRole("menuitem");
+      await options.first().waitFor({state:"visible",timeout:3000});
+      result.languageScreenshot = screenshot.replace(/\.png$/, "-language.png");
+      await page.screenshot({path:join(out,result.languageScreenshot),animations:"disabled",timeout:10000});
+      const clipped = await options.evaluateAll(items => items.filter(item => {
+        item.scrollIntoView({block:"nearest",behavior:"instant"});
+        const {left,right,top,bottom} = item.getBoundingClientRect();
+        return [top+2,bottom-2].some(y => !item.contains(document.elementFromPoint((left+right)/2,y)));
+      }).map(item => item.textContent));
+      if (clipped.length) violations.push({type:"language-options-clipped",clipped});
+    }
   } catch(e) {
     violations.push({type:"audit",message:e.message});
     await page.screenshot({path:join(out,screenshot),timeout:3000}).catch(()=>{});
