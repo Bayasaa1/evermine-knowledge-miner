@@ -482,22 +482,72 @@ export async function deleteProjectIfEmpty(projectId: string | null | undefined)
   void projectIsEmpty;
 }
 
-/**
- * Finds (or creates) the project that should hold `contentIds`, then moves the
- * videos. Used by every bulk move so videos always land somewhere visible.
- */
-async function moveIntoProject(
-  owner: string,
-  targetProjectId: string,
-  contentIds: string[],
-): Promise<string | null> {
-  if (contentIds.length === 0) return null;
-  const { error } = await supabase
-    .from("project_content")
-    .update({ project_id: targetProjectId })
-    .in("id", contentIds)
-    .eq("user_id", owner);
-  return error?.message ?? null;
+async function moveIntoProject(owner: string, targetId: string, ids: string[]) {
+  return ids.length ? moveProjectRows(supabase, owner, targetId, ids) : null;
+}
+
+// A source project means a whole-project transfer. Selected rows carry only their own evidence.
+export async function moveProjectRows(db: typeof supabase, owner: string, targetId: string,
+  selection: string[] | string, expectedPersona?: string | null): Promise<string | null> {
+  const { data: target, error } = await db.from("projects").select("persona_id")
+    .eq("id", targetId).eq("user_id", owner).maybeSingle();
+  if (!target || error) return error?.message ?? "Project not found";
+  if (expectedPersona !== undefined && target.persona_id !== expectedPersona) return "Persona mismatch";
+  const destination = { project_id: targetId, persona_id: target.persona_id };
+  const tail = await db.from("project_content").select("sequence_index")
+    .eq("user_id", owner).eq("project_id", targetId)
+    .order("sequence_index", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  if (tail.error) return tail.error.message;
+  let index = tail.data?.sequence_index ?? -1;
+  const query = db.from("project_content").select("id,project_id,youtube_id,mind_id", { count: "exact" })
+    .eq("user_id", owner).order("sequence_index").order("created_at").order("id");
+  const rows = await (typeof selection === "string" ? query.eq("project_id", selection) : query.in("id", selection));
+  if (rows.error) return rows.error.message;
+  if (rows.count != null && rows.count !== rows.data.length) return "Too many videos to move";
+  const sources = new Set(rows.data.map(r => r.project_id));
+  if (typeof selection === "string") sources.add(selection);
+  for (const source of sources) {
+    if (!source || source === targetId) continue;
+    let vaultIds: string[] | undefined;
+    let jobIds: string[] | undefined;
+    if (typeof selection === "string") {
+      for (const kind of ["topics", "core_brain"]) {
+        const result = await db.from("mind_vaults").delete().eq("user_id", owner)
+          .eq("kind", kind).eq("title", kind + ":" + source);
+        if (result.error) return result.error.message;
+      }
+    } else {
+      const items = rows.data.filter(r => r.project_id === source);
+      const videos = new Set(items.map(r => r.youtube_id).filter(Boolean));
+      const vaults = await db.from("mind_vaults")
+        .select("id,videoId:payload->video->>videoId,videoUrl:payload->video->>url,sourceUrl:payload->source->>url", { count: "exact" })
+        .eq("user_id", owner).eq("project_id", source);
+      if (vaults.error) return vaults.error.message;
+      if (vaults.count != null && vaults.count !== vaults.data.length) return "Too many vaults to move";
+      const hasVideo = (value: unknown) => typeof value === "string" && value.split(/[^a-zA-Z0-9_-]+/).some(token => videos.has(token));
+      vaultIds = vaults.data.filter(v => items.some(r => r.mind_id === "vault:" + v.id)
+        || videos.has(v.videoId ?? "") || hasVideo(v.videoUrl) || hasVideo(v.sourceUrl)).map(v => v.id);
+      const jobs = await db.from("mining_jobs").select("id,vault_id,source_url", { count: "exact" })
+        .eq("user_id", owner).eq("project_id", source);
+      if (jobs.error) return jobs.error.message;
+      if (jobs.count != null && jobs.count !== jobs.data.length) return "Too many jobs to move";
+      jobIds = jobs.data.filter(j => vaultIds?.includes(j.vault_id ?? "")
+        || j.source_url?.split(/[^a-zA-Z0-9_-]+/).some(token => videos.has(token))).map(j => j.id);
+    }
+    for (const [table, ids] of [["mind_vaults", vaultIds], ["mining_jobs", jobIds]] as const) {
+      if (ids && !ids.length) continue;
+      const update = db.from(table).update(destination).eq("project_id", source).eq("user_id", owner);
+      const result = await (ids ? update.in("id", ids) : update);
+      if (result.error) return result.error.message;
+    }
+  }
+  for (const row of rows.data) {
+    if (row.project_id === targetId) continue;
+    const result = await db.from("project_content").update({ project_id: targetId, sequence_index: ++index })
+      .eq("id", row.id).eq("user_id", owner).eq("project_id", row.project_id);
+    if (result.error) return result.error.message;
+  }
+  return null;
 }
 
 /**
@@ -563,25 +613,8 @@ export async function mergeProjects(sourceId: string, targetId: string): Promise
   if ((source.persona_id ?? null) !== (target.persona_id ?? null)) {
     return "Projects of two different personas cannot be merged";
   }
-  const { error: contentError } = await supabase
-    .from("project_content")
-    .update({ project_id: targetId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (contentError) return contentError.message;
-  const { error: vaultError } = await supabase
-    .from("mind_vaults")
-    .update({ project_id: targetId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (vaultError) return vaultError.message;
-  const { error: jobError } = await supabase
-    .from("mining_jobs")
-    .update({ project_id: targetId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (jobError) return jobError.message;
-  return deleteProject(sourceId);
+  const moveError = await moveProjectRows(supabase, owner, targetId, sourceId, source.persona_id);
+  return moveError ?? deleteProject(sourceId);
 }
 
 /**
@@ -596,25 +629,8 @@ export async function fileProjectInto(
   const owner = await currentOwnerId();
   if (!owner) return NOT_SIGNED_IN;
   if (sourceId === target.projectId) return "Pick a different project";
-  const { error: contentError } = await supabase
-    .from("project_content")
-    .update({ project_id: target.projectId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (contentError) return contentError.message;
-  const { error: vaultError } = await supabase
-    .from("mind_vaults")
-    .update({ project_id: target.projectId, persona_id: target.personaId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (vaultError) return vaultError.message;
-  const { error: jobError } = await supabase
-    .from("mining_jobs")
-    .update({ project_id: target.projectId, persona_id: target.personaId })
-    .eq("project_id", sourceId)
-    .eq("user_id", owner);
-  if (jobError) return jobError.message;
-  return deleteProject(sourceId);
+  const moveError = await moveProjectRows(supabase, owner, target.projectId, sourceId, target.personaId);
+  return moveError ?? deleteProject(sourceId);
 }
 
 /** Peels the selected videos off into a brand-new project of the same persona. */

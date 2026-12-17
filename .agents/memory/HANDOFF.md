@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## Domain D Audit complete on main (2026-12-17)
+
+- Completed `/audit` Domain D (Core Product Logic: Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets) (`AUDIT_REPORT.md` + `BUG_LOG.md`).
+- Fixed `D-01`..`D-06`: `persona:<uuid>` voice/face/clone resolution (`mind-id.ts`, `persona-clone.server.ts`, `api/mind-voice.ts`, `api/mind-face.ts`), `viewer-brain.functions.ts` concurrent init `23505` recovery + optimistic `updated_at` CAS retries + association/date guards, `projects.ts` `moveProjectRows` sequential re-indexing + vault/job sync + stale `topics:`/`core_brain:` cleanup, `api/mind-chat.ts` `roomId` save before SSE return, `p2p-crypto.server.ts` `parseHexBigInt` log guard, and `community.ts` `validateUserMediaFile` + `insertWithMedia` orphan cleanup.
+- Added 9 proof tests in `src/lib/domain-d.test.ts`. Verified `bun x --bun tsc --noEmit` (0), `bun test src/` (522 pass, 6 skip, 0 fail), and `bun run build` (0). Next `/audit` target: **Domain E**.
+
 ## Domain C Audit complete on main (2026-12-17)
 
 - Completed `/audit` Domain C (Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs) (`AUDIT_REPORT.md` + `BUG_LOG.md`).

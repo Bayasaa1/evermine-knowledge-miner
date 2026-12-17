@@ -6,5 +6,5 @@
 - [x] Domain A: Security, Auth (Lovable + Direct Supabase), DB Schema, Migrations & RLS
 - [x] Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs
 - [x] Domain C: Autonomous Agent Runtime, Connectors, Approvals, SSRF & External APIs
-- [ ] Domain D: Core Product Logic (Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets)
+- [x] Domain D: Core Product Logic (Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets)
 - [ ] Domain E: Frontend UX, Routing, Error/Empty States, EN/MN/KO i18n, Performance & Live Dev-Server Smoke Experiments

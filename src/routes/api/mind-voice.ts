@@ -1,3 +1,4 @@
+import { getPersonaMind } from "@/lib/persona-mind.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { guardApi } from "@/lib/api-guard.server";
 import { findMind } from "@/lib/minds";
@@ -44,7 +45,9 @@ export const Route = createFileRoute("/api/mind-voice")({
         const mind = body.mindId ? findMind(body.mindId) : null;
         const projectMind = !mind && body.mindId ? await getPublicProjectMind(body.mindId) : null;
         const text = (body.text ?? "").trim();
-        if (!mind && !projectMind) return new Response(JSON.stringify({ error: "Unknown mind" }), { status: 400 });
+        const personaMind = !mind && !projectMind && body.mindId?.startsWith("persona:")
+          ? await getPersonaMind(body.mindId) : null;
+        if (!mind && !projectMind && !personaMind) return new Response(JSON.stringify({ error: "Unknown mind" }), { status: 400 });
         if (!text) return new Response(JSON.stringify({ error: "No text" }), { status: 400 });
         // Speaking in a creator's voice needs the same paid access as chatting with the Mind.
         const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();

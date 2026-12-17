@@ -117,3 +117,42 @@
 
 ### 6. Deferred Items
 - Pre-connect DNS resolution pinning against DNS rebinding for user-supplied public hostnames (runtime DNS checks require careful mock/edge-runtime abstraction compatible with Cloudflare Workers / Nitro).
+
+---
+
+## Domain D: Core Product Logic (Vault, Minds/Personas, Chat, Talk-to-Mind, Feed/Stories, Billing/Wallets)
+**Date:** 2026-12-17 (UTC)
+**Base Commit:** `3317b56a` (on `main`)
+**Auditors:** Hydrogen (Antigravity) & Astra (`gpt-6.3-astra`)
+
+### 1. Findings & Consensus Classification
+| ID | Finding | Severity | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| D-01 | `persona:<uuid>` Minds failed with HTTP `400 Unknown mind` on `/api/mind-voice` and skipped cloned voices/faces in `getLiveClone` / `/api/mind-face` | **P1** | Fixed & Tested | `src/lib/mind-id.ts` (`isPersonaMindId`), `src/lib/persona-clone.server.ts` (`resolveLiveClone`), `src/routes/api/mind-voice.ts`, `src/routes/api/mind-face.ts`, `src/lib/domain-d.test.ts` |
+| D-02 | `viewer-brain.functions.ts` had check-then-insert `23505` races (`loadViewerBrain`, `mergeSession`, `saveFeedInterests`), unguarded read-modify-write lost updates, invalid-UUID project lookups for `persona:`/catalog IDs, and unvalidated `eraseSince` timestamps | **P1/P2** | Fixed & Tested | `src/lib/viewer-brain.functions.ts` (`resolveMindAssociation`, `getOrCreateViewerBrain`, `updateBrainWithRetry`, `eraseSince`), `src/lib/domain-d.test.ts` |
+| D-03 | `projects.ts` (`moveIntoProject`, `mergeProjects`, `fileProjectInto`) duplicated `sequence_index`, omitted target validation in `fileProjectInto`, omitted matching `mind_vaults` (`payload.video.videoId` / `source.url`) / `mining_jobs` relocation on partial moves, and left stale `topics:<source>` / `core_brain:<source>` vaults | **P1/P2** | Fixed & Tested | `src/lib/projects.ts` (`moveProjectRows`), `src/lib/domain-d.test.ts` |
+| D-04 | `POST /api/mind-chat` returned early for `body.stream === true` before calling `saveRoomMindReply`, dropping room persistence when streaming + `roomId` were combined | **P2** | Fixed & Tested | `src/routes/api/mind-chat.ts`, `src/lib/domain-d.test.ts` |
+| D-05 | `baseEvidence` in `p2p-crypto.server.ts` called unguarded `BigInt(log.data)` / `BigInt(log.blockNumber)` / `BigInt(block.timestamp)`, allowing a single malformed log to crash receipt scanning | **P2** | Fixed & Tested | `src/lib/p2p-crypto.server.ts` (`parseHexBigInt`, `baseEvidence`), `src/lib/domain-d.test.ts` |
+| D-06 | `community.ts` (`uploadUserMedia`, `createPost`, `createStory`) lacked MIME/SVG/50 MB validation and left orphaned storage objects when DB inserts failed | **P2** | Fixed & Tested | `src/lib/community.ts` (`validateUserMediaFile`, `insertWithMedia`), `src/lib/domain-d.test.ts` |
+| D-07 | Legacy `publishPlanToProjects` in `subscription.ts` suspected of bypassing `chat_access = 'subscribers'` | **REJECTED** | Verified Benign / Dead Code | `publishPlanToProjects` / `savePlan` have zero external callers; `SubscriptionPanel` uses `CreatorCryptoPricing` (`saveCryptoPrice`) which sets `chat_access` |
+
+### 2. Hydrogen vs Astra Debate Notes
+- **Viewer Brain & Project Relocation:** Hydrogen identified the `23505` init race, invalid UUID project queries, and partial relocation drift; Astra independently identified lost-update concurrency across `mergeSession`/`editFact`/`editMoment`/`editThread` (`A-01`), `sequence_index` collisions (`A-03`), and community storage orphan leaks (`A-04`).
+- **Diff Review Catch (`projects.ts`):** During post-edit verification, Hydrogen caught that `mind_vaults` stores video identifiers at `payload->video->>videoId` / `payload->video->>url` / `payload->source->>url` (not top-level `payload->>youtube_id`) and historical `topics:<source>` rows may have `project_id IS NULL`; fixed in `moveProjectRows` and verified in `domain-d.test.ts`.
+- **Rejected Claim:** Hydrogen + Astra verified `publishPlanToProjects` is unused legacy code and `matchesPayment` intentional exact-window boundaries (`p2p-crypto.test.ts`) were preserved.
+
+### 3. Experiments Run
+- Simulated concurrent `viewer_brains` initialization races & CAS retries (`updateBrainWithRetry`), full/partial `moveProjectRows` sequencing and cleanup, malformed Base ERC-20 receipt logs (`parseHexBigInt` + `baseEvidence`), and community upload rollback (`insertWithMedia`) in `src/lib/domain-d.test.ts`.
+
+### 4. Fixes Applied & Proof Tests
+- Updated `src/lib/mind-id.ts`, `src/lib/persona-clone.server.ts`, `src/routes/api/mind-voice.ts`, `src/routes/api/mind-face.ts`, `src/lib/viewer-brain.functions.ts`, `src/lib/projects.ts`, `src/routes/api/mind-chat.ts`, `src/lib/p2p-crypto.server.ts`, and `src/lib/community.ts`.
+- Added 9 proof tests in `src/lib/domain-d.test.ts`.
+
+### 5. Verification Results (Post-Final-Edit)
+- `bun x --bun tsc --noEmit`: **Passed** (`exit code 0`)
+- `bun test src/`: **522 pass, 6 skip, 0 fail** (Ran 528 tests across 109 files; 6 `.database.test.ts` skipped without live DB credentials)
+- `bun run build`: **Passed** (`exit code 0`, `✓ built in 2.01s`)
+
+### 6. Deferred Items
+- Wrapping whole-project `mergeProjects` / `fileProjectInto` in a single multi-table SQL transaction RPC (requires a dedicated schema migration + type regen + Supabase apply).
+- Clarifying whether `eraseSince` should retain or delete moments at/after the cutoff (currently validates timestamp and preserves existing `m.date >= since` retention).

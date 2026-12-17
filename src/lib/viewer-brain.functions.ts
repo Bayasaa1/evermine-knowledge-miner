@@ -1,3 +1,4 @@
+import { isProjectMindId, isPersonaMindId } from "./mind-id";
 /**
  * Viewer Core Brain server functions.
  */
@@ -52,6 +53,54 @@ function toBrain(row: BrainRow): ViewerBrain {
   };
 }
 
+type BrainDb = typeof import("@/integrations/supabase/client").supabase;
+
+export async function resolveMindAssociation(db: BrainDb, mindId: string) {
+  const project = isProjectMindId(mindId);
+  if (!project && !isPersonaMindId(mindId)) return { projectId: null, creatorUserId: null };
+  const { data, error } = await db.from(project ? "projects" : "creator_personas")
+    .select("id,user_id").eq("id", mindId.slice(8)).maybeSingle();
+  if (error) throw error;
+  return { projectId: project ? data?.id ?? null : null, creatorUserId: data?.user_id ?? null };
+}
+
+async function readBrain(db: BrainDb, userId: string, mindId: string) {
+  const { data, error } = await db.from("viewer_brains").select("*")
+    .eq("user_id", userId).eq("mind_id", mindId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function getOrCreateViewerBrain(db: BrainDb, userId: string, mindId: string) {
+  const existing = await readBrain(db, userId, mindId);
+  if (existing) return existing;
+  const { projectId, creatorUserId } = await resolveMindAssociation(db, mindId);
+  const { data, error } = await db.from("viewer_brains").insert({
+    user_id: userId, mind_id: mindId, project_id: projectId, creator_user_id: creatorUserId, payload: {},
+  }).select("*").single();
+  if (!error) return data;
+  if (error.code !== "23505") throw error;
+  const winner = await readBrain(db, userId, mindId);
+  if (!winner) throw error;
+  return winner;
+}
+
+export async function updateBrainWithRetry(db: BrainDb, userId: string, mindId: string,
+  updater: (row: BrainRow) => Partial<Pick<BrainRow, "payload" | "sessions" | "talk_seconds" | "last_seen_at">>,
+  initial?: BrainRow) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = (attempt === 0 && initial) || await readBrain(db, userId, mindId);
+    if (!row) throw new Error("Brain not found");
+    const updated_at = new Date(Math.max(Date.now(), Date.parse(row.updated_at) + 1)).toISOString();
+    const { data, error } = await db.from("viewer_brains")
+      .update({ ...updater(row), updated_at } as never)
+      .eq("id", row.id).eq("user_id", userId).eq("updated_at", row.updated_at).select("*").maybeSingle();
+    if (error) throw error;
+    if (data) return data;
+  }
+  throw new Error("Brain changed concurrently. Please retry.");
+}
+
 const MindIdInput = z.object({ mindId: z.string() });
 
 export const loadViewerBrain = createServerFn({ method: "POST" })
@@ -59,35 +108,7 @@ export const loadViewerBrain = createServerFn({ method: "POST" })
   .inputValidator((input) => MindIdInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: row, error } = await supabase
-      .from("viewer_brains")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!row) {
-      const { data: project } = await supabase
-        .from("projects")
-        .select("id, user_id")
-        .eq("id", data.mindId.replace("project:", ""))
-        .maybeSingle();
-      const creatorId = project?.user_id ?? null;
-      const { data: inserted, error: insertErr } = await supabase
-        .from("viewer_brains")
-        .insert({
-          user_id: userId,
-          mind_id: data.mindId,
-          project_id: project?.id ?? null,
-          creator_user_id: creatorId,
-          payload: {},
-        })
-        .select("*")
-        .single();
-      if (insertErr) throw insertErr;
-      return toBrain(inserted as BrainRow);
-    }
-    return toBrain(row as BrainRow);
+    return toBrain(await getOrCreateViewerBrain(supabase, userId, data.mindId));
   });
 
 export const listViewerBrains = createServerFn({ method: "GET" })
@@ -139,58 +160,16 @@ export const mergeSession = createServerFn({ method: "POST" })
   .inputValidator((input) => MergeSessionInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .maybeSingle();
-
-    let brain: ViewerBrain;
-    if (!existing) {
-      const { data: project } = await supabase
-        .from("projects")
-        .select("id, user_id")
-        .eq("id", data.mindId.replace("project:", ""))
-        .maybeSingle();
-      const { data: inserted, error } = await supabase
-        .from("viewer_brains")
-        .insert({
-          user_id: userId,
-          mind_id: data.mindId,
-          project_id: project?.id ?? null,
-          creator_user_id: project?.user_id ?? null,
-          payload: {},
-        })
-        .select("*")
-        .single();
-      if (error) throw error;
-      brain = toBrain(inserted as BrainRow);
-    } else {
-      brain = toBrain(existing as BrainRow);
-    }
-
-    const next = mergeSessionIntoBrain(brain, {
-      startedAt: data.startedAt,
-      endedAt: data.endedAt,
-      mode: data.mode,
-      turns: data.turns,
-      seconds: data.seconds,
-      lang: data.lang,
-      latestUpdateTitle: data.latestUpdateTitle,
-    });
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({
+    const row = await getOrCreateViewerBrain(supabase, userId, data.mindId);
+    return toBrain(await updateBrainWithRetry(supabase, userId, data.mindId, (latest) => {
+      const next = mergeSessionIntoBrain(toBrain(latest), { ...data, latestUpdateTitle: data.latestUpdateTitle });
+      return {
         payload: sanitizePayload(next.payload),
         sessions: next.stats.sessions,
         talk_seconds: next.stats.talkSeconds,
         last_seen_at: next.stats.lastSeenAt,
-      })
-      .eq("id", next.id)
-      .eq("user_id", userId);
-    if (error) throw error;
-    return next;
+      };
+    }, row));
   });
 
 const BrainFactInput = z.object({
@@ -228,35 +207,25 @@ export const updateBrainPayload = createServerFn({ method: "POST" })
   .inputValidator((input) => BrainPayloadInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const merged = ensurePayload(existing.payload);
-    const patch = data.payload;
-    const aboutMe: BrainFact[] = patch.aboutMe?.map(toEditedBrainFact) ?? merged.aboutMe;
-    const next: ViewerBrainPayload = {
-      aboutMe,
-      topics: patch.topics ?? merged.topics,
-      blockedTopics: patch.blockedTopics ?? merged.blockedTopics,
-      moments: merged.moments,
-      achievements: merged.achievements,
-      threads: merged.threads,
-      summary: patch.summary ?? merged.summary,
-      earliestSummary: merged.earliestSummary,
-      languages: merged.languages,
-      level: patch.level ?? merged.level,
-      goals: patch.goals ?? merged.goals,
-    };
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload(next) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const merged = ensurePayload(existing.payload);
+      const patch = data.payload;
+      const aboutMe: BrainFact[] = patch.aboutMe?.map(toEditedBrainFact) ?? merged.aboutMe;
+      const next: ViewerBrainPayload = {
+        aboutMe,
+        topics: patch.topics ?? merged.topics,
+        blockedTopics: patch.blockedTopics ?? merged.blockedTopics,
+        moments: merged.moments,
+        achievements: merged.achievements,
+        threads: merged.threads,
+        summary: patch.summary ?? merged.summary,
+        earliestSummary: merged.earliestSummary,
+        languages: merged.languages,
+        level: patch.level ?? merged.level,
+        goals: patch.goals ?? merged.goals,
+      };
+      return { payload: sanitizePayload(next) };
+    });
     return { ok: true };
   });
 
@@ -267,26 +236,16 @@ export const editFact = createServerFn({ method: "POST" })
   .inputValidator((input) => EditFactInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const facts: BrainFact[] = (p.aboutMe ?? []).map((f) =>
-      f.id === data.factId ? { ...f, key: data.key, value: data.value, editedByUser: true } : f,
-    );
-    if (!facts.some((f) => f.id === data.factId)) {
-      facts.push({ id: data.factId, key: data.key, value: data.value, editedByUser: true, createdAt: new Date().toISOString() });
-    }
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, aboutMe: facts }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      const facts: BrainFact[] = (p.aboutMe ?? []).map((f) =>
+        f.id === data.factId ? { ...f, key: data.key, value: data.value, editedByUser: true } : f,
+      );
+      if (!facts.some((f) => f.id === data.factId)) {
+        facts.push({ id: data.factId, key: data.key, value: data.value, editedByUser: true, createdAt: new Date().toISOString() });
+      }
+      return { payload: sanitizePayload({ ...p, aboutMe: facts }) };
+    });
     return { ok: true };
   });
 
@@ -297,20 +256,10 @@ export const deleteFact = createServerFn({ method: "POST" })
   .inputValidator((input) => FactIdInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, aboutMe: p.aboutMe?.filter((f) => f.id !== data.factId) ?? [] }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      return { payload: sanitizePayload({ ...p, aboutMe: p.aboutMe?.filter((f) => f.id !== data.factId) ?? [] }) };
+    });
     return { ok: true };
   });
 
@@ -321,35 +270,25 @@ export const editMoment = createServerFn({ method: "POST" })
   .inputValidator((input) => EditMomentInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const note = data.note ?? "";
-    const moments: BrainMoment[] = (p.moments ?? []).map((m) =>
-      m.id === data.momentId ? { ...m, title: data.title, note, pinnedByUser: true } : m,
-    );
-    if (!moments.some((m) => m.id === data.momentId)) {
-      moments.push({
-        id: data.momentId,
-        date: new Date().toISOString(),
-        title: data.title,
-        note,
-        pinnedByUser: true,
-        source: "manual",
-        createdAt: new Date().toISOString(),
-      });
-    }
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, moments }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      const note = data.note ?? "";
+      const moments: BrainMoment[] = (p.moments ?? []).map((m) =>
+        m.id === data.momentId ? { ...m, title: data.title, note, pinnedByUser: true } : m,
+      );
+      if (!moments.some((m) => m.id === data.momentId)) {
+        moments.push({
+          id: data.momentId,
+          date: new Date().toISOString(),
+          title: data.title,
+          note,
+          pinnedByUser: true,
+          source: "manual",
+          createdAt: new Date().toISOString(),
+        });
+      }
+      return { payload: sanitizePayload({ ...p, moments }) };
+    });
     return { ok: true };
   });
 
@@ -360,20 +299,10 @@ export const deleteMoment = createServerFn({ method: "POST" })
   .inputValidator((input) => MomentIdInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, moments: p.moments?.filter((m) => m.id !== data.momentId) ?? [] }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      return { payload: sanitizePayload({ ...p, moments: p.moments?.filter((m) => m.id !== data.momentId) ?? [] }) };
+    });
     return { ok: true };
   });
 
@@ -384,26 +313,16 @@ export const editThread = createServerFn({ method: "POST" })
   .inputValidator((input) => EditThreadInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const threads: BrainThread[] = (p.threads ?? []).map((t) =>
-      t.id === data.threadId ? { ...t, topic: data.topic, status: data.status } : t,
-    );
-    if (!threads.some((t) => t.id === data.threadId)) {
-      threads.push({ id: data.threadId, topic: data.topic, status: data.status, createdAt: new Date().toISOString() });
-    }
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, threads }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      const threads: BrainThread[] = (p.threads ?? []).map((t) =>
+        t.id === data.threadId ? { ...t, topic: data.topic, status: data.status } : t,
+      );
+      if (!threads.some((t) => t.id === data.threadId)) {
+        threads.push({ id: data.threadId, topic: data.topic, status: data.status, createdAt: new Date().toISOString() });
+      }
+      return { payload: sanitizePayload({ ...p, threads }) };
+    });
     return { ok: true };
   });
 
@@ -414,20 +333,10 @@ export const deleteThread = createServerFn({ method: "POST" })
   .inputValidator((input) => ThreadIdInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({ payload: sanitizePayload({ ...p, threads: p.threads?.filter((t) => t.id !== data.threadId) ?? [] }) })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      return { payload: sanitizePayload({ ...p, threads: p.threads?.filter((t) => t.id !== data.threadId) ?? [] }) };
+    });
     return { ok: true };
   });
 
@@ -470,26 +379,18 @@ export const eraseSince = createServerFn({ method: "POST" })
   .inputValidator((input) => EraseSinceInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("payload")
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId)
-      .single();
-    if (!existing) throw new Error("Brain not found");
-    const p = ensurePayload(existing.payload);
-    const since = new Date(data.since).toISOString();
-    const { error } = await supabase
-      .from("viewer_brains")
-      .update({
-        payload: sanitizePayload({
-          ...p,
-          moments: p.moments?.filter((m) => m.date >= since) ?? [],
-        }),
-      })
-      .eq("user_id", userId)
-      .eq("mind_id", data.mindId);
-    if (error) throw error;
+    const ts = Date.parse(data.since);
+    if (!Number.isFinite(ts)) throw new Error("Invalid timestamp");
+    await updateBrainWithRetry(supabase, userId, data.mindId, (existing) => {
+      const p = ensurePayload(existing.payload);
+      const since = new Date(ts).toISOString();
+      return {
+          payload: sanitizePayload({
+            ...p,
+            moments: p.moments?.filter((m) => m.date >= since) ?? [],
+          }),
+        };
+    });
     return { ok: true };
   });
 
@@ -518,16 +419,9 @@ export const saveFeedInterests = createServerFn({ method: "POST" })
     const { sanitizeInterests } = await import("@/lib/feed-interests");
     const interests = sanitizeInterests({ tags: data.tags, updatedAt: new Date().toISOString() });
     if (!interests) throw new Error("Pick at least one interest");
-    const { data: existing } = await supabase
-      .from("viewer_brains")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("mind_id", FEED_INTERESTS_MIND)
-      .maybeSingle();
-    const payload = { interests } as never;
-    const res = existing
-      ? await supabase.from("viewer_brains").update({ payload }).eq("id", existing.id)
-      : await supabase.from("viewer_brains").insert({ user_id: userId, mind_id: FEED_INTERESTS_MIND, payload });
-    if (res.error) throw res.error;
+    const row = await getOrCreateViewerBrain(supabase, userId, FEED_INTERESTS_MIND);
+    await updateBrainWithRetry(supabase, userId, FEED_INTERESTS_MIND, (latest) => ({
+      payload: { ...(latest.payload as object), interests },
+    }), row);
     return interests;
   });

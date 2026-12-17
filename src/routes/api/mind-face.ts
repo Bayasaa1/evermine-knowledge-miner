@@ -1,5 +1,5 @@
 import { ipRateLimit } from "@/lib/api-guard.server";
-import { isProjectMindId } from "@/lib/mind-id";
+import { isProjectMindId, isPersonaMindId } from "@/lib/mind-id";
 import { createFileRoute } from "@tanstack/react-router";
 import { getLiveClone } from "@/lib/persona-clone.server";
 
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/api/mind-face")({
         const limited = ipRateLimit(request, "mind-face");
         if (limited) return limited;
         const mindId = new URL(request.url).searchParams.get("mindId") ?? "";
-        const clone = isProjectMindId(mindId)
+        const clone = isProjectMindId(mindId) || isPersonaMindId(mindId)
           ? await getLiveClone(mindId, "face")
           : null;
         const imageUrl = clone && /^https:\/\//.test(clone.remoteId) ? clone.remoteId : null;

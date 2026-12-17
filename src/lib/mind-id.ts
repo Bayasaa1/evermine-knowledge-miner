@@ -10,3 +10,6 @@ export function mindDatabaseId(id: unknown): string | null {
 export function isProjectMindId(mindId: string): boolean {
   return mindId.length <= 120 && mindId.startsWith("project:") && isValidUuid(mindId.slice(8));
 }
+export function isPersonaMindId(mindId: string): boolean {
+  return mindId.length <= 120 && mindId.startsWith("persona:") && isValidUuid(mindId.slice(8));
+}

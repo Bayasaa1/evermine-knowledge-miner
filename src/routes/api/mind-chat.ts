@@ -659,6 +659,10 @@ ${operator.prompt}` : "", attached.length ? `Attached owned Mind status (read-on
                 : "The selected AI did not answer. Try again or change the Chat AI.";
             return new Response(JSON.stringify({ error }), { status: 502, headers: { "Content-Type": "application/json" } });
           }
+          if (typeof body.roomId === "string") {
+            const saved = await saveRoomMindReply(body.roomId, auth.userId, String(body.mindId ?? ""), generated.text);
+            if (saved !== true) return new Response(JSON.stringify({ error: saved }), { status: 403, headers: { "Content-Type": "application/json" } });
+          }
           if (body.stream === true) {
             return new Response(`data: ${JSON.stringify({ delta: generated.text })}\n\ndata: [DONE]\n\n`, {
               headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
@@ -672,8 +676,6 @@ ${operator.prompt}` : "", attached.length ? `Attached owned Mind status (read-on
             provider: generated.provider,
           }, lang === "mn" || lang === "ko" ? lang : "en");
           if (typeof body.roomId === "string") {
-            const saved = await saveRoomMindReply(body.roomId, auth.userId, String(body.mindId ?? ""), generated.text);
-            if (saved !== true) return new Response(JSON.stringify({ error: saved }), { status: 403, headers: { "Content-Type": "application/json" } });
             return new Response(JSON.stringify({ text: generated.text, steps, posted: true }), { status: 200, headers: { "Content-Type": "application/json" } });
           }
           return jsonReply(generated.text, steps);

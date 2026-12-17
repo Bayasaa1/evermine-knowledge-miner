@@ -67,7 +67,14 @@ async function linkedStories(rows: StoryRow[]): Promise<UserStory[]> {
 }
 
 /** Upload a picture or clip into the signed-in person's own folder. */
+export function validateUserMediaFile(file: { type: string; size: number }) {
+  if (!/^(image|video)\/[a-z0-9.+_-]+$/i.test(file.type) || file.type.toLowerCase() === "image/svg+xml")
+    throw new Error("Unsupported media type");
+  if (!(file.size >= 0 && file.size <= 50 * 1024 * 1024)) throw new Error("Invalid media size (50 MB maximum)");
+}
+
 export async function uploadUserMedia(file: File): Promise<string> {
+  validateUserMediaFile(file);
   const { data: auth } = await supabase.auth.getUser();
   const uid = auth.user?.id;
   if (!uid) throw new Error("Sign in first");
@@ -101,6 +108,20 @@ export async function setProfilePicture(file: File): Promise<string> {
   return (await changePhoto(file, { kind: "user", id: auth.user.id })).url;
 }
 
+export async function insertWithMedia(mediaPath: string | null,
+  insert: () => PromiseLike<{ error: { message: string } | null }>,
+  remove = (path: string) => supabase.storage.from(BUCKET).remove([path])) {
+  try {
+    const { error } = await insert();
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    if (mediaPath) {
+      try { await remove(mediaPath); } catch {}
+    }
+    throw error;
+  }
+}
+
 export async function createPost(input: {
   body: string;
   file?: File | null;
@@ -116,15 +137,14 @@ export async function createPost(input: {
     mediaPath = await uploadUserMedia(input.file);
     mediaKind = input.file.type.startsWith("video") ? "video" : "image";
   }
-  const { error } = await supabase.from("user_posts").insert({
+  await insertWithMedia(mediaPath, () => supabase.from("user_posts").insert({
     user_id: uid,
     author_name: input.authorName,
     author_avatar: input.authorAvatar ?? null,
     body: input.body.trim(),
     media_path: mediaPath,
     media_kind: mediaKind,
-  });
-  if (error) throw new Error(error.message);
+  }));
 }
 
 export async function listPosts(limit = 50): Promise<UserPost[]> {
@@ -163,15 +183,14 @@ export async function createStory(input: {
   const uid = auth.user?.id;
   if (!uid) throw new Error("Sign in first");
   const path = await uploadUserMedia(input.file);
-  const { error } = await supabase.from("user_stories").insert({
+  await insertWithMedia(path, () => supabase.from("user_stories").insert({
     user_id: uid,
     author_name: input.authorName,
     author_avatar: input.authorAvatar ?? null,
     caption: (input.caption ?? "").trim(),
     media_path: path,
     media_kind: input.file.type.startsWith("video") ? "video" : "image",
-  });
-  if (error) throw new Error(error.message);
+  }));
 }
 
 /** One active-story query shared by Profile, Chats and Community. */

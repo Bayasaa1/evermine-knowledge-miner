@@ -1,5 +1,16 @@
 # Bug Log & Known Constraints
 
+## Resolved in Domain D Audit (2026-12-17)
+1. **Persona Minds (`persona:<uuid>`) failed `/api/mind-voice` and skipped cloned voices/faces**
+   - *Cause:* `/api/mind-voice` only checked `findMind` + `getPublicProjectMind` (which rejects non-`project:` IDs), and `getLiveClone` / `/api/mind-face` also rejected `persona:<uuid>`.
+   - *Fix:* Added `isPersonaMindId` (`mind-id.ts`), extended `resolveLiveClone` (`persona-clone.server.ts`) and `/api/mind-face` to support published owned personas, and wired `getPersonaMind` into `/api/mind-voice`.
+2. **Viewer Brain concurrent init `23505` races, lost updates, and invalid UUID queries (`viewer-brain.functions.ts`)**
+   - *Cause:* `loadViewerBrain`/`mergeSession`/`saveFeedInterests` used check-then-insert without `23505` conflict recovery, updates overwrote concurrent sessions/edits without CAS, `projects` lookup ran on `persona:`/catalog IDs, and `eraseSince` lacked timestamp validation.
+   - *Fix:* Added `resolveMindAssociation`, `getOrCreateViewerBrain`, `updateBrainWithRetry` (optimistic CAS on `updated_at`, up to 3 attempts), and `Date.parse` validation in `eraseSince`.
+3. **Project content/merge relocation collisions, stale derived rows, and community orphan uploads (`projects.ts`, `community.ts`, `mind-chat.ts`, `p2p-crypto.server.ts`)**
+   - *Cause:* `moveIntoProject`/`mergeProjects`/`fileProjectInto` preserved colliding `sequence_index` values and skipped target checks/vault-job sync/`topics:` cleanup; `mind-chat.ts` returned SSE before `saveRoomMindReply`; `baseEvidence` called unguarded `BigInt`; `community.ts` skipped MIME/size validation and storage rollback on insert errors.
+   - *Fix:* Added `moveProjectRows`, moved `saveRoomMindReply` before `body.stream` return, added `parseHexBigInt` in `baseEvidence`, and added `validateUserMediaFile` + `insertWithMedia` cleanup in `community.ts`.
+
 ## Resolved in Domain C Audit (2026-12-17)
 1. **`listConnectorsForExecution(userId, [])` leaked all enabled connectors when user selected none**
    - *Cause:* Empty `connectorIds` array fell through the `connectorIds.length > 0` branch and omitted the `.in("id", ...)` filter.

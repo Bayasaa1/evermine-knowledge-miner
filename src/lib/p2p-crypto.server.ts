@@ -23,30 +23,40 @@ export async function liveSpotUsd(network: PaymentNetwork): Promise<number> {
 }
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 type EvmLog = { address: string; topics: string[]; data: string; transactionHash: string; blockNumber: string; removed?: boolean };
-async function baseEvidence(intent: PaymentIntentCheck, hash: string | null): Promise<PaymentEvidence[]> {
-  const chain = await rpc<string>(BASE_RPC, "eth_chainId", []);
+export function parseHexBigInt(raw: unknown): bigint | null {
+  return typeof raw === "string" && /^0x[0-9a-f]+$/i.test(raw) ? BigInt(raw) : null;
+}
+
+export async function baseEvidence(intent: Pick<PaymentIntentCheck, "recipient_address">, hash: string | null, request = rpc): Promise<PaymentEvidence[]> {
+  const chain = await request<string>(BASE_RPC, "eth_chainId", []);
   if (BigInt(chain) !== 8453n) throw new Error("wrong_chain");
-  const safe = await rpc<{ number: string }>(BASE_RPC, "eth_getBlockByNumber", ["safe", false]);
+  const safe = await request<{ number: string }>(BASE_RPC, "eth_getBlockByNumber", ["safe", false]);
   const head = BigInt(safe.number);
   let logs: EvmLog[];
   if (hash) {
-    const receipt = await rpc<{ status: string; blockNumber: string; logs: EvmLog[] } | null>(BASE_RPC, "eth_getTransactionReceipt", [hash]);
-    if (!receipt || receipt.status !== "0x1" || BigInt(receipt.blockNumber) > head) return [];
+    const receipt = await request<{ status: string; blockNumber: string; logs: EvmLog[] } | null>(BASE_RPC, "eth_getTransactionReceipt", [hash]);
+    if (!receipt || receipt.status !== "0x1" || (parseHexBigInt(receipt.blockNumber) ?? (head + 1n)) > head) return [];
     logs = receipt.logs;
   } else {
-    const latest = BigInt(await rpc<string>(BASE_RPC, "eth_blockNumber", []));
+    const latest = BigInt(await request<string>(BASE_RPC, "eth_blockNumber", []));
     const from = latest > 700n ? latest - 700n : 0n;
     if (from > head) return [];
-    logs = await rpc<EvmLog[]>(BASE_RPC, "eth_getLogs", [{ fromBlock: `0x${from.toString(16)}`, toBlock: safe.number, address: NETWORK_INFO.USDC_BASE.contract, topics: [TRANSFER_TOPIC, null, `0x${intent.recipient_address.slice(2).padStart(64, "0")}`] }]);
+    logs = await request<EvmLog[]>(BASE_RPC, "eth_getLogs", [{ fromBlock: `0x${from.toString(16)}`, toBlock: safe.number, address: NETWORK_INFO.USDC_BASE.contract, topics: [TRANSFER_TOPIC, null, `0x${intent.recipient_address.slice(2).padStart(64, "0")}`] }]);
   }
   const result: PaymentEvidence[] = [];
   for (const log of logs) {
-    const dest = log.topics[2];
-    if (log.removed || log.address.toLowerCase() !== NETWORK_INFO.USDC_BASE.contract || log.topics[0]?.toLowerCase() !== TRANSFER_TOPIC || !dest || BigInt(log.blockNumber) > head) continue;
+    const units = parseHexBigInt(log?.data);
+    const height = parseHexBigInt(log?.blockNumber);
+    if (units === null || height === null || height > head) continue;
+    const dest = log.topics?.[2];
+    if (typeof log.address !== "string" || typeof log.transactionHash !== "string" || typeof dest !== "string" || typeof log.topics?.[0] !== "string") continue;
+    if (log.removed || log.address.toLowerCase() !== NETWORK_INFO.USDC_BASE.contract || log.topics[0]?.toLowerCase() !== TRANSFER_TOPIC || !dest) continue;
     const recipient = `0x${dest.slice(-40)}`;
     if (recipient.toLowerCase() !== intent.recipient_address.toLowerCase()) continue;
-    const block = await rpc<{ timestamp: string }>(BASE_RPC, "eth_getBlockByNumber", [log.blockNumber, false]);
-    result.push({ hash: log.transactionHash.toLowerCase(), network: "USDC_BASE", recipient, token: log.address.toLowerCase(), units: BigInt(log.data), timestampMs: Number(BigInt(block.timestamp)) * 1000, confirmed: true, success: true });
+    const block = await request<{ timestamp: string }>(BASE_RPC, "eth_getBlockByNumber", [log.blockNumber, false]);
+    const timestamp = parseHexBigInt(block?.timestamp);
+    if (timestamp === null) continue;
+    result.push({ hash: log.transactionHash.toLowerCase(), network: "USDC_BASE", recipient, token: log.address.toLowerCase(), units, timestampMs: Number(timestamp) * 1000, confirmed: true, success: true });
   }
   return result;
 }
