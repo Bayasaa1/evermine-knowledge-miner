@@ -97,3 +97,16 @@ Verified in source code and live Playwright Chrome (`1440x900` against `bun run 
   - `chats.assistant.tsx:321` -> `/keys` vs `chats.assistant.tsx:503` -> `/settings?panel=api`.
   - `settings.tsx:104,114` -> two rows (`Vault` and `Manage personas`) pointing to the exact same `?panel=vault`.
   - `settings.tsx:118,119` -> two rows (`My Subscriptions` and `Payout Wallets`) pointing to the exact same `?panel=earnings`.
+
+---
+
+## 6. Overhaul Resolution & Phase 4 Verification (2026-12-17)
+
+- **Phase 2 (`16b89a9e`, `gpt-6.3-astra`):**
+  - Fixed `i18n.ts` hydration-generation race & custom event propagation; rewrote `LanguageSelector` with Radix Portal (`DropdownMenu`) + localized `aria-label`; removed `overflow-hidden` clipping in `settings.tsx`; mounted `<LanguageSelector variant="inline" compact />` globally inside `BottomNav`; removed `creator.tsx` stale IndexedDB `prefs.lang` overwrite; localized hardcoded English UI across `account-menu.tsx`, `profile.tsx`, `mining.tsx`, `chats.assistant.tsx`, `chats.$roomId.tsx`, and `index.tsx`.
+  - Added canonical `src/lib/notification-links.ts` (`resolveNotificationHref`), updated `creator-updates.functions.ts` (`subscriptions` + `mind_purchases` + target existence check), wired structured TanStack navigation + immediate cache invalidation in `NotificationCenter`, and fixed `public/evermind-sw.js` + `social.ts`.
+- **Phase 3 (`562e6c40`, `gpt-6.3-astra`):**
+  - Unified Desktop & Mobile navigation in `src/lib/app-nav.ts` (`APP_NAV`, `ACCOUNT_NAV`, `ACCOUNT_COPY`), added Desktop labels (`hidden lg:inline`) in `BottomNav` and canonical account shortcuts in `AccountMenu`.
+  - Consolidated Settings (`Vault & Personas` -> `/vaults`, `API keys` -> `/keys`, single `Subscriptions & Payout Wallets` -> `?panel=earnings`), preserved `/settings?panel=vault|api` bookmark redirects (`vaults.tsx` `?create=persona`), aligned `/profile` `+` -> `/creator`, and unified `/chats/assistant` + `agent-runner.tsx` API key links to `/keys`.
+- **Phase 4 Browser E2E Verification (`Playwright Chrome`):**
+  - **Desktop (`1440x900`) & Mobile (`390x844`)** verified against live `vite dev`: 0 `pageerror`s, 0 error boundaries, 0 404s across all 12 core routes + 3 legacy redirects (`/explore` -> `/`, `/settings?panel=vault&create=persona` -> `/vaults`, `/settings?panel=api` -> `/keys`), unclipped Settings & global dock `EN -> MN -> KO -> EN` live switching, `/creator` MN persistence, dock SPA routing, consolidated Settings labels, and `NotificationCenter` dialog open.
