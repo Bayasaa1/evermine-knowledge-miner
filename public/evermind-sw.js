@@ -13,13 +13,23 @@ self.addEventListener("activate", (e) =>
 );
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data && event.notification.data.url;
+  const path = event.notification.data?.url;
+  const url =
+    typeof path === "string" &&
+    /^\/(?!\/)/.test(path) &&
+    !path.includes("\\") &&
+    !/[\t\r\n]/.test(path)
+      ? path
+      : "/";
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
       for (const c of list) {
-        if ("focus" in c) return c.focus();
+        if ("navigate" in c) {
+          const client = await c.navigate(url).catch(() => null);
+          if (client) return client.focus();
+        }
       }
-      return self.clients.openWindow(url || "/explore");
+      return self.clients.openWindow(url);
     }),
   );
 });

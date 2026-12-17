@@ -1,3 +1,4 @@
+import { useLang } from "@/lib/i18n";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogIn, LogOut, Settings, ShieldCheck, User as UserIcon } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 
 /** Avatar + account menu for the top navigation. Falls back to a Sign in button. */
 export function AccountMenu({ compact = false }: { compact?: boolean }) {
+  const { lang } = useLang();
   const { profile, isAuthenticated, loading, signOut } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -28,6 +30,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
   if (!isAuthenticated || !profile) {
     return (
       <button
+        aria-label={lang === "mn" ? "Нэвтрэх" : lang === "ko" ? "로그인" : "Sign in"}
         onClick={() =>
           void navigate({
             to: "/auth",
@@ -37,7 +40,9 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-terracotta-dark"
       >
         <LogIn className="h-4 w-4" />
-        {!compact && <span>Sign in</span>}
+        {!compact && (
+          <span>{lang === "mn" ? "Нэвтрэх" : lang === "ko" ? "로그인" : "Sign in"}</span>
+        )}
       </button>
     );
   }
@@ -56,7 +61,9 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
       <DropdownMenuTrigger asChild>
         <button
           className="flex items-center gap-2 rounded-full border border-border bg-card p-1 pr-1 transition-colors hover:border-primary/40"
-          aria-label="Account menu"
+          aria-label={
+            lang === "mn" ? "Бүртгэлийн цэс" : lang === "ko" ? "계정 메뉴" : "Account menu"
+          }
         >
           <EntityImage entityId={profile.id} src={profile.avatarUrl} name={profile.displayName} className="h-8 w-8 rounded-full text-xs font-semibold" />
           {!compact && (
@@ -77,12 +84,16 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void navigate({ to: "/creator" })}>
           <Settings className="mr-2 h-4 w-4" />
-          Creator Studio
+          {lang === "mn"
+            ? "Бүтээгчийн студи"
+            : lang === "ko"
+              ? "크리에이터 스튜디오"
+              : "Creator Studio"}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void handleSignOut()} className="text-destructive focus:text-destructive">
           <LogOut className="mr-2 h-4 w-4" />
-          Sign out
+          {lang === "mn" ? "Гарах" : lang === "ko" ? "로그아웃" : "Sign out"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,3 +1,4 @@
+import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -702,7 +703,8 @@ function RoomPage() {
     return (
       <main className="min-h-screen bg-background p-6 text-foreground">
         <Link to="/chats" className="inline-flex items-center gap-2 text-sm">
-          <ArrowLeft className="h-4 w-4" /> Chats
+          <ArrowLeft className="h-4 w-4" />{" "}
+          {lang === "mn" ? "Чатууд" : lang === "ko" ? "채팅" : "Chats"}
         </Link>
         <p className="mt-6 text-sm text-muted-foreground">{t.notFound}</p>
       </main>
@@ -734,9 +736,14 @@ function RoomPage() {
   return (
     <main className="flex h-[100dvh] flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
-        <Link to="/chats" aria-label="Back" className="p-2">
+        <Link
+          to="/chats"
+          aria-label={lang === "mn" ? "Буцах" : lang === "ko" ? "뒤로" : "Back"}
+          className="p-2"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
+        <LanguageSelector variant="inline" compact className="hidden sm:flex" />
         {headerHandle ? (
           <Link
             to="/u/$handle"

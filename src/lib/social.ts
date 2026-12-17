@@ -1,3 +1,4 @@
+import { resolveNotificationHref } from "./notification-links";
 import { idbGet, idbSet, STORES } from "@/lib/store";
 import { MINDS, type Mind, type SourceClip } from "@/lib/minds";
 import { scopedKey, whenScopeReady } from "@/lib/user-scope";
@@ -111,7 +112,10 @@ export async function pushNotification(n: CreatorNotification): Promise<boolean>
     tag: n.id,
     icon: "/favicon.ico",
     badge: "/favicon.ico",
-    data: { url: "/", mindId: n.mindId },
+    data: {
+      url: resolveNotificationHref({ kind: "creator_update", mindId: n.mindId }).href,
+      mindId: n.mindId,
+    },
   };
   try {
     if ("serviceWorker" in navigator) {
@@ -121,7 +125,8 @@ export async function pushNotification(n: CreatorNotification): Promise<boolean>
         return true;
       }
     }
-    new Notification(n.title, options);
+    const notification = new Notification(n.title, options);
+    notification.onclick = () => window.location.assign(options.data.url);
     return true;
   } catch {
     return false;

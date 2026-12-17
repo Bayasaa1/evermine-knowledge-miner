@@ -1,3 +1,4 @@
+import { LanguageSelector } from "@/components/language-selector";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Search, Home, Plus, User, MessageCircle } from "lucide-react";
 
@@ -77,7 +78,7 @@ export function BottomNav({ lang }: { lang?: Lang }) {
         {/* Real frosted glass: heavy blur + saturation over a barely-there tint,
             so the video underneath stays visible through the bar. */}
         <nav
-          className={`${chrome ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1.5 shadow-2xl`}
+          className={`${chrome ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-0 sm:gap-1 rounded-full border border-border bg-background px-1 sm:px-3 py-1.5 shadow-2xl`}
         >
           {cell(home)}
           {cell(search)}
@@ -85,6 +86,7 @@ export function BottomNav({ lang }: { lang?: Lang }) {
           {cell(create)}
           <NotificationCenter lang={resolvedLang} />
           {cell(profile)}
+          <LanguageSelector variant="inline" compact />
         </nav>
       </div>
     </>

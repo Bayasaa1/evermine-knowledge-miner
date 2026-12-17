@@ -89,6 +89,7 @@ type JobRow = {
   results?: unknown;
   next_index: number;
   total_chunks: number;
+  project_id?: string | null;
   persona_id?: string | null;
   status: string;
   vault_id: string | null;
@@ -99,7 +100,7 @@ type JobRow = {
 };
 
 const SELECT =
-  "id, source_url, source_kind, source_label, playlist_id, queue_position, video_context, primary_focus, custom_instructions, chunks, results, next_index, total_chunks, attempts, status, vault_id, last_error, retry_after, updated_at, created_at, persona_id";
+  "id, source_url, source_kind, source_label, playlist_id, queue_position, video_context, primary_focus, custom_instructions, chunks, results, next_index, total_chunks, attempts, status, vault_id, last_error, retry_after, updated_at, created_at, persona_id, project_id";
 
 /**
  * List view without the huge `results` column (full AI output per chunk).
@@ -130,6 +131,7 @@ function toJob(row: JobRow): MiningJob {
     retryAfter: row.retry_after,
     updatedAt: row.updated_at,
     createdAt: row.created_at,
+    projectId: row.project_id ?? null,
     personaId: row.persona_id ?? null,
   };
 }

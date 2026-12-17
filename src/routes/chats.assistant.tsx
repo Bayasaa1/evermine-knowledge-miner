@@ -1,3 +1,4 @@
+import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -225,9 +226,14 @@ function AssistantHubPage() {
       {/* Header */}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2.5 pt-[calc(env(safe-area-inset-top)+10px)]">
         <div className="flex min-w-0 items-center gap-2">
-          <Link to="/chats" aria-label="Back" className="rounded-full p-2 hover:bg-muted">
+          <Link
+            to="/chats"
+            aria-label={lang === "mn" ? "Буцах" : lang === "ko" ? "뒤로" : "Back"}
+            className="rounded-full p-2 hover:bg-muted"
+          >
             <ArrowLeft className="h-5 w-5" />
           </Link>
+          <LanguageSelector variant="inline" compact className="hidden sm:flex" />
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <Sparkles className="h-4 w-4" />
           </div>

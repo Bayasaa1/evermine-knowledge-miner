@@ -325,6 +325,7 @@ export function isLang(v: unknown): v is Lang {
 
 let current: Lang = "en";
 const langListeners = new Set<() => void>();
+let generation = 0;
 let hydrated = false;
 
 function notifyLang() {
@@ -340,27 +341,15 @@ function hydrate() {
   } catch {
     /* Still subscribe when storage is restricted. */
   }
-  if (isLang(stored) && stored !== current) {
-    // Applied after hydration, never during it: swapping the language while
-    // React is matching the server HTML makes the whole tree mismatch and be
-    // thrown away, which is what made pages flash and re-render on open.
-    const next = stored;
+  const initial = stored;
+  if (!generation && isLang(initial)) {
     queueMicrotask(() => {
-      if (current === next) return;
-      current = next;
-      document.documentElement.lang = next;
-      document.documentElement.dir = LANGUAGES[next].rtl ? "rtl" : "ltr";
-      notifyLang();
+      if (!generation) applyLang(initial);
     });
   }
   window.addEventListener("storage", (e) => {
-    if (e.key !== STORAGE_KEY) return;
-    if (isLang(e.newValue) && e.newValue !== current) {
-      current = e.newValue;
-      document.documentElement.lang = current;
-      document.documentElement.dir = LANGUAGES[current].rtl ? "rtl" : "ltr";
-      notifyLang();
-    }
+    if (e.storageArea && e.storageArea !== window.localStorage) return;
+    if (e.key === STORAGE_KEY && isLang(e.newValue)) applyLang(e.newValue);
   });
 }
 
@@ -369,18 +358,26 @@ export function getLang(): Lang {
 }
 
 export function setGlobalLang(l: Lang) {
-  if (!isLang(l) || l === current) return;
-  current = l;
+  if (!isLang(l)) return;
   try {
     window.localStorage.setItem(STORAGE_KEY, l);
   } catch {
     /* storage unavailable */
   }
+  applyLang(l);
+}
+
+function applyLang(l: Lang) {
+  generation++;
+  current = l;
   if (typeof document !== "undefined") {
     document.documentElement.lang = l;
     document.documentElement.dir = LANGUAGES[l].rtl ? "rtl" : "ltr";
   }
   notifyLang();
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent("evermind:lang-changed", { detail: { lang: l } }));
+  }
 }
 
 export function subscribeLang(cb: () => void) {

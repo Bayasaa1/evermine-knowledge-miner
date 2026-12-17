@@ -30,7 +30,13 @@ function MiningPage() {
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-8">
-        <h1 className="sr-only">Live mining progress</h1>
+        <h1 className="sr-only">
+          {lang === "mn"
+            ? "Олборлолтын явц"
+            : lang === "ko"
+              ? "실시간 채굴 진행 상황"
+              : "Live mining progress"}
+        </h1>
         <ContentCreateWizard lang={lang} />
         <MiningMonitor lang={lang} />
       </div>

@@ -152,3 +152,8 @@ C-01 through C-04, hostname normalization, redirect controls and MCP tool checks
 bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6, failed 0 with network for search. Generated files checked for CRLF-only differences. No commit or push.
 
 ## 2026-12-17 Astra | Evermind v2 Phase 1 | main at 1e47b7bd (archived bottom note merged above)
+
+## Phase 2 reactive language and notification routing (2026-12-17)
+- main at 4bf3700c, uncommitted. Added notification-links.ts, notification-links.test.ts and i18n-reactivity.test.ts. Updated i18n, language selector, account menu, bottom nav, settings, creator, profile, mining, feed, assistant and room routes. Notification center, creator updates, mining job DTO/query, social and service worker now use canonical targets or carry the associated project ID.
+- bunx tsc --noEmit and bun run build passed. bun test src/ passed 627, skipped 6, failed 0 with network for Supabase search tests. Playwright Chrome at 1440x900 and 390x844 verified Settings/Profile EN to MN to KO to EN and Creator retention of MN. ESLint on changed files reported 1686 errors and 2 warnings, none located on edited lines. Restored generated line endings after build.
+- Next verification needs authenticated subscription/update fixtures for badge clearing, deleted targets and device push clicks. Keep broad formatting cleanup separate.

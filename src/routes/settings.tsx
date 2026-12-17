@@ -144,7 +144,7 @@ function SettingsPage() {
           {filtered.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t.none}</p>}
           {filtered.map((s) => <section key={s.title} className="mt-5">
             <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.title}</h2>
-            <div className="divide-y divide-border overflow-hidden rounded-xl bg-card">
+                <div className="divide-y divide-border overflow-visible rounded-xl border border-border/60 bg-card">
               {s.rows.map((r) => {
                 const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span>{r.trailing ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}</>;
                 const cls = (r.key === "signout" ? "text-destructive " : "") + "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";

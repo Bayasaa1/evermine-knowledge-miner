@@ -70,7 +70,11 @@ function ProfilePage() {
     if (!userId) return;
     void getMyUsername().then(setPublicHandle).catch(() => {});
   }, [userId]);
-  const ownerName = ownerDetails?.name ?? account?.name ?? profile?.displayName ?? "Guest";
+  const ownerName =
+    ownerDetails?.name ??
+    account?.name ??
+    profile?.displayName ??
+    (lang === "mn" ? "Зочин" : lang === "ko" ? "게스트" : "Guest");
   const ownerAvatar = ownerDetails?.avatarUrl ?? account?.avatarUrl ?? profile?.avatarUrl ?? null;
   const ownerBio = ownerDetails?.bio ?? account?.bio ?? "";
   const accountEdited = (value: AccountEditResult) => {

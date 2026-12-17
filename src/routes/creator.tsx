@@ -14,7 +14,6 @@ const RobotDeploymentStudio = lazy(() => import("@/components/robot-deployment-s
 import { extractTrajectories } from "@/lib/embodied";
 import { GuidedStudio } from "@/components/guided-studio";
 import { tr, pickCopy, useLang, type Lang } from "@/lib/i18n";
-import { LanguageSelector } from "@/components/language-selector";
 
 import { BrainStudio, BRAIN_STUDIO_TAB_LABEL } from "@/components/brain-studio";
 import { MindManager } from "@/components/mind-manager";
@@ -974,7 +973,7 @@ class QuotaPaused extends Error {
 
 
 function Index() {
-  const { lang, setLang } = useLang();
+  const { lang } = useLang();
   const [view, setView] = useState<"guided" | "advanced">("guided");
   // The Profile "Earnings" link opens /creator#analytics — show the earnings view then.
   useEffect(() => {
@@ -1111,7 +1110,6 @@ function Index() {
       if (cancelled) return;
       if (savedOwnership) setOwnership(normalizeOwnership(savedOwnership));
       if (prefs) {
-        if (prefs.lang) setLang(prefs.lang);
         if (prefs.provider) setProvider(prefs.provider);
         if (prefs.model) setModel(prefs.model);
       }

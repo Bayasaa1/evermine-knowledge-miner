@@ -252,6 +252,7 @@ export type MiningJob = {
   retryAfter: string | null;
   updatedAt: string;
   createdAt?: string;
+  projectId?: string | null;
   personaId?: string | null;
 };
 

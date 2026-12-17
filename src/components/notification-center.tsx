@@ -7,8 +7,10 @@
  */
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { resolveNotificationHref, type NotificationLinkInput } from "@/lib/notification-links";
+import { loadNotifications, saveNotifications } from "@/lib/social";
+import { useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCircle2, KeyRound, Loader2, PauseCircle, TriangleAlert } from "lucide-react";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -18,7 +20,7 @@ const LIVE_JOB: string[] = ["queued", "running", "paused_quota", "paused_user"];
 import { jobProgress, type MiningJob } from "@/lib/mining-jobs";
 import { listUnreadUpdates, markUpdateRead } from "@/lib/creator-updates.functions";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
-import { pickCopy, type Lang } from "@/lib/i18n";
+import { pickCopy, useLang, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 
 type Note = {
@@ -28,7 +30,9 @@ type Note = {
   title: string;
   body: string;
   /** Where tapping the notification takes the creator. */
-  href?: string;
+  target: NotificationLinkInput;
+  updateId?: string;
+  localId?: string;
   attention: boolean;
 };
 
@@ -89,15 +93,49 @@ const COPY = {
 function jobNote(job: MiningJob, t: (typeof COPY)["en"]): Note | null {
   const label = job.sourceLabel || job.sourceUrl;
   const pct = jobProgress(job);
+  const target = { kind: "mining_" + job.status, projectId: job.projectId ?? null };
   switch (job.status) {
     case "running":
-      return { id: job.id, tone: "info", icon: Loader2, title: t.running, body: `${label} — ${pct}%`, href: "/mining", attention: false };
+      return {
+        id: job.id,
+        tone: "info",
+        icon: Loader2,
+        title: t.running,
+        body: `${label} — ${pct}%`,
+        target,
+        attention: false,
+      };
     case "queued":
-      return { id: job.id, tone: "info", icon: Loader2, title: t.queued, body: label, href: "/mining", attention: false };
+      return {
+        id: job.id,
+        tone: "info",
+        icon: Loader2,
+        title: t.queued,
+        body: label,
+        target,
+        attention: false,
+      };
     case "paused_quota":
-      return { id: job.id, tone: "warn", icon: PauseCircle, title: t.pausedQuota, body: label, href: "/mining", attention: true };
+      return {
+        id: job.id,
+        tone: "warn",
+        icon: PauseCircle,
+        title: t.pausedQuota,
+        body: label,
+        target,
+        attention: true,
+      };
     case "paused_user":
-      return { id: job.id, tone: "warn", icon: PauseCircle, title: t.pausedUser, body: label, href: "/mining", attention: false };
+      return {
+        id: job.id,
+        tone: "warn",
+        icon: PauseCircle,
+        title: t.pausedUser,
+        body: label,
+        target,
+        attention: false,
+      };
+    case "abandoned":
     case "error":
       return {
         id: job.id,
@@ -105,17 +143,28 @@ function jobNote(job: MiningJob, t: (typeof COPY)["en"]): Note | null {
         icon: TriangleAlert,
         title: t.failed,
         body: job.lastError ? `${label} — ${job.lastError.slice(0, 120)}` : label,
-        href: "/mining",
+        target,
         attention: true,
       };
     case "done":
-      return { id: job.id, tone: "ok", icon: CheckCircle2, title: t.done, body: label, href: "/vaults", attention: false };
+      return {
+        id: job.id,
+        tone: "ok",
+        icon: CheckCircle2,
+        title: t.done,
+        body: label,
+        target,
+        attention: false,
+      };
     default:
       return null;
   }
 }
 
-export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
+export function NotificationCenter(_props: { lang?: Lang }) {
+  const { lang } = useLang();
+  const navigate = useNavigate();
+  const client = useQueryClient();
   const t = pickCopy(COPY, lang);
   const { isAuthenticated, userId } = useAuth();
   const [open, setOpen] = useState(false);
@@ -168,7 +217,7 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
       icon: KeyRound,
       title: t.keyTitle,
       body: t.keyBody,
-      href: "/keys",
+      target: { kind: "missing_key" },
       attention: true,
     });
   }
@@ -183,10 +232,36 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
       icon: Bell,
       title: t.updateTitle,
       body: t.updateBody(update.title),
-      href: `/?mind=${update.mind_id}`,
+      updateId: update.id,
+      target: {
+        kind: "creator_update",
+        projectId: update.project_id,
+        mindId: update.mind_id,
+        deleted: !update.targetExists,
+      },
       attention: true,
     });
   }
+
+  const localKey = ["local-notifications", userId];
+  const { data: local = [] } = useQuery({
+    queryKey: localKey,
+    queryFn: loadNotifications,
+    enabled: isAuthenticated && !!userId,
+    staleTime: 0,
+    refetchInterval: open ? 5000 : 30000,
+  });
+  for (const item of isAuthenticated ? local : [])
+    notes.push({
+      id: "local-" + item.id,
+      localId: item.id,
+      title: item.title,
+      body: item.body,
+      tone: "info",
+      icon: Bell,
+      attention: !item.read,
+      target: { kind: "creator_update", mindId: item.mindId },
+    });
 
   const attention = notes.filter((n) => n.attention).length;
 
@@ -236,22 +311,31 @@ export function NotificationCenter({ lang = "en" }: { lang?: Lang }) {
               );
               const onClick = () => {
                 setOpen(false);
-                if (n.id.startsWith("update-")) {
-                  void markRead({ data: { updateId: n.id.replace("update-", "") } });
+                if (n.updateId) {
+                  const queryKey = ["unread-creator-updates", userId];
+                  client.setQueryData<typeof updates>(queryKey, (old) =>
+                    old?.filter((u) => u.id !== n.updateId),
+                  );
+                  void markRead({ data: { updateId: n.updateId } })
+                    .catch(() => undefined)
+                    .finally(() => client.invalidateQueries({ queryKey }));
                 }
+                if (n.localId) {
+                  const next = local.map((item) =>
+                    item.id === n.localId ? { ...item, read: true } : item,
+                  );
+                  client.setQueryData(localKey, next);
+                  void saveNotifications(next).catch(() =>
+                    client.invalidateQueries({ queryKey: localKey }),
+                  );
+                }
+                const { to, params, search } = resolveNotificationHref(n.target);
+                void navigate({ to, ...(params && { params }), ...(search && { search }) });
               };
-              if (!n.href) return <div key={n.id}>{inner}</div>;
-              if (n.href.includes("#")) {
-                return (
-                  <a key={n.id} href={n.href} onClick={onClick} className="block">
-                    {inner}
-                  </a>
-                );
-              }
               return (
-                <Link key={n.id} to={n.href} onClick={onClick} className="block">
+                <button type="button" key={n.id} onClick={onClick} className="block w-full">
                   {inner}
-                </Link>
+                </button>
               );
             })}
           </div>

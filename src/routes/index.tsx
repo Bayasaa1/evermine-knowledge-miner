@@ -746,7 +746,11 @@ function HomeFeed() {
           <div className="w-full max-w-md rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{c.chooseLength}</h2>
-              <button type="button" aria-label="Close" onClick={() => setPlanPicker(null)}>
+              <button
+                type="button"
+                aria-label={lang === "mn" ? "Хаах" : lang === "ko" ? "닫기" : "Close"}
+                onClick={() => setPlanPicker(null)}
+              >
                 <X className="h-5 w-5 text-foreground" />
               </button>
             </div>
@@ -782,7 +786,11 @@ function HomeFeed() {
           <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{feedback.title}</h2>
-              <button type="button" aria-label="Close" onClick={() => setFeedback(null)}>
+              <button
+                type="button"
+                aria-label={lang === "mn" ? "Хаах" : lang === "ko" ? "닫기" : "Close"}
+                onClick={() => setFeedback(null)}
+              >
                 <X className="h-5 w-5 text-foreground" />
               </button>
             </div>
@@ -1258,7 +1266,13 @@ function FeedCard({
                   <Slider min={18} max={72} step={1} value={[subtitlePosition]} onValueChange={(value) => setSubtitlePosition(value[0] ?? 38)} aria-label="Subtitle vertical position" />
                 </div>
                 <div>
-                  <div className="mb-2 flex items-center justify-between text-xs"><span>Timing</span><span>{subtitleOffset > 0 ? "+" : ""}{subtitleOffset.toFixed(1)}s</span></div>
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <span>{lang === "mn" ? "Хугацаа" : lang === "ko" ? "타이밍" : "Timing"}</span>
+                  <span>
+                    {subtitleOffset > 0 ? "+" : ""}
+                    {subtitleOffset.toFixed(1)}s
+                  </span>
+                </div>
                   <Slider min={-10} max={10} step={0.5} value={[subtitleOffset]} onValueChange={(value) => setSubtitleOffset(value[0] ?? 0)} aria-label="Subtitle timing" />
                 </div>
                 <div className="space-y-2 border-t pt-3">
@@ -1332,12 +1346,23 @@ function FeedCard({
         {has("chat") && (
           <Button variant="ghost" type="button" onClick={onTalk} title={purchased ? c.textChat : c.previewChat} aria-label={purchased ? c.textChat : c.previewChat} className={railBtn}>
             <MessageCircle className={railIcon} />
-            <span className={railLabel}>Chat</span>
+            <span className={railLabel}>
+              {lang === "mn" ? "Чат" : lang === "ko" ? "채팅" : "Chat"}
+            </span>
           </Button>
         )}
-        <Button variant="ghost" type="button" onClick={onShare} title="Share" aria-label="Share" className={railBtn}>
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={onShare}
+          title={lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
+          aria-label={lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
+          className={railBtn}
+        >
           <Share2 className={railIcon} />
-          <span className={railLabel}>Share</span>
+          <span className={railLabel}>
+            {lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
+          </span>
         </Button>
         {isActive && item.contentId && <BookmarkButton rail className={railBtn} item={{ kind: "video", id: item.contentId, title: item.title, image: item.poster, ...(item.projectId ? { projectId: item.projectId } : {}) }} />}
         {has("robot") && purchased && (
@@ -1414,7 +1439,9 @@ function FeedCard({
             </>
           )}
           {!expanded && (shownDescription || item.tags.length > 0) && (
-            <span className="mt-0.5 inline-block text-[11px] font-medium text-feed-muted">More</span>
+              <span className="mt-0.5 inline-block text-[11px] font-medium text-feed-muted">
+                {lang === "mn" ? "Дэлгэрэнгүй" : lang === "ko" ? "더 보기" : "More"}
+              </span>
           )}
         </Button>
         </div>
@@ -1437,7 +1464,9 @@ function FeedCard({
             step={1}
             value={Math.min(Math.round(now), Math.round(duration))}
             onChange={(e) => seekTo(Number(e.target.value))}
-            aria-label="Video position"
+            aria-label={
+              lang === "mn" ? "Бичлэгийн байрлал" : lang === "ko" ? "영상 위치" : "Video position"
+            }
             className="pointer-events-auto h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/25 accent-primary"
           />
         </div>

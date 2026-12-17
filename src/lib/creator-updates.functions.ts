@@ -1,3 +1,4 @@
+import { resolveNotificationHref } from "./notification-links";
 /**
  * Creator updates and read receipts.
  */
@@ -66,7 +67,24 @@ export const listUnreadUpdates = createServerFn({ method: "GET" })
       .select("mind_id")
       .eq("user_id", userId);
     if (subErr) throw subErr;
-    const mindIds = [...new Set((subs ?? []).map((s) => s.mind_id))];
+    const { data: active, error: subscriptionError } = await supabase
+      .from("subscriptions")
+      .select("target_type,target_id")
+      .eq("user_id", userId)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+    if (subscriptionError) throw subscriptionError;
+    const mindIds = [
+      ...new Set([
+        ...(subs ?? []).map((s) => s.mind_id),
+        ...(active ?? []).flatMap((s) =>
+          s.target_type === "project"
+            ? [s.target_id, "project:" + s.target_id]
+            : s.target_type === "persona"
+              ? ["persona:" + s.target_id]
+              : [],
+        ),
+      ]),
+    ];
     if (mindIds.length === 0) return [];
     const { data: rows, error } = await supabase
       .from("creator_updates")
@@ -76,13 +94,47 @@ export const listUnreadUpdates = createServerFn({ method: "GET" })
       .limit(50);
     if (error) throw error;
     const updateIds = (rows ?? []).map((r) => r.id);
-    const { data: reads } = await supabase
+    if (!updateIds.length) return [];
+    const { data: reads, error: readError } = await supabase
       .from("update_reads")
       .select("update_id")
       .eq("user_id", userId)
       .in("update_id", updateIds);
+    if (readError) throw readError;
     const readSet = new Set((reads ?? []).map((r) => r.update_id));
-    return (rows ?? []).filter((r) => !readSet.has(r.id));
+    const unread = (rows ?? [])
+      .filter((r) => !readSet.has(r.id))
+      .map((row) => ({
+        row,
+        link: resolveNotificationHref({
+          kind: "creator_update",
+          projectId: row.project_id,
+          mindId: row.mind_id,
+        }),
+      }));
+    async function existing(
+      table: "projects" | "creator_personas",
+      route: "/project/$id" | "/persona/$id",
+    ) {
+      const ids = unread.flatMap(({ link }) =>
+        link.to === route && link.params ? [link.params.id] : [],
+      );
+      if (!ids.length) return new Set<string>();
+      const result = await supabase.from(table).select("id").in("id", ids);
+      if (result.error) throw result.error;
+      return new Set(result.data.map((r) => r.id));
+    }
+    const [projects, personas] = await Promise.all([
+      existing("projects", "/project/$id"),
+      existing("creator_personas", "/persona/$id"),
+    ]);
+    return unread.map(({ row, link }) => ({
+      ...row,
+      targetExists:
+        link.to === "/project/$id"
+          ? projects.has(link.params.id)
+          : link.to === "/persona/$id" && personas.has(link.params.id),
+    }));
   });
 
 export const markUpdateRead = createServerFn({ method: "POST" })
