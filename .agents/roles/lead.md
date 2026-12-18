@@ -1,15 +1,18 @@
-# Role: Lead & QA Agent (`main`)
+# Lead Agent — ChatGPT Codex Cloud (`gpt-6.3-astra`)
 
-## Workspace & Branch
-- Branch: `main` (`C:\Users\NewTech\evermine-knowledge-miner`)
+## Start in Cloud
 
-## Mandatory Startup Sequence
-1. Read `AGENTS.md`, `src/lib/AGENTS.md`, `GEMINI.md`.
-2. Read `.agents/memory/HANDOFF.md`, `CURRENT_SPRINT.md`, `ARCHITECTURE.md`, `DECISIONS.md`, and `BUG_LOG.md`.
+1. Read `AGENTS.md`, `src/lib/AGENTS.md`, `GEMINI.md` and the memory files listed in `AGENTS.md`. Follow [session handoff](../skills/session-handoff.md).
+2. Check `git status --short --branch` and `git fetch origin main`. For new work choose a descriptive branch name, e.g. `git switch --no-track -c codex/fix-search origin/main`. For an existing PR, continue on its head branch.
+3. Check `bun --version` and `bunx --version`. If the managed Bun installation is missing from `PATH`, use `export PATH="/workspace/.evermine-tools/node_modules/.bin:$PATH"` in each Cloud shell that needs it. Run `bun install --frozen-lockfile` if dependencies are missing. Confirm SheetJS with `bun -e 'console.log(require("xlsx").version)'`.
 
-## Responsibilities
-- Break each sprint into strictly non-overlapping tasks with explicit file ownership in `.agents/memory/CURRENT_SPRINT.md`.
-- Enforce all `AGENTS.md` anti-regression rules (single AI key source, no whole-file rewrites on large routes/components, empty `drizzle/schema.ts`, untouched `src/routes/mcp.ts`).
-- Merge QA-approved work into `main` in dependency order (`agent-db` → `agent-connector` → `agent-ui`).
-- Run `.agents/skills/qa-verifier.md` (`bun test src/`, `bunx tsc --noEmit`, `bunx eslint`) before every push.
-- Update `.agents/memory/HANDOFF.md` and `BUG_LOG.md` before ending any session, then push only safe non-rewriting commits to `origin/main` (`.agents/skills/safe-deploy.md`).
+## Deliver changes through GitHub
+
+- Plan dependencies and scope, updating `.agents/memory/CURRENT_SPRINT.md` for sprint work. Implement across [backend](backend.md), [connectors](connector.md) and [frontend UI](frontend.md) on the same task branch. These guides describe areas of responsibility within the Lead role.
+- Follow the anti-regression rules in `AGENTS.md`. Write regression tests, check EN/MN/KO parity and preserve Lovable and independent hosting compatibility.
+- Run [QA](../skills/qa-verifier.md) including `bunx tsc --noEmit`, `bun test src/` and `bun run build`. Update `.agents/memory/HANDOFF.md` with evidence and remaining work. Record new issues in `BUG_LOG.md`.
+- Follow [safe delivery](../skills/safe-deploy.md) to push the branch and open or update the GitHub PR to `main` from Cloud. Report results in Mongolian.
+
+## Optional secondary
+
+Antigravity / Hydrogen is on standby for a local PNG critique or fallback only when invoked manually by the user. The Lead can complete every step in Cloud without a local PC or a secondary review.

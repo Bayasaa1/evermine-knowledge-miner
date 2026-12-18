@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-18 · Cloud shell setup
+
+The published Cloud checkout had Bun 1.4.5 outside the default `PATH` and lacked `node_modules/xlsx`. Use the [Cloud Lead startup steps](../roles/lead.md) in a fresh shell. The frozen install restored SheetJS 0.20.3 from the pinned CDN without changing the lockfile. An XLSX write/read check passed.
+
 ## 2026-12-17 · Public page failure distinction
 Missing entities now return route-level 404s. A deliberately failed public page backend request (/u/servererror against a local stub) returned HTTP 500 with React recovery errors at both sizes. Network-blocked SSR can reproduce the failure. Preserve the distinction between lookup failure and confirmed absence. Keys reset clock now waits for mount to avoid a hydration mismatch at minute rollover.
 
