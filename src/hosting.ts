@@ -1,5 +1,4 @@
-// Generated MCP and discovery handlers trust proxy headers on Lovable.
-// On independent builds derive both values from one trusted origin instead.
+// Generated MCP and discovery handlers trust proxy headers. Derive both from one origin.
 export function normalizeForwarding(request: Request, configuredOrigin?: string): Request {
   const origin = new URL(configuredOrigin || request.url);
   if (

@@ -14,7 +14,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - run: bun install
+        with:
+          bun-version: "1.4.5"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
       - run: bunx tsc --noEmit
       - run: bun test src/
       - run: bun run build
+        env:
+          NITRO_PRESET: cloudflare-pages
+          CF_PAGES_COMMIT_SHA: ${{ github.sha }}
+      - name: Smoke test the Pages Worker without production credentials
+        run: |
+          set -euo pipefail
+          test -s dist/_worker.js/index.js
+          test -s dist/_routes.json
+          base=http://127.0.0.1:8791
+          npx --yes wrangler@4.176.0 pages dev dist --ip 127.0.0.1 --port 8791 \
+            --binding CRON_SECRET=smoke-only > "$RUNNER_TEMP/pages.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          trap 'tail -60 "$RUNNER_TEMP/pages.log"' ERR
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 "$base/auth" -o "$RUNNER_TEMP/auth.html"
+          grep -q "Sign in to Evermind" "$RUNNER_TEMP/auth.html"
+          curl -sS "$base/api/public/health" | jq -e --arg sha "$GITHUB_SHA" \
+            '.commitSha == $sha and .authMode == "direct" and .status == "degraded"'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/api/public/cron/resume-mining")" = 401

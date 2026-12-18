@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-18 · Cloudflare Pages migration PR
+
+`codex/cloudflare-pages-release` from `origin/main` at `5fbf7cd3`. See [cutover guide](CLOUDFLARE_MIGRATION.md). Replaced the build wrapper, auth bridge, preview storage and editor reporting. Kept generated MCP routes and the standalone npm SDK. Pages is the default, with browser-only rich chat rendering and attachment parsing. The public health route reports the validated build SHA. Added GitHub Releases on main pushes, mining cron and Worker smoke CI. Local Supabase values are now ignored.
+
+Verified frozen install, `bunx tsc --noEmit`, `bun test src/` (646 passed, 6 database skips, 0 failed), default, explicit Pages and Vercel builds. Clean checkout without .env passed install, build, tests (644 passed, 8 skips) and the CI smoke script. Wrangler 4.176.0 compiled the Worker and served SSR, health (200 with a local DB stub, 503 without credentials), discovery and protected endpoints (401). Headless Chromium intercepted eight Supabase authorization requests across four simulated HTTPS origins. No provider login, live mining, deployment or DNS change. Workflow YAML, shell syntax and source ZIP checked locally. ESLint flagged 139 existing issues across seven older files (143 on base), including Prettier differences and one regex escape. New files passed formatting.
+
+Next, review CI and merge through GitHub. Configure Pages, Supabase and trusted redirects, verify real sign-ins and CPU usage, then switch DNS and schedulers. Verify the first tagged release and ZIP against health.
+
 ## 2026-12-18 · ChatGPT Codex Cloud takes the lead
 
 On `codex/cloud-lead-workflow` from `origin/main` at `347b0958`, updated `AGENTS.md`, role guides, playbooks, queue instructions, sprint context, `GEMINI.md` and README. ChatGPT Codex Cloud (`gpt-6.3-astra`) owns planning, backend, frontend UI, tests, this handoff and GitHub PRs to `main`. No local PC is required. Antigravity / Hydrogen is optional standby, manually invoked for a local PNG critique or fallback. Earlier worktree and direct-push instructions are historical.
