@@ -1,5 +1,11 @@
 # Bug Log & Known Constraints
 
+## 2026-12-18 · Home could wait indefinitely for a public feed
+
+At `06d9f41e` a stalled PostgREST read or account handle lookup kept the initial query pending. Network failures also triggered retries in both Supabase and React Query. Successful reads without playable rows left a blank canvas. The browser reads published `project_content` directly. The initial feed is independent of the auth loading flag and Pages API bindings.
+
+Bound both orders in parallel to six seconds, allow partial results and limit optional handles to 1.2 seconds. The deadline also settles SDK calls that have yet to start fetching. Keep an empty result distinct from a failed read and keep search available from SSR. Test with stalled requests, an empty array, a missing RPC and a failed read followed by a successful retry. Production connectivity, schema and RLS still require live evidence.
+
 ## 2026-12-18 · Missing Supabase URL in Pages browser build
 
 Pages runtime secrets alone left Vite without public client settings. Use the two public values in the tracked root `.env.production`. Static property access prevents Vite from bundling unrelated local project metadata. Confirm the intended URL and publishable key in `dist/assets` on rotation. Keep service credentials in runtime secrets only.

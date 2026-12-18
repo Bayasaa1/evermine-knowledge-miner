@@ -30,6 +30,7 @@ import { selectProjectEpisode } from "@/lib/episode-navigation";
 import { loadFeed, loadFeedTracks, loadProjectEpisodes, rankFeedForViewer, type FeedItem } from "@/lib/feed";
 import { readLocalInterests, readLocalSignals, writeLocalInterests, recordWatch, type FeedInterests } from "@/lib/feed-interests";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
+import { HomeFeedStatus } from "@/components/home-feed-status";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -435,12 +436,14 @@ function HomeFeed() {
   const queryClient = useQueryClient();
   const { lang } = useLang();
   const c = pickCopy(FEED_COPY, lang);
-  const { data: allItems = [], isLoading, isError, refetch } = useQuery({
+  const { data: allItems = [], isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ["home-feed"],
-    queryFn: loadFeed,
+    queryFn: ({ signal }) => loadFeed(signal),
     refetchOnWindowFocus: false,
     staleTime: 60_000,
-    retry: 2,
+    // The feed bounds each source. Avoid stacking retries or pausing forever offline.
+    networkMode: "always",
+    retry: false,
   });
   const { data: selectedEpisodes = [] } = useQuery({
     queryKey: ["search-selected-project", selectedVideo.project],
@@ -678,8 +681,15 @@ function HomeFeed() {
       )}
 
       <main className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll">
-        {isLoading && <div className="flex h-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}
-        {isError && <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-sm text-muted-foreground">Creator feed could not load.</p><button type="button" onClick={() => void refetch()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Retry</button></div>}
+        {items.length === 0 && (
+          <HomeFeedStatus
+            state={isFetching ? "loading" : isError ? "error" : "empty"}
+            onRetry={() => {
+              setUnplayable({});
+              void refetch();
+            }}
+          />
+        )}
         {items.map((base, i) => { const item = swapped[base.id] ?? base; return (
           <FeedCard
             key={`${base.id}:${item.id}`}

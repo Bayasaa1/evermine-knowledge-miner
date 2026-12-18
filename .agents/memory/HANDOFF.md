@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-18 · Signed-out Home on Pages
+
+Owner requested a direct push to `main` from `06d9f41e`. Reproduced the spinner locally with stalled Supabase reads and a blank Home with no videos. Added abortable deadlines, disabled layered feed retries and kept playable rows when one order or the optional account handle lookup fails. Added EN/MN/KO loading, empty and failure views with search and retry. No changes to credentials, RLS or Pages bindings.
+
+Verified TypeScript, Bun tests (653 passed, 6 live database skips), default build and explicit Pages build. Local Wrangler and Chromium used controlled PostgREST responses for video cards, stalls, missing handles, empty results, denied reads, offline requests and recovery. Mobile MN and KO search navigation passed. The 28 Android and desktop visual checks passed with external services stubbed. Without stubs the audit recorded 60 external network console errors and no layout violations or page exceptions. New files passed lint and formatting. Existing Prettier issues in three older files remain (410 diagnostics across the changed code, down from 419).
+
+Wrangler was unauthenticated. Cloud network policy blocked the live Pages host, the new Supabase project and external fonts. GitHub CI for the base passed, but its Pages deployment, actual anonymous responses and live database policies could not be confirmed.
+
 ## 2026-12-18 · Production Supabase build
 
 Direct push to `main` requested by the owner, based on `47b8dfc0`. Added the two public Vite values in `.env.production`, updated the Supabase ref and MCP issuer, documented Pages bindings and added a hosting regression test. Other local env files remain ignored. No Wrangler changes.

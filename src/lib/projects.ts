@@ -10,6 +10,7 @@ import { currentOwnerId, NOT_SIGNED_IN } from "@/lib/owner";
 import type { Json } from "@/integrations/supabase/types";
 import type { CreationCategory } from "@/lib/creation-category";
 import { loadAccountHandles } from "@/lib/account-handles";
+import { readFeedRows, withFeedDeadline, type FeedOrder } from "@/lib/feed-request";
 
 export type ContentKind = "VISUAL_CONTENT" | "TRAINING_ONLY";
 export type SubtitleCue = { timestamp: string; speech: string; speaker: string; role: string };
@@ -290,26 +291,43 @@ export type PublicFeedRow = Omit<ProjectContent, "timeline" | "emotion_timeline"
   project: (Pick<Project, "id" | "title" | "creator_name" | "creator_avatar_url" | "price" | "currency" | "plan_tiers" | "persona_id"> & { user_id?: string; account_handle?: string }) | null;
 };
 
-export async function listPublicVisualContentLight(limit = 200): Promise<PublicFeedRow[]> {
-  // Newest + most-watched, so strong older videos can still surface.
-  const [fresh, popular] = await Promise.all([fetchFeedRows("created_at", limit), fetchFeedRows("view_count", limit)]);
-  const seen = new Set<string>();
-  const rows = [...fresh, ...popular].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
-  const handles = await loadAccountHandles(rows.map((row) => row.project?.user_id ?? row.user_id)).catch(() => new Map<string, string>());
-  return rows.map((row) => ({
-    ...row,
-    project: row.project ? { ...row.project, ...(handles.get(row.project.user_id ?? row.user_id) ? { account_handle: handles.get(row.project.user_id ?? row.user_id)! } : {}) } : null,
-  }));
+export async function listPublicVisualContentLight(
+  limit = 200,
+  signal?: AbortSignal,
+): Promise<PublicFeedRow[]> {
+  const rows = await readFeedRows((order, request) => fetchFeedRows(order, limit, request), signal);
+  if (!rows.length) return [];
+  // Handles are optional. A slow or missing RPC must not block playable clips.
+  const owners = rows.map((row) => row.project?.user_id ?? row.user_id);
+  const handles = await withFeedDeadline(
+    (request) => loadAccountHandles(owners, request),
+    1200,
+    signal,
+  ).catch(() => new Map<string, string>());
+  if (signal?.aborted) throw signal.reason;
+  return rows.map((row) => {
+    const handle = handles.get(row.project?.user_id ?? row.user_id);
+    if (!row.project || !handle) return row;
+    return { ...row, project: { ...row.project, account_handle: handle } };
+  });
 }
 
-async function fetchFeedRows(orderBy: "created_at" | "view_count", limit: number): Promise<PublicFeedRow[]> {
+async function fetchFeedRows(
+  orderBy: FeedOrder,
+  limit: number,
+  signal: AbortSignal,
+): Promise<PublicFeedRow[]> {
   const { data, error } = await supabase
     .from("project_content")
-    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`)
+    .select(
+      `${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`,
+    )
     .eq("kind", "VISUAL_CONTENT")
     .eq("projects.published", true)
     .order(orderBy, { ascending: false, nullsFirst: false })
-    .limit(limit);
+    .limit(limit)
+    .abortSignal(signal)
+    .retry(false);
   if (error) throw error;
   const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
   return rows.map((row) => ({
