@@ -1,7 +1,7 @@
 # Evermind A–Z Deep Audit Queue
 
 > Orchestrated by `/audit` (or `шалгаад зас`) in `AGENTS.md` using `.agents/skills/deep-audit-debate.md`.
-> One domain is audited, debated, fixed, proven with tests, and reported per `/audit` run.
+> The Cloud Lead checks each open domain in order, verifies fixes with tests and reports the evidence per domain.
 
 - [x] Domain A: Security, Auth (Lovable + Direct Supabase), DB Schema, Migrations & RLS
 - [x] Domain B: Knowledge Mining Pipeline, Queues, Leases, Retries & Cron Jobs

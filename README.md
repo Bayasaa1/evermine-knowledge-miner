@@ -51,11 +51,8 @@ npm i
 npm run dev
 ```
 
-## Multi-Agent Workflow & Sync (`ever-mind.dev`)
+## Cloud development workflow
 
-This repository shares persistent memory, role boundaries, and skill playbooks across **Antigravity**, **OpenAI Codex**, and **Lovable**:
+[ChatGPT Codex Cloud (`gpt-6.3-astra`)](.agents/roles/lead.md) leads planning, implementation, UI, tests and GitHub PRs to `main`. No local PC is required. Antigravity / Hydrogen is optional standby for manually requested local PNG critiques or fallback.
 
-- **Read first on every session:** `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (plus `ARCHITECTURE.md`, `DECISIONS.md`, and `BUG_LOG.md`).
-- **Roles (`.agents/roles/`):** `lead.md` (`main`), `backend.md` (`agent-db`), `connector.md` (`agent-connector`), and `frontend.md` (`agent-ui`).
-- **Skills (`.agents/skills/`):** `supabase-db.md`, `connector-builder.md`, `fast-ui-ux.md`, `session-handoff.md`, `qa-verifier.md`, and `safe-deploy.md`.
-- **Rules:** Follow `AGENTS.md`, `src/lib/AGENTS.md`, and `GEMINI.md`. Run `bun test src/` and `bunx tsc --noEmit` before pushing to `origin/main` (which syncs to Lovable and deploys to `ever-mind.dev`).
+Start with [AGENTS.md](AGENTS.md) and the [session handoff](.agents/memory/HANDOFF.md). Run `bunx tsc --noEmit`, `bun test src/` and `bun run build` before pushing the task branch. Preserve EN/MN/KO translations, Lovable sync and [independent hosting](.agents/memory/LOVABLE_EXIT.md).

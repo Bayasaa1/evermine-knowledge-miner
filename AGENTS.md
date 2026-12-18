@@ -9,35 +9,34 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 
-## Multi-Agent & Cross-Tool Handoff (Antigravity, OpenAI Codex, Lovable)
-- Before taking any action, read `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (along with `ARCHITECTURE.md`, `DECISIONS.md`, `BUG_LOG.md`).
-- Follow your assigned role in `.agents/roles/` and playbooks in `.agents/skills/`.
-- Before ending a session, run `bun test src/` + `bunx tsc --noEmit` and update `.agents/memory/HANDOFF.md` (and `BUG_LOG.md` if needed) so the next agent resumes with zero context loss.
+## Cloud Lead and GitHub workflow
 
-## `/auto` Continuous Orchestrator Loop (triggered by `/auto` or `ажлаа хий`)
-When the user types `/auto` (or `ажлаа хий`), loop continuously through all unchecked `[astra]` and `[hydrogen]` tasks in `.agents/memory/TASK_QUEUE.md` without artificial batch limits:
-1. Run `git pull origin main`.
-2. Read `.agents/memory/TASK_QUEUE.md` and pick the next unchecked `- [ ]` task.
-3. If tagged `[human]`: do **NOT** halt the whole pipeline — skip it and continue executing any downstream `[astra]`/`[hydrogen]` tasks that do not strictly depend on it.
-4. If tagged `[astra]`: delegate implementation to `codex exec --approve-for-me` (do NOT write the code yourself).
-5. If tagged `[hydrogen]`: execute directly (UI/i18n/docs/Supabase MCP/QA/git).
-6. Run QA (`bunx tsc --noEmit`, `bun test src/`, `bun run build`). If QA fails **3 consecutive times** on the same task, log the failure in `.agents/memory/BUG_LOG.md` and **STOP**.
-7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin main`.
-8. Only valid stop conditions: (a) all remaining unchecked items in the queue are `[human]`-only (or everything is `[x]`), (b) `codex exec` returns a usage/rate-limit error, or (c) 3 consecutive QA failures on the same task. Report a concise summary in Mongolian when done.
+- **Lead Agent — ChatGPT Codex Cloud (`gpt-6.3-astra`)** plans and implements backend, database, connector and frontend UI changes, writes tests, runs QA, updates `.agents/memory/HANDOFF.md` and manages GitHub PRs directly from Cloud.
+- **Secondary — Antigravity / Hydrogen** is optional standby. Only the user invokes it manually for a local PNG critique or fallback. No task requires a local PC, a desktop CLI, a second agent or a local worktree.
+- Start with `.agents/memory/HANDOFF.md`, `CURRENT_SPRINT.md`, `ARCHITECTURE.md`, `DECISIONS.md` and `BUG_LOG.md` in the same directory. Follow `.agents/roles/lead.md`, the relevant domain guides, nested `AGENTS.md` files and `.agents/skills/` playbooks.
 
-## `/audit` Continuous Deep Audit, Debate & Auto-Fix Loop (triggered by `/audit` or `шалгаад зас`)
-When the user writes `/audit` (or `шалгаад зас`), loop automatically through **every unchecked `- [ ]` domain** in `.agents/memory/AUDIT_QUEUE.md` back-to-back without stopping between domains:
-1. Run `git pull origin main`.
-2. Pick the next unchecked `- [ ]` domain in `.agents/memory/AUDIT_QUEUE.md`.
-3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that domain (Phase 1 independent scan & experiment by Hydrogen + Astra `codex exec` -> Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus -> Phase 3 surgical fixes & proof tests -> Phase 4 `bunx tsc --noEmit`, `bun test src/`, `bun run build` verification -> `AUDIT_REPORT.md`, `BUG_LOG.md`, `AUDIT_QUEUE.md`, `HANDOFF.md` updates -> commit & `git push origin main`).
-4. Immediately continue to the next unchecked domain until all domains are `[x]` (or a valid stop condition above is reached), then give a concise Mongolian summary of what both models debated, fixed, and proved.
+### Required for every change
 
-## `/visual-audit` Visual & Responsive Self-Audit Loop
-When the user triggers `/visual-audit` or asks for UI/layout/mobile/desktop polish:
-1. Read `.agents/skills/visual-qa-loop.md` and run `bun scripts/visual-audit.mjs` against a scratch `--out` directory (outside git).
-2. Inspect `report.json` AND visually inspect the captured **Android (`360x800`)** and **Desktop (`1440x900`)** PNG screenshots directly via `read_file`.
-3. Delegate ALL code fixes to `codex exec --approve-for-me -m gpt-6.3-astra -`, then re-run `scripts/visual-audit.mjs` and re-inspect AFTER screenshots until there are **0 horizontal overflows, 0 colliding/clipped/occluded controls, 0 page errors**, and clean Desktop + Android visual hierarchy.
-4. Run `bunx tsc --noEmit`, `bun test src/`, `bun run build`, verify zero temp PNGs remain in the repo, commit, and push.
+1. Inspect the Cloud checkout, fetch `origin/main` and create a focused branch from it, or resume the existing PR branch. Preserve unrelated edits and published history.
+2. Implement and test the change directly in Cloud. Preserve EN/MN/KO i18n with matching copy keys and tests. Maintain Lovable sync and independent hosting on Cloudflare Pages and Vercel (see `.agents/memory/LOVABLE_EXIT.md`).
+3. Run `bunx tsc --noEmit`, `bun test src/` and `bun run build` plus the checks in `.agents/skills/qa-verifier.md`. Record results, skips and remaining work in `.agents/memory/HANDOFF.md` and new issues in `BUG_LOG.md`.
+4. Review the diff, commit only intended changes and push the task branch. Open or update a GitHub PR targeting `main` using `.agents/skills/safe-deploy.md`. Never push directly to `main`. Report the PR link and verification in Mongolian.
+
+## `/auto` or `ажлаа хий`
+
+Read `.agents/memory/TASK_QUEUE.md` and work through all actionable unchecked tasks in order. The Cloud Lead handles both `[astra]` and legacy `[hydrogen]` items. Skip `[human]` items and their blocked dependents, continuing with independent work.
+
+Run the required checks per task. On success, mark it `[x]`, update the handoff and commit to the PR branch. Continue without batch limits until no actionable items remain, a usage limit blocks work or the same task fails QA three consecutive times. Log repeated failures in `.agents/memory/BUG_LOG.md` and leave the failed item unchecked.
+
+## `/audit` or `шалгаад зас`
+
+Work through all unchecked domains in `.agents/memory/AUDIT_QUEUE.md` using `.agents/skills/deep-audit-debate.md`. Investigate, challenge findings against evidence, classify severity, fix confirmed issues and add proof tests. Record results per domain and follow the same QA, stop and PR rules as `/auto`.
+
+## `/visual-audit` and responsive UI changes
+
+Follow `.agents/skills/visual-qa-loop.md` in Cloud. Run `bun scripts/visual-audit.mjs` with `--out` outside the repository. Inspect `report.json` and actual Android (360×800) and desktop (1440×900) PNGs. Fix issues directly and repeat until both layouts pass visual review with zero overflows, collisions, clipped or obscured controls and page errors. Keep screenshots out of Git and complete the required checks and PR.
+
+## Application invariants
 
 - AI receives complete structured history to address the right message.
 - Call media permissions use generation guards and cancelled work cannot restart playback; this prevents streams granted after closing from surviving.

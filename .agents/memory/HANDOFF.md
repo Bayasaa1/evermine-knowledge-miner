@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-18 · ChatGPT Codex Cloud takes the lead
+
+On `codex/cloud-lead-workflow` from `origin/main` at `347b0958`, updated `AGENTS.md`, role guides, playbooks, queue instructions, sprint context, `GEMINI.md` and README. ChatGPT Codex Cloud (`gpt-6.3-astra`) owns planning, backend, frontend UI, tests, this handoff and GitHub PRs to `main`. No local PC is required. Antigravity / Hydrogen is optional standby, manually invoked for a local PNG critique or fallback. Earlier worktree and direct-push instructions are historical.
+
+The [Cloud setup note](BUG_LOG.md) covers Bun and SheetJS recovery. Baseline verification passed with `bunx tsc --noEmit`, `bun test src/` (647 passed, 6 live database tests skipped, 0 failed) and `bun run build`. EN/MN/KO parity tests passed. Both independent builds (`cloudflare-pages` and `vercel`) succeeded without deployment. ESLint ignored all 17 Markdown files. Prettier flagged existing formatting in six files with no new issues. Review the PR and GitHub CI before merging to the Lovable-connected branch.
+
 ## 2026-12-17 · Vault-to-Profile consolidation
 Consolidated standalone Vault into `/profile` (`Minds`, `Personas`, `Saved` tabs with EN/MN/KO labels, `?tab=minds|personas|saved`, `?create=persona`, `Advanced` toggle on persona management). Removed Vault entries from `src/lib/app-nav.ts`, `account-menu.tsx`, `bottom-nav.tsx`, and `settings.tsx` (`Saved` now links to `/profile?tab=saved`), and converted `/vaults` into a `/profile` redirect preserving `?tab=saved` and `?create=persona`. Updated `notification-links.ts`, `APP_FLOW_MAP.md`, `scripts/visual-audit.mjs`, and regression tests. Verified `bunx tsc --noEmit` (0), `bun test src/` (647 pass, 6 skip, 0 fail across 122 files), `bun run build` (0), and `bun scripts/visual-audit.mjs` (0 violations across 28 route/viewport checks on Android `360x800` and Desktop `1440x900`). Kept generated CRLF files restored.
 

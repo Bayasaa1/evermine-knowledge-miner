@@ -1,10 +1,16 @@
-# Sprint 1: Evolve Evermind into an Autonomous Agent Using Connectors
+# Current workflow
+
+The [Cloud Lead](../roles/lead.md) works on GitHub PR branches targeting `main`. See [HANDOFF.md](HANDOFF.md) and [TASK_QUEUE.md](TASK_QUEUE.md) for current work. The assignments, local paths and merge steps below are historical.
+
+## Archived Sprint 1 plan (2026-12-16)
+
+**Evolve Evermind into an Autonomous Agent Using Connectors**
 
 **Sprint Goal:** Turn Evermind from a single-turn Mind chat / manual Architect Co-Pilot into an owner-scoped **Autonomous Agent** capable of discovering and executing tools across external **Connectors** (outbound MCP servers, Safe Web & Webhooks, and internal Mind Vaults) with bounded multi-step reasoning, lease-safe run persistence, and strict human-in-the-loop approval for any external write/mutating action.
 
 **Date:** 2026-12-16
 **Lead & QA Branch:** `main` (`C:\Users\NewTech\evermine-knowledge-miner`)
-**Active Agent Worktrees:**
+**Original Agent Worktrees:**
 - **Backend Agent** → branch `agent-db` (`..\evermine-db`)
 - **Connector & Evermind Agent** → branch `agent-connector` (`..\evermine-connector`)
 - **Frontend Agent** → branch `agent-ui` (`..\evermine-ui`)

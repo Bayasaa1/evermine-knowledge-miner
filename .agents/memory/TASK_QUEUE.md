@@ -1,10 +1,8 @@
 # Evermind Autonomous Task Queue
 
 > Orchestrated by `/auto` (or `ажлаа хий`) in `AGENTS.md`.
-> Owners:
-> - `[astra]` — Heavy backend, DB, auth/config, or adapter engineering via `codex exec --approve-for-me`
-> - `[hydrogen]` — UI, i18n, Supabase MCP ops, docs, QA, and git commits/pushes executed directly by Antigravity
-> - `[human]` — External browser clicks, cloud dashboard logins, DNS cutover, or live account verification
+> The Cloud Lead owns all `[astra]` tasks, including UI, docs, testing and GitHub PRs. Legacy `[hydrogen]` entries record previous assignments. The Lead handles any reopened work.
+> Reserve `[human]` for user actions such as account verification, dashboard access and DNS cutover.
 
 ---
 
@@ -21,7 +19,7 @@
 
 ## Week 3 — Sprint 2: Connector Templates & Hardened Autonomous Runs
 - [ ] `[astra]` **W3.1:** Add curated Connector Templates registry (`src/lib/connectors/templates.ts`: Notion MCP, GitHub MCP, Slack Webhook, Custom REST Webhook) and harden `src/lib/connectors/registry.ts` with transient retry/backoff, strict per-call deadlines, and structured duration/error telemetry + unit tests.
-- [ ] `[hydrogen]` **W3.2:** Add one-click Connector Template picker to `src/components/connectors-hub.tsx` (EN/MN/KO translations) and update `src/components/connectors-hub.test.ts`.
+- [ ] `[astra]` **W3.2:** Add one-click Connector Template picker to `src/components/connectors-hub.tsx` (EN/MN/KO translations) and update `src/components/connectors-hub.test.ts`.
 - [ ] `[astra]` **W3.3:** Add autonomous run resume/timeout recovery helper (`stepAutonomousRun` continuation & stale lease recovery) in `src/lib/evermind-agent.server.ts` and expand `src/lib/evermind-agent.test.ts` for timeout/retry/approval persistence.
 - [ ] `[human]` **W3.4:** Live smoke test on `dev.ever-mind.dev`: connect a real external MCP server + Webhook, run a multi-step Autonomous Agent goal, and verify `waiting_approval` → Approve/Reject + Settings persistence end-to-end.
 
@@ -34,4 +32,4 @@
 ## Week 4 — Production Cutover & Lovable Exit
 - [ ] `[human]` **W4.1:** Cut over `ever-mind.dev` production DNS, Supabase OAuth redirect URLs, and production cron scheduler (`MINING_CRON_SECRET`) to the independent host and confirm zero downtime.
 - [ ] `[astra]` **W4.2:** Remove `@lovable.dev/*` packages (`package.json`, `bunfig.toml`), `src/integrations/lovable/`, `LOVABLE_*` fallbacks, and legacy `.lovable/` files once cutover is verified; confirm clean `bun install`, `bunx tsc --noEmit`, `bun test src/`, and `bun run build`.
-- [ ] `[hydrogen]` **W4.3:** Update `README.md`, `AGENTS.md`, `.agents/memory/ARCHITECTURE.md`, and `.agents/memory/HANDOFF.md` for post-Lovable independent operation and push final release commit to `main`.
+- [ ] `[astra]` **W4.3:** Update `README.md`, `AGENTS.md`, `.agents/memory/ARCHITECTURE.md`, and `.agents/memory/HANDOFF.md` for post-Lovable independent operation and open a release PR targeting `main`.
