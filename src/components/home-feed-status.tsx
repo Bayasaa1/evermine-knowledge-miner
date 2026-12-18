@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Play, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { supabaseErrorMessage } from "@/integrations/supabase/display-error";
 import { pickCopy, useLang } from "@/lib/i18n";
 
 type Props = {
   state: "loading" | "empty" | "error";
+  error: unknown;
   onRetry: () => void;
 };
 
@@ -15,7 +17,7 @@ const copy = {
     title: "Discover Evermind",
     loading: "Loading public videos…",
     empty: "No public videos are available yet. Try searching for a creator or topic.",
-    error: "We couldn’t load the videos. Check your connection and try again.",
+    error: "We couldn’t load the videos.",
     search: "Search Evermind",
     retry: "Try again",
   },
@@ -23,7 +25,7 @@ const copy = {
     title: "Evermind-ийг нээх",
     loading: "Нийтийн бичлэгүүдийг ачаалж байна…",
     empty: "Одоогоор нийтэд нээлттэй бичлэг алга. Бүтээгч эсвэл сэдвээр хайж үзээрэй.",
-    error: "Бичлэгүүдийг ачаалж чадсангүй. Холболтоо шалгаад дахин оролдоно уу.",
+    error: "Бичлэгүүдийг ачаалж чадсангүй.",
     search: "Evermind-ээс хайх",
     retry: "Дахин оролдох",
   },
@@ -31,14 +33,14 @@ const copy = {
     title: "Evermind 둘러보기",
     loading: "공개 동영상을 불러오는 중…",
     empty: "아직 공개 동영상이 없습니다. 크리에이터나 주제를 검색해 보세요.",
-    error: "동영상을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.",
+    error: "동영상을 불러오지 못했습니다.",
     search: "Evermind 검색",
     retry: "다시 시도",
   },
 } satisfies Record<"en" | "mn" | "ko", HomeCopy>;
 
 // Render a navigable Home even before hydration or when no clip is playable.
-export function HomeFeedStatus({ state, onRetry }: Props) {
+export function HomeFeedStatus({ state, error, onRetry }: Props) {
   const { lang } = useLang();
   const c = pickCopy(copy, lang);
   return (
@@ -50,6 +52,14 @@ export function HomeFeedStatus({ state, onRetry }: Props) {
       <p role="status" className="max-w-sm text-sm leading-relaxed text-white/75">
         {c[state]}
       </p>
+      {state === "error" && (
+        <p
+          role="alert"
+          className="max-w-full break-words text-sm text-red-300 [overflow-wrap:anywhere] sm:max-w-lg"
+        >
+          {supabaseErrorMessage(error)}
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap justify-center gap-3">
         <Button asChild className="min-h-11">
           <Link to="/search" search={{ q: "" }}>

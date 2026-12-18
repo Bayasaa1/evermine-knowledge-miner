@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-18 · Pages public reads and Sign in
+
+Direct push requested on main after fetching `d5673405`. Fixed reads against the Supabase-only schema, restored the MCP issuer, centralized Supabase key handling, captured Nitro bindings before forwarding, and surfaced HTTP status, error code and sanitized messages on Home and Sign in. Signed-in visitors no longer wait indefinitely for optional interests. No migration, credential or policy changes.
+
+Local QA used PGlite PostgreSQL with local Auth and Storage schema prerequisites, skipping the extension-only pg_cron/pg_net file. Inserted users as supabase_auth_admin and read published clips as anon before and after Drizzle. Chromium on Wrangler used a local HTTP adapter over those SQL queries. Verified cards in both cases, simulated 401/403 and password, signup, OTP and callback failures, and intercepted Google and Apple redirects from the Pages origin. The local health probe sent only the test service apikey. Home and Auth passed mobile and desktop geometry checks with external services stubbed.
+
+TypeScript passed, Bun reported 655 pass and 6 database skips. Default, explicit Pages and Vercel builds passed. All new files passed lint and formatting. Legacy formatting and a regex escape remain in older files. The published network policy blocked the new Supabase project and Pages domain. Production schema, key validity, provider login and actual deployment remain unverified.
+
 ## 2026-12-18 · Signed-out Home on Pages
 
 Owner requested a direct push to `main` from `06d9f41e`. Reproduced the spinner locally with stalled Supabase reads and a blank Home with no videos. Added abortable deadlines, disabled layered feed retries and kept playable rows when one order or the optional account handle lookup fails. Added EN/MN/KO loading, empty and failure views with search and retry. No changes to credentials, RLS or Pages bindings.

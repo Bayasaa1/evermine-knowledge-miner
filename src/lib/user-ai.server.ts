@@ -14,8 +14,7 @@ import { runVideoMiningModels, VIDEO_MINING_MODELS } from "@/lib/video-mining-mo
  *   2. nothing → a typed `no_credential` error the UI turns into the
  *      "paste your free Gemini key" card
  */
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
+import { requestClient } from "@/integrations/supabase/request.server";
 import type { AiRole } from "@/lib/ai-roles";
 import {
   GEMINI_DEFAULT_MODEL,
@@ -49,14 +48,7 @@ const NO_CREDENTIAL =
 /** Creates a request-scoped client that acts as the bearer-token caller (RLS as them). */
 export function callerClient(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  return createClient<Database>(
-    process.env["SUPABASE_URL"]!,
-    process.env["SUPABASE_PUBLISHABLE_KEY"]!,
-    {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-    },
-  );
+  return requestClient(token);
 }
 
 const clean = (v: unknown, max = 200): string =>

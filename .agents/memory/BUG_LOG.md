@@ -1,5 +1,11 @@
 # Bug Log & Known Constraints
 
+## 2026-12-18 · Public feed schema and authentication diagnostics
+
+Applying only `supabase/migrations` leaves category, sequence_index, thumbnail_url and plan_tiers absent from the Home projection. Local PostgreSQL reproduced SQLSTATE 42703. Use the smaller published-only projection only for missing optional columns. Never bypass RLS to make the feed work. Drizzle 0062 supplies the optional handles RPC. Drizzle 0081 leaves that grant and the anon table policies intact. Revoking direct execution of handle_new_user does not disable its existing SECURITY DEFINER trigger. Verify both migration histories and data separately during a Supabase project move.
+
+Supabase JS 2.119.2 can supply an opaque key as a bearer outside Edge Functions. The shared transport keeps API keys in apikey and user JWTs in Authorization. Nitro Pages puts bindings on the original request's runtime.cloudflare.env before the app clones it. Use the request-scoped accessor for server clients. The client must read Auth.initialize() for redirect failures. The SDK reports synthetic status 500 for redirect errors, so show the provider code and description there.
+
 ## 2026-12-18 · Home could wait indefinitely for a public feed
 
 At `06d9f41e` a stalled PostgREST read or account handle lookup kept the initial query pending. Network failures also triggered retries in both Supabase and React Query. Successful reads without playable rows left a blank canvas. The browser reads published `project_content` directly. The initial feed is independent of the auth loading flag and Pages API bindings.

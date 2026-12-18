@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { ipRateLimit } from "./lib/api-guard.server";
-import { workerContext } from "./lib/worker-context.server";
+import { requestContext, workerContext } from "./lib/worker-context.server";
 import { normalizeForwarding } from "./hosting";
 
 type ServerEntry = {
@@ -50,6 +50,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const context = requestContext(request, env, ctx);
       request = normalizeForwarding(request, process.env["PUBLIC_ORIGIN"]);
       // The /mcp route file is plugin-generated, so its per-IP limit lives here.
       if (new URL(request.url).pathname === "/mcp") {
@@ -57,10 +58,7 @@ export default {
         if (limited) return limited;
       }
       const handler = await getServerEntry();
-      const response = await workerContext.run(
-        ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined,
-        () => handler.fetch(request, env, ctx),
-      );
+      const response = await workerContext.run(context, () => handler.fetch(request, env, ctx));
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {
       console.error(error);

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Mail, Sparkles, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
+import { supabaseErrorMessage } from "@/integrations/supabase/display-error";
 import { supabase } from "@/integrations/supabase/client";
 import { buildOAuthRedirectUrl, sanitizeNext } from "@/auth-mode";
 import { useAuth } from "@/hooks/use-auth";
@@ -134,7 +135,26 @@ function AuthPage() {
   const { lang } = useLang();
   const c = pickCopy(AUTH_COPY, lang);
   const navigate = useNavigate();
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, sessionError } = useAuth();
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    if (sessionError) setFailure(supabaseErrorMessage(sessionError));
+  }, [sessionError]);
+
+  useEffect(() => {
+    // getSession() alone discards errors returned while handling OAuth and email callbacks.
+    let alive = true;
+    const report = (error: unknown) => {
+      if (alive && error) setFailure(supabaseErrorMessage(error));
+    };
+    void supabase.auth
+      .initialize()
+      .then(({ error }) => report(error))
+      .catch(report);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -143,7 +163,9 @@ function AuthPage() {
   const [sent, setSent] = useState<null | "magic" | "confirm">(null);
 
   const next =
-    typeof window !== "undefined" ? sanitizeNext(new URLSearchParams(window.location.search).get("next")) : "/";
+    typeof window !== "undefined"
+      ? sanitizeNext(new URLSearchParams(window.location.search).get("next"))
+      : "/";
   // Preserve the page the visitor was heading to (e.g. an app-connection consent
   // screen) across provider round-trips and emailed links.
   const returnUrl =
@@ -155,38 +177,55 @@ function AuthPage() {
   useEffect(() => {
     if (loading || !isAuthenticated) return;
     let cancelled = false;
+    // Optional preferences must not keep an already authenticated visitor at Sign in.
+    const timer = setTimeout(() => {
+      cancelled = true;
+      void navigate({ to: next, replace: true });
+    }, 5000);
     loadFeedInterests()
       .then((remote) => {
         if (cancelled) return;
-        if (remote && remote.tags.length) { writeLocalInterests(remote.tags); void navigate({ to: next, replace: true }); }
-        else setPickInterests(true);
+        clearTimeout(timer);
+        if (remote && remote.tags.length) {
+          writeLocalInterests(remote.tags);
+          void navigate({ to: next, replace: true });
+        } else setPickInterests(true);
       })
-      .catch(() => { if (!cancelled) void navigate({ to: next, replace: true }); });
-    return () => { cancelled = true; };
+      .catch((error) => {
+        if (cancelled) return;
+        clearTimeout(timer);
+        toast.error(supabaseErrorMessage(error));
+        void navigate({ to: next, replace: true });
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [loading, isAuthenticated, navigate, next]);
   const finishInterests = (tags: string[] | null) => {
     setPickInterests(false);
     if (tags && tags.length) {
       writeLocalInterests(tags);
-      void saveFeedInterests({ data: { tags } }).catch(() => undefined);
+      void saveFeedInterests({ data: { tags } }).catch((error) =>
+        toast.error(supabaseErrorMessage(error)),
+      );
     }
     void navigate({ to: next, replace: true });
   };
 
   const social = async (provider: "google" | "apple") => {
+    setFailure("");
     setBusy(provider);
     try {
       const result = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo: returnUrl },
       });
-      if (result.error) {
-        toast.error(c.errProvider(provider === "google" ? "Google" : "Apple"), {
-          description: result.error.message,
-        });
-      }
+      if (result.error) throw result.error;
     } catch (err) {
-      toast.error(c.errSignin, { description: err instanceof Error ? err.message : String(err) });
+      setFailure(
+        supabaseErrorMessage(err) || c.errProvider(provider === "google" ? "Google" : "Apple"),
+      );
     } finally {
       setBusy(null);
     }
@@ -195,6 +234,7 @@ function AuthPage() {
   const submitEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    setFailure("");
     setBusy("email");
     try {
       if (mode === "magic") {
@@ -224,9 +264,7 @@ function AuthPage() {
         if (error) throw error;
       }
     } catch (err) {
-      toast.error(c.errAuth, {
-        description: err instanceof Error ? err.message : String(err),
-      });
+      setFailure(supabaseErrorMessage(err) || c.errAuth);
     } finally {
       setBusy(null);
     }
@@ -255,6 +293,16 @@ function AuthPage() {
               <p className="text-xs text-muted-foreground">{c.tagline}</p>
             </div>
           </div>
+
+          {failure && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm [overflow-wrap:anywhere]"
+            >
+              <strong className="block">{c.errSignin}</strong>
+              {failure}
+            </p>
+          )}
 
           {sent ? (
             <div className="space-y-4 text-center">
@@ -348,7 +396,7 @@ function AuthPage() {
                   <input
                     type="password"
                     required
-                    minLength={6}
+                    minLength={mode === "signup" ? 6 : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={c.passwordPlaceholder}

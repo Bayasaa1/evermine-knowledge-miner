@@ -22,6 +22,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { THEME_BOOT_SCRIPT } from "@/hooks/use-theme";
 import { supabase } from "@/integrations/supabase/client";
+import { supabaseErrorMessage } from "@/integrations/supabase/display-error";
 import {
   setLocalScope,
   markScopeResolved,
@@ -208,7 +209,14 @@ function RootComponent() {
     // Remove the pre-isolation shared key vault that used to be visible to every
     // account on this device.
     void purgeLegacyKeyVaults();
-    void supabase.auth.getSession().then(({ data }) => {
+    // A rejected session read is not evidence of sign-out. Leave local data untouched.
+    const sessionFailed = (error: unknown) => {
+      console.warn("Supabase session", supabaseErrorMessage(error));
+      setImageAccount({ userId: null, ready: true });
+      markScopeResolved();
+    };
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) return sessionFailed(error);
       setImageAccount({ userId: data.session?.user.id ?? null, ready: true });
       // No valid session on boot → wipe any leftover session state immediately.
       if (!data.session?.user) {
@@ -222,7 +230,7 @@ function RootComponent() {
       }
       setLocalScope(data.session.user.id);
       markScopeResolved();
-    });
+    }, sessionFailed);
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       const nextId = session?.user.id ?? null;

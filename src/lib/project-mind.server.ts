@@ -1,5 +1,6 @@
 import { isValidUuid } from "./mind-id";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { requestClient } from "@/integrations/supabase/request.server";
 import type { Database } from "@/integrations/supabase/types";
 
 export type MindPhrase = {
@@ -357,12 +358,7 @@ export async function getPublicProjectMind(mindId: string): Promise<PublicProjec
   if (!mindId.startsWith("project:")) return null;
   const projectId = mindId.slice("project:".length);
   if (!isValidUuid(projectId)) return null;
-  const url = process.env["SUPABASE_URL"];
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  if (!url || !key) return null;
-  const client = createClient<Database>(url, key, {
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
+  const client = requestClient();
   const { data, error } = await client
     .from("projects")
     .select("id,user_id,title,description,creator_name,project_content!inner(title,description,tags,transcript,kind,created_at)")

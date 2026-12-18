@@ -436,7 +436,14 @@ function HomeFeed() {
   const queryClient = useQueryClient();
   const { lang } = useLang();
   const c = pickCopy(FEED_COPY, lang);
-  const { data: allItems = [], isLoading, isFetching, isError, refetch } = useQuery({
+  const {
+    data: allItems = [],
+    isLoading,
+    isFetching,
+    isError,
+    error: feedError,
+    refetch,
+  } = useQuery({
     queryKey: ["home-feed"],
     queryFn: ({ signal }) => loadFeed(signal),
     refetchOnWindowFocus: false,
@@ -683,6 +690,7 @@ function HomeFeed() {
       <main className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll">
         {items.length === 0 && (
           <HomeFeedStatus
+            error={feedError}
             state={isFetching ? "loading" : isError ? "error" : "empty"}
             onRetry={() => {
               setUnplayable({});

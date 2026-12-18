@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { createClient } from "@supabase/supabase-js";
+import { requestClient } from "@/integrations/supabase/request.server";
 import { guardApi } from "@/lib/api-guard.server";
 import { mindDatabaseId } from "@/lib/mind-id";
 import { builtinOperator, operatorLens } from "@/lib/operator-mind";
@@ -292,16 +292,10 @@ function replyLanguageRule(history: ChatMsg[], uiLang: LangCode): string {
 }
 
 function createUserSupabase(request: Request) {
-  const url = process.env["SUPABASE_URL"];
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-  if (!url || !key) return null;
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  return createClient(url, key, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
-  });
+  return requestClient(token);
 }
 
 async function loadBrainContext(
