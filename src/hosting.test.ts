@@ -15,9 +15,8 @@ test("independent environment documents only blank values and public browser key
     [
       ...publicKeys,
       ...publicKeys.map((key) => "VITE_" + key),
-      "VITE_DIRECT_SUPABASE_AUTH",
       "SUPABASE_SERVICE_ROLE_KEY",
-      "MINING_CRON_SECRET",
+      "CRON_SECRET",
       "DATABASE_URL",
       "NITRO_PRESET",
       "PUBLIC_ORIGIN",
@@ -27,16 +26,17 @@ test("independent environment documents only blank values and public browser key
   );
 });
 
-test("host builds opt into Nitro without changing the default worker entry", () => {
+test("Pages serves the Nitro Worker by default and Vercel retains its preset", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.equal(vercel.build.env.NITRO_PRESET, "vercel");
   assert.equal(vercel.buildCommand, "bun run build");
   assert.equal(vercel.outputDirectory, undefined);
   const worker = read("wrangler.toml");
   assert.match(worker, /NITRO_PRESET=cloudflare-pages bun run build/);
-  assert.match(worker, /wrangler pages deploy dist/);
+  assert.match(worker, /pages_build_output_dir = "\.\/dist"/);
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
-  assert.doesNotMatch(worker, /^\s*(main|pages_build_output_dir|name|route)\s*=/m);
+  assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
+  assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-pages"/);
   assert.match(read("vite.config.ts"), /server: \{ entry: "server" \}/);
 });
 

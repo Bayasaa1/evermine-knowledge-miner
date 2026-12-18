@@ -34,7 +34,6 @@ import { clearTranslationCache } from "@/lib/dynamic-translate";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { installGlobalErrorInterceptors } from "@/lib/error-capture";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 
 const ROOT_COPY = {
@@ -93,9 +92,6 @@ const ErrorComponent: ErrorRouteComponent = ({ error, reset }) => {
   const router = useRouter();
   const { lang } = useLang();
   const c = pickCopy(ROOT_COPY, lang);
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">

@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-18 · Pages Worker size and HTTP 500
+
+The prior Pages output exceeded the 3 MiB Free limit with editor grammars and document readers in SSR. Keep those imports browser-only. With Nitro 3.0.260603-beta minifying the Worker renamed `createRequire` before the Cloudflare compatibility plugin could guard `import.meta.url`. Wrangler then returned 500 on every dynamic route. Leave Nitro minification off and keep the CI runtime check. Current Worker modules total about 1.76 MiB individually gzipped. Production CPU and subrequest budgets still need staging measurements.
+
 ## 2026-12-18 · Cloud shell setup
 
 The published Cloud checkout had Bun 1.4.5 outside the default `PATH` and lacked `node_modules/xlsx`. Use the [Cloud Lead startup steps](../roles/lead.md) in a fresh shell. The frozen install restored SheetJS 0.20.3 from the pinned CDN without changing the lockfile. An XLSX write/read check passed.

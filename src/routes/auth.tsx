@@ -4,7 +4,7 @@ import { Loader2, Mail, Sparkles, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import { buildOAuthRedirectUrl, isDirectSupabaseAuth, sanitizeNext } from "@/auth-mode";
+import { buildOAuthRedirectUrl, sanitizeNext } from "@/auth-mode";
 import { useAuth } from "@/hooks/use-auth";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
@@ -146,7 +146,8 @@ function AuthPage() {
     typeof window !== "undefined" ? sanitizeNext(new URLSearchParams(window.location.search).get("next")) : "/";
   // Preserve the page the visitor was heading to (e.g. an app-connection consent
   // screen) across provider round-trips and emailed links.
-  const returnUrl = typeof window !== "undefined" ? `${window.location.origin}${next}` : "/";
+  const returnUrl =
+    typeof window !== "undefined" ? buildOAuthRedirectUrl(window.location.origin, next) : "/";
 
   // Step 2 of registration: first-time accounts (no saved interests) pick
   // feed interests before landing; "Skip" always continues.
@@ -175,22 +176,15 @@ function AuthPage() {
   const social = async (provider: "google" | "apple") => {
     setBusy(provider);
     try {
-      const direct = isDirectSupabaseAuth(import.meta.env["VITE_DIRECT_SUPABASE_AUTH"]);
-      const oauthUrl = buildOAuthRedirectUrl(window.location.origin, next, direct);
-      const result = direct
-        ? await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: oauthUrl } })
-        : await (await import("@/integrations/lovable/index")).lovable.auth.signInWithOAuth(provider, {
-            redirect_uri: oauthUrl,
-          });
+      const result = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: returnUrl },
+      });
       if (result.error) {
         toast.error(c.errProvider(provider === "google" ? "Google" : "Apple"), {
           description: result.error.message,
         });
-        setBusy(null);
-        return;
       }
-      if (direct || ("redirected" in result && result.redirected)) return;
-      void navigate({ to: next, replace: true });
     } catch (err) {
       toast.error(c.errSignin, { description: err instanceof Error ? err.message : String(err) });
     } finally {

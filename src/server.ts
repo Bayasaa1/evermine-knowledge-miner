@@ -6,8 +6,6 @@ import { ipRateLimit } from "./lib/api-guard.server";
 import { workerContext } from "./lib/worker-context.server";
 import { normalizeForwarding } from "./hosting";
 
-declare const __INDEPENDENT_HOST__: boolean;
-
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
@@ -52,9 +50,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      if (__INDEPENDENT_HOST__) {
-        request = normalizeForwarding(request, process.env["PUBLIC_ORIGIN"]);
-      }
+      request = normalizeForwarding(request, process.env["PUBLIC_ORIGIN"]);
       // The /mcp route file is plugin-generated, so its per-IP limit lives here.
       if (new URL(request.url).pathname === "/mcp") {
         const limited = ipRateLimit(request, "mcp", 60);

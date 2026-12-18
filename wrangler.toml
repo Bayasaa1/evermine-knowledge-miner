@@ -1,6 +1,5 @@
-# Pages build command: NITRO_PRESET=cloudflare-pages bun run build
-# Set Pages output to dist in the dashboard or run wrangler pages deploy dist.
-# Nitro also merges this file into Lovable's module config. Keep Pages-only
-# output fields, project names, routes and bindings out of the shared config.
-compatibility_date = "2026-12-16"
+# Match the Pages project slug. Build with NITRO_PRESET=cloudflare-pages bun run build
+name = "evermind"
+pages_build_output_dir = "./dist"
+compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]

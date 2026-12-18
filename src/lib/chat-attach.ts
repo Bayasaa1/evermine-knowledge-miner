@@ -32,6 +32,8 @@ function kindOf(file: File): "image" | "audio" | "video" | "pdf" | "word" | "exc
 }
 
 export async function readAttachment(file: File): Promise<string> {
+  // The document readers run on the device and must stay out of the Pages Worker.
+  if (import.meta.env.SSR) throw new Error("Attachments require a browser");
   const kind = kindOf(file);
   if (!kind) throw new Error("This file type is not supported.");
   if (file.size > 15 * 1024 * 1024) throw new Error("File is larger than 15 MB.");
