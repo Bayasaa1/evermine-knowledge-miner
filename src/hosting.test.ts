@@ -26,6 +26,18 @@ test("independent environment documents only blank values and public browser key
   );
 });
 
+test("production ships only the public Supabase URL and publishable key", () => {
+  const lines = read(".env.production").trim().split(/\r?\n/);
+  const project = /^project_id = "([a-z0-9]+)"/m.exec(read("supabase/config.toml"))?.[1];
+  assert.ok(project);
+  assert.equal(lines.length, 2);
+  assert.ok(lines.includes(`VITE_SUPABASE_URL=https://${project}.supabase.co`));
+  assert.ok(
+    lines.some((line) => /^VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_[\w-]+$/.test(line)),
+  );
+  assert.doesNotMatch(read("wrangler.toml"), /^\s*(VITE_)?SUPABASE_\w+\s*=/m);
+});
+
 test("Pages serves the Nitro Worker by default and Vercel retains its preset", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.equal(vercel.build.env.NITRO_PRESET, "vercel");

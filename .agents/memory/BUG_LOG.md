@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-18 · Missing Supabase URL in Pages browser build
+
+Pages runtime secrets alone left Vite without public client settings. Use the two public values in the tracked root `.env.production`. Static property access prevents Vite from bundling unrelated local project metadata. Confirm the intended URL and publishable key in `dist/assets` on rotation. Keep service credentials in runtime secrets only.
+
 ## 2026-12-18 · Pages Worker size and HTTP 500
 
 The prior Pages output exceeded the 3 MiB Free limit with editor grammars and document readers in SSR. Keep those imports browser-only. With Nitro 3.0.260603-beta minifying the Worker renamed `createRequire` before the Cloudflare compatibility plugin could guard `import.meta.url`. Wrangler then returned 500 on every dynamic route. Leave Nitro minification off and keep the CI runtime check. Current Worker modules total about 1.76 MiB individually gzipped. Production CPU and subrequest budgets still need staging measurements.

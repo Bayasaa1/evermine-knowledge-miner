@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-18 · Production Supabase build
+
+Direct push to `main` requested by the owner, based on `47b8dfc0`. Added the two public Vite values in `.env.production`, updated the Supabase ref and MCP issuer, documented Pages bindings and added a hosting regression test. Other local env files remain ignored. No Wrangler changes.
+
+Verified the default build without a local .env, explicit Pages build with a stale local .env and Vercel build. Both Pages bundles contain the exact URL and publishable key with no stale ID in 507 client JS files or the Worker. Chromium against local Wrangler exercised Google and Apple redirects to the new project and MCP discovery. No live provider sign-in. TypeScript, ESLint and Prettier on modified code passed. Bun tests passed 647 with 6 live DB skips. Verify the deployment after the GitHub push.
+
 ## 2026-12-18 · Cloudflare Pages migration PR
 
 `codex/cloudflare-pages-release` from `origin/main` at `5fbf7cd3`. See [cutover guide](CLOUDFLARE_MIGRATION.md). Replaced the build wrapper, auth bridge, preview storage and editor reporting. Kept generated MCP routes and the standalone npm SDK. Pages is the default, with browser-only rich chat rendering and attachment parsing. The public health route reports the validated build SHA. Added GitHub Releases on main pushes, mining cron and Worker smoke CI. Local Supabase values are now ignored.

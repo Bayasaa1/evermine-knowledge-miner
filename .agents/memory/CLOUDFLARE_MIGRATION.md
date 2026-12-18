@@ -22,15 +22,15 @@ The date enables Node compatibility v2 and population of `process.env`. Nitro em
 
 Keep the existing Supabase project if you control its dashboard, billing, Auth providers, backups and service keys independently. Otherwise migrate Postgres, Auth users, RLS, functions, Storage buckets and objects to a project you own before disconnecting. Rehearse the restore, compare counts and permissions, and freeze writes for the final sync. Never apply the migration history twice. Use `DATABASE_URL` only for separate migration jobs.
 
-Copy names from `.env.example`. Set them separately in Pages **Settings → Variables and Secrets** for production and preview. Redeploy after changes. Use an isolated staging project for previews. Never give untrusted PR code production credentials.
+Vite reads the two public browser values from the tracked root `.env.production` during `bun run build`. Runtime secrets alone cannot supply them. Keep the existing Pages secret bindings and avoid duplicate `[vars]` in `wrangler.toml`. Set server values in Pages **Settings → Variables and Secrets**. For previews, override both public build values and server bindings with an isolated staging project. Never give untrusted PR code production credentials. Redeploy after changes.
 
-| Where                          | Names                                                                            | Purpose                                                                                                        |
-| ------------------------------ | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Public build variables         | `VITE_SUPABASE_PROJECT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Project ref for MCP, project URL and publishable key for the browser                                           |
-| Server variables               | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`                                       | Same project and public key as the build                                                                       |
-| Encrypted server secrets       | `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`                                       | Admin client and mining authorization. Omit the mining secret on previews unless testing with a separate value |
-| Optional server variables      | `SUPABASE_PROJECT_ID`, `PUBLIC_ORIGIN`                                           | Project ref for tooling and canonical HTTPS origin for MCP. Leave the origin unset for per-host discovery      |
-| Automatic Pages build metadata | `CF_PAGES_COMMIT_SHA`                                                            | Git SHA embedded in health. Leave it under Pages control                                                       |
+| Where                          | Names                                                | Purpose                                                                                                        |
+| ------------------------------ | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Public build variables         | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Project URL and browser key. MCP derives the issuer from this URL                                              |
+| Server variables               | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`           | Same project and public key as the build                                                                       |
+| Encrypted server secrets       | `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`           | Admin client and mining authorization. Omit the mining secret on previews unless testing with a separate value |
+| Optional server variables      | `SUPABASE_PROJECT_ID`, `PUBLIC_ORIGIN`               | Project ref for tooling and canonical HTTPS origin for MCP. Leave the origin unset for per-host discovery      |
+| Automatic Pages build metadata | `CF_PAGES_COMMIT_SHA`                                | Git SHA embedded in health. Leave it under Pages control                                                       |
 
 Keep secrets out of Git, build logs and all `VITE_*` names. Local `.env` and `.dev.vars` are ignored. The app uses native Supabase OAuth on every host. No bridge flag or editor credentials are required. The pinned MCP npm package runs locally against Supabase. Its generated routes and existing `/.lovable/oauth/consent` path support existing MCP clients.
 
