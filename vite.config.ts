@@ -17,7 +17,8 @@ if (process.platform === "win32" && typeof resolveMcpConfig === "function") {
   };
 }
 
-const preset = process.env["NITRO_PRESET"] || "cloudflare-pages";
+// Lovable needs a server entry; independent hosts select their own preset.
+const preset = process.env["NITRO_PRESET"] || "cloudflare-module";
 const sha = process.env["CF_PAGES_COMMIT_SHA"] ?? "";
 
 export default defineConfig(({ command }) => ({

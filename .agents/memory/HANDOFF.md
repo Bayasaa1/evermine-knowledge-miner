@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-19 · Restore Lovable publish output
+
+Publishing failed with DEPLOY_UNSERVABLE_BUNDLE: the default Nitro Pages preset emitted `_worker.js` instead of the server module Lovable expects. Changed only the default to `cloudflare-module`; explicit `NITRO_PRESET=cloudflare-pages` and `vercel` remain supported. Updated the hosting regression test. All 663 tests passed, automatic compilation passed, and all three production builds passed. Default emits `.output/server/index.mjs`; Pages emits `dist/_worker.js/index.js`; Vercel emits `.vercel/output/config.json`. No UI, application logic, database, credentials or provider settings changed. Publishing is being retried through Lovable; no GitHub branch operations are available in this managed checkout.
+
 ## 2026-12-19 · Admin-only external connectors (security finding)
 
 Deep-scan finding: any signed-in user could save an HTTPS endpoint and make the server call it via `POST /api/connectors action=test`. `user_connectors` held 0 rows, so the owner-selected rule was applied without affecting anyone: `canUseExternalConnectors` (active admin, not banned, fails closed) now gates create, update, the diagnostic read and agent execution reads, so rows inserted straight through RLS are never executed. Non-admins get 403 on create/update. Proof: `src/lib/connectors-admin-only.test.ts`. `bun test src/` 663 pass, 0 fail; preview build OK. No migration, no UI change.

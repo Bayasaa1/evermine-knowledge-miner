@@ -38,7 +38,7 @@ test("production ships only the public Supabase URL and publishable key", () => 
   assert.doesNotMatch(read("wrangler.toml"), /^\s*(VITE_)?SUPABASE_\w+\s*=/m);
 });
 
-test("Pages serves the Nitro Worker by default and Vercel retains its preset", () => {
+test("Lovable defaults to a server module while Pages and Vercel retain explicit presets", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.equal(vercel.build.env.NITRO_PRESET, "vercel");
   assert.equal(vercel.buildCommand, "bun run build");
@@ -48,7 +48,7 @@ test("Pages serves the Nitro Worker by default and Vercel retains its preset", (
   assert.match(worker, /pages_build_output_dir = "\.\/dist"/);
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
   assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
-  assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-pages"/);
+  assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-module"/);
   assert.match(read("vite.config.ts"), /server: \{ entry: "server" \}/);
 });
 
