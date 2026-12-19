@@ -1,6 +1,6 @@
 ## 2026-12-19 · Lovable publish output mismatch — fixed
 
-The default `cloudflare-pages` Nitro preset produced a Pages Worker, which Lovable rejected as having no SSR entry or root index.html. Restored default `cloudflare-module`, retaining explicit independent hosting presets. Verified default server entry, Pages Worker entry, Vercel output, and 663 passing tests. Publish retry pending.
+The default `cloudflare-pages` Nitro preset produced a Pages Worker, which Lovable rejected as having no SSR entry or root index.html. Restored default `cloudflare-module` with explicit `dist/server` and `dist/client` output, retaining independent hosting presets. The first retry revealed Lovable also requires the root `dist/` directory; fixed and verified. Verified default server entry, Pages Worker entry, Vercel output, and 663 passing tests. Lovable accepted the publish retry; completion remains unconfirmed.
 
 # Bug Log & Known Constraints
 

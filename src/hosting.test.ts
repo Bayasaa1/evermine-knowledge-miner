@@ -49,6 +49,11 @@ test("Lovable defaults to a server module while Pages and Vercel retain explicit
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
   assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
   assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-module"/);
+  assert.match(read("vite.config.ts"), /preset === "cloudflare-module"/);
+  assert.match(
+    read("vite.config.ts"),
+    /dir: "dist", serverDir: "dist\/server", publicDir: "dist\/client"/,
+  );
   assert.match(read("vite.config.ts"), /server: \{ entry: "server" \}/);
 });
 

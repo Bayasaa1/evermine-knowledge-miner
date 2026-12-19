@@ -41,6 +41,9 @@ export default defineConfig(({ command }) => ({
     command === "build" &&
       nitro({
         preset,
+        ...(preset === "cloudflare-module"
+          ? { output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" } }
+          : {}),
         // Nitro guards createRequire(import.meta.url) by name on workerd.
         minify: false,
         cloudflare: {

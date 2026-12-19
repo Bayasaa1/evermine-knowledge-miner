@@ -2,7 +2,7 @@
 
 ## 2026-12-19 · Restore Lovable publish output
 
-Publishing failed with DEPLOY_UNSERVABLE_BUNDLE: the default Nitro Pages preset emitted `_worker.js` instead of the server module Lovable expects. Changed only the default to `cloudflare-module`; explicit `NITRO_PRESET=cloudflare-pages` and `vercel` remain supported. Updated the hosting regression test. All 663 tests passed, automatic compilation passed, and all three production builds passed. Default emits `.output/server/index.mjs`; Pages emits `dist/_worker.js/index.js`; Vercel emits `.vercel/output/config.json`. No UI, application logic, database, credentials or provider settings changed. Publishing is being retried through Lovable; no GitHub branch operations are available in this managed checkout.
+Publishing failed with DEPLOY_UNSERVABLE_BUNDLE: the default Nitro Pages preset emitted `_worker.js` instead of the server module Lovable expects. Changed only the default to `cloudflare-module`; explicit `NITRO_PRESET=cloudflare-pages` and `vercel` remain supported. Updated the hosting regression test. All 663 tests passed, automatic compilation passed, and all three production builds passed. Lovable also requires `dist/`, so the module preset explicitly emits `dist/server/index.mjs` and `dist/client/assets`; Pages emits `dist/_worker.js/index.js`; Vercel emits `.vercel/output/config.json`. No UI, application logic, database, credentials or provider settings changed. Lovable accepted the publish request for https://ever-mind.dev; deployment completion is not yet confirmed. No GitHub branch operations are available in this managed checkout.
 
 ## 2026-12-19 · Admin-only external connectors (security finding)
 
