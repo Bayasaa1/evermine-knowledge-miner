@@ -1,5 +1,11 @@
 # Bug Log & Known Constraints
 
+## 2026-12-19 · Mobile player layout regression
+
+Commit `17e5bc45` applied dark circular action backgrounds, tighter vertical gaps and narrower caption space across phones. The earlier label also used `truncate`. The Home wrapper added 7rem of scroll after a full-height feed, while the root used a viewport minimum that could exceed the visible page with browser controls open.
+
+Use `5d1f7833` as the iOS Safari reference. Keep screen sizing, video positioning and control styles in each platform's own feed view and CSS module. A wide clip is centered at 16:9 on Safari and a portrait clip starts at the top. On series cards the range input's inline baseline overlapped the episode buttons by 4px in Chromium. Block layout removes that overlap without changing either anchor.
+
 ## 2026-12-18 · Public feed schema and authentication diagnostics
 
 Applying only `supabase/migrations` leaves category, sequence_index, thumbnail_url and plan_tiers absent from the Home projection. Local PostgreSQL reproduced SQLSTATE 42703. Use the smaller published-only projection only for missing optional columns. Never bypass RLS to make the feed work. Drizzle 0062 supplies the optional handles RPC. Drizzle 0081 leaves that grant and the anon table policies intact. Revoking direct execution of handle_new_user does not disable its existing SECURITY DEFINER trigger. Verify both migration histories and data separately during a Supabase project move.

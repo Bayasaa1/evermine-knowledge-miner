@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-19 · Separate Safari and Android Home players
+
+The last revision before the mobile control changes was `5d1f7833`, parent of `17e5bc45`. The later Android audit did not change the player. `src/hooks/use-feed-platform.ts` selects the viewport and card pair. Keep platform adjustments in `src/components/feed/FeedSafari.tsx` and `FeedSafari.module.css` or `FeedAndroid.tsx` and `FeedAndroid.module.css`. Desktop has its own view. `useFeedCard` in `src/routes/index.tsx` keeps the shared playback, captions, episode selection, action callbacks and stateful controls. No changes to credentials, data access or deployment settings.
+
+TypeScript and the Pages build passed. Bun ran 664 passing tests including seven new checks, with six database tests skipped. The new files pass Prettier and ESLint. Full checks still flag only formatting on unchanged lines in the two existing routes. The baseline had 338 formatting findings and now has 92.
+
+Local Wrangler browser tests used Chromium, intercepted external services, a generated MP4 and fixture metadata. Checked mobile EN/MN/KO, resizing to 590px height with the same player, centered wide frames, portrait playback, unclipped labels, transparent buttons, mute, Like, captions and the comment sheet. The visual audit reported zero violations across 28 Android and desktop cases. Checked episode selection and bottom navigation with a 34px system inset. The final series test measured 2px clearance between the iOS episode targets and seek input, and 12px on Android. Playwright WebKit download returned HTTP 403. Native iOS Safari and physical Android devices remain unverified.
+
 ## 2026-12-19 · Admin-only external connectors (security finding)
 
 Deep-scan finding: any signed-in user could save an HTTPS endpoint and make the server call it via `POST /api/connectors action=test`. `user_connectors` held 0 rows, so the owner-selected rule was applied without affecting anyone: `canUseExternalConnectors` (active admin, not banned, fails closed) now gates create, update, the diagnostic read and agent execution reads, so rows inserted straight through RLS are never executed. Non-admins get 403 on create/update. Proof: `src/lib/connectors-admin-only.test.ts`. `bun test src/` 663 pass, 0 fail; preview build OK. No migration, no UI change.
