@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   BACKUP_EXCLUDED,
+  BACKUP_BUCKETS,
   BACKUP_MAX_PAGE,
   BACKUP_TABLES,
   backupTable,
@@ -46,6 +47,13 @@ test("page size shrinks for heavy pages, grows for light ones and never reaches 
 
 test("a table is complete only when the rows written match a full count", () => {
   assert.equal(tableComplete(737, 737, 737), true);
-  assert.equal(tableComplete(738, 737, 738), true);
+  assert.equal(tableComplete(738, 737, 738), false);
+  assert.equal(tableComplete(737, 737, 738), false);
   assert.equal(tableComplete(700, 737, 737), false);
+});
+
+test("backup discovery includes the supported legacy private video bucket", () => {
+  assert.ok(BACKUP_BUCKETS.includes("user_media"));
+  assert.ok(BACKUP_BUCKETS.includes("creator-videos"));
+  assert.ok(BACKUP_BUCKETS.includes("room-media"));
 });

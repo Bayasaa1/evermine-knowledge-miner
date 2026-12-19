@@ -67,7 +67,7 @@ export const BACKUP_EXCLUDED = [
   "mind_payment_orders",
 ] as const;
 
-export const BACKUP_BUCKETS = ["creator-videos", "user-media", "room-media"] as const;
+export const BACKUP_BUCKETS = ["creator-videos", "user-media", "room-media", "user_media"] as const;
 export type BackupBucket = (typeof BACKUP_BUCKETS)[number];
 
 export const BACKUP_MAX_PAGE = 1000;
@@ -90,9 +90,9 @@ export function nextPageLimit(limit: number, bytes: number): number {
 }
 
 /**
- * A table is complete when the rows written match a full count taken either
- * before or after reading it (rows can be added while mining is running).
+ * A table is complete only when both full counts and the exported total agree.
+ * A changing count requires another export, never a partial success.
  */
 export function tableComplete(exported: number, countBefore: number, countAfter: number): boolean {
-  return exported === countBefore || exported === countAfter;
+  return exported === countBefore && exported === countAfter;
 }

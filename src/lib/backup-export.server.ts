@@ -106,6 +106,13 @@ export type BackupFile = {
 
 /** Every stored file under the caller's own folders, with a download link. */
 export async function listBackupFiles(userId: string, bucket: BackupBucket): Promise<BackupFile[]> {
+  // The legacy fallback is optional, but an access/network failure is not
+  // evidence of absence. Only skip it after successful bucket discovery.
+  if (bucket === "user_media") {
+    const { data, error } = await supabaseAdmin.storage.listBuckets();
+    if (error || !data) throw new BackupError("Could not discover legacy video storage.");
+    if (!data.some((entry) => entry.id === bucket)) return [];
+  }
   const storage = supabaseAdmin.storage.from(bucket);
   const folders =
     bucket === "room-media"
