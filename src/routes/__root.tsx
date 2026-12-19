@@ -193,6 +193,7 @@ function RootComponent() {
   const { lang } = useLang();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const shellHeight = pathname === "/" ? "min-h-dvh" : "min-h-screen";
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api");
   const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
@@ -260,14 +261,14 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ImageAccountContext.Provider value={imageAccount}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <div className={`min-h-screen w-full ${showNav ? "lg:pl-60" : ""}`}>
-        <Outlet />
-      </div>
-      {showNav && <BottomNav lang={lang} />}
-      <DiagnosticChatHost />
-      <CheckoutHost />
-      <ChatHeads />
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <div className={`${shellHeight} w-full ${showNav ? "lg:pl-60" : ""}`}>
+          <Outlet />
+        </div>
+        {showNav && <BottomNav lang={lang} />}
+        <DiagnosticChatHost />
+        <CheckoutHost />
+        <ChatHeads />
       </ImageAccountContext.Provider>
     </QueryClientProvider>
   );
