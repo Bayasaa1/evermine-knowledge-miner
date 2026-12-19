@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-19 · Temporary account backup export (`/export-backup`)
+
+Owner asked for a one-click JSON backup of all mined data without changing the main UI or any data. Added the standalone page `src/routes/export-backup.tsx` (not linked from navigation), the bearer-authenticated route `src/routes/api/export-backup.ts`, the shared table list `src/lib/backup-export.ts` and the service-role reader `src/lib/backup-export.server.ts`. Every query is filtered by the verified caller's id; pages are keyset-ordered by primary key and read until an empty page, with page size adapting to payload bytes. Storage files under the caller's folders are listed recursively and exported as 7-day signed links. `user_ai_keys`, `user_connectors` and payment tables are excluded on purpose, and `robot_packages.deploy_token` is omitted. The feature is read-only and temporary: remove these four files plus `backup-export.test.ts` when the owner no longer needs it.
+
 ## 2026-12-19 · Lovable Cloud recovery
 
 The owner requested one history-preserving recovery commit directly on main. The original head 5aa7d961 is saved on backup/pre-recovery-2026-12-19. PR #3 was never in that head. Its separate mobile implementation remains on codex/split-mobile-feed at 74918856. Keep Pages and Android experiments off production until a separate review. Reassess PR #3 against this base before considering it again.

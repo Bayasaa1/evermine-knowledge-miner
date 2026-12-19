@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CommunityRouteImport } from './routes/community'
 import { Route as CreatorRouteImport } from './routes/creator'
 import { Route as ExploreRouteImport } from './routes/explore'
+import { Route as ExportBackupRouteImport } from './routes/export-backup'
 import { Route as KeysRouteImport } from './routes/keys'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MiningRouteImport } from './routes/mining'
@@ -29,6 +30,7 @@ import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant-cha
 import { Route as ApiChatAttachRouteImport } from './routes/api/chat-attach'
 import { Route as ApiConnectorsRouteImport } from './routes/api/connectors'
 import { Route as ApiDiagnoseChatRouteImport } from './routes/api/diagnose-chat'
+import { Route as ApiExportBackupRouteImport } from './routes/api/export-backup'
 import { Route as ApiMindChatRouteImport } from './routes/api/mind-chat'
 import { Route as ApiMindCoachRouteImport } from './routes/api/mind-coach'
 import { Route as ApiMindFaceRouteImport } from './routes/api/mind-face'
@@ -77,6 +79,11 @@ const CreatorRoute = CreatorRouteImport.update({
 const ExploreRoute = ExploreRouteImport.update({
   id: '/explore',
   path: '/explore',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExportBackupRoute = ExportBackupRouteImport.update({
+  id: '/export-backup',
+  path: '/export-backup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KeysRoute = KeysRouteImport.update({
@@ -153,6 +160,11 @@ const ApiConnectorsRoute = ApiConnectorsRouteImport.update({
 const ApiDiagnoseChatRoute = ApiDiagnoseChatRouteImport.update({
   id: '/api/diagnose-chat',
   path: '/api/diagnose-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiExportBackupRoute = ApiExportBackupRouteImport.update({
+  id: '/api/export-backup',
+  path: '/api/export-backup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMindChatRoute = ApiMindChatRouteImport.update({
@@ -285,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/community': typeof CommunityRoute
   '/creator': typeof CreatorRoute
   '/explore': typeof ExploreRoute
+  '/export-backup': typeof ExportBackupRoute
   '/keys': typeof KeysRoute
   '/mcp': typeof McpRoute
   '/mining': typeof MiningRoute
@@ -300,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
+  '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
   '/api/mind-face': typeof ApiMindFaceRoute
@@ -331,6 +345,7 @@ export interface FileRoutesByTo {
   '/community': typeof CommunityRoute
   '/creator': typeof CreatorRoute
   '/explore': typeof ExploreRoute
+  '/export-backup': typeof ExportBackupRoute
   '/keys': typeof KeysRoute
   '/mcp': typeof McpRoute
   '/mining': typeof MiningRoute
@@ -346,6 +361,7 @@ export interface FileRoutesByTo {
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
+  '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
   '/api/mind-face': typeof ApiMindFaceRoute
@@ -378,6 +394,7 @@ export interface FileRoutesById {
   '/community': typeof CommunityRoute
   '/creator': typeof CreatorRoute
   '/explore': typeof ExploreRoute
+  '/export-backup': typeof ExportBackupRoute
   '/keys': typeof KeysRoute
   '/mcp': typeof McpRoute
   '/mining': typeof MiningRoute
@@ -393,6 +410,7 @@ export interface FileRoutesById {
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
+  '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
   '/api/mind-coach': typeof ApiMindCoachRoute
   '/api/mind-face': typeof ApiMindFaceRoute
@@ -426,6 +444,7 @@ export interface FileRouteTypes {
     | '/community'
     | '/creator'
     | '/explore'
+    | '/export-backup'
     | '/keys'
     | '/mcp'
     | '/mining'
@@ -441,6 +460,7 @@ export interface FileRouteTypes {
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
+    | '/api/export-backup'
     | '/api/mind-chat'
     | '/api/mind-coach'
     | '/api/mind-face'
@@ -472,6 +492,7 @@ export interface FileRouteTypes {
     | '/community'
     | '/creator'
     | '/explore'
+    | '/export-backup'
     | '/keys'
     | '/mcp'
     | '/mining'
@@ -487,6 +508,7 @@ export interface FileRouteTypes {
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
+    | '/api/export-backup'
     | '/api/mind-chat'
     | '/api/mind-coach'
     | '/api/mind-face'
@@ -518,6 +540,7 @@ export interface FileRouteTypes {
     | '/community'
     | '/creator'
     | '/explore'
+    | '/export-backup'
     | '/keys'
     | '/mcp'
     | '/mining'
@@ -533,6 +556,7 @@ export interface FileRouteTypes {
     | '/api/chat-attach'
     | '/api/connectors'
     | '/api/diagnose-chat'
+    | '/api/export-backup'
     | '/api/mind-chat'
     | '/api/mind-coach'
     | '/api/mind-face'
@@ -565,6 +589,7 @@ export interface RootRouteChildren {
   CommunityRoute: typeof CommunityRoute
   CreatorRoute: typeof CreatorRoute
   ExploreRoute: typeof ExploreRoute
+  ExportBackupRoute: typeof ExportBackupRoute
   KeysRoute: typeof KeysRoute
   McpRoute: typeof McpRoute
   MiningRoute: typeof MiningRoute
@@ -580,6 +605,7 @@ export interface RootRouteChildren {
   ApiChatAttachRoute: typeof ApiChatAttachRoute
   ApiConnectorsRoute: typeof ApiConnectorsRouteWithChildren
   ApiDiagnoseChatRoute: typeof ApiDiagnoseChatRoute
+  ApiExportBackupRoute: typeof ApiExportBackupRoute
   ApiMindChatRoute: typeof ApiMindChatRoute
   ApiMindCoachRoute: typeof ApiMindCoachRoute
   ApiMindFaceRoute: typeof ApiMindFaceRoute
@@ -640,6 +666,13 @@ declare module '@tanstack/react-router' {
       path: '/explore'
       fullPath: '/explore'
       preLoaderRoute: typeof ExploreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/export-backup': {
+      id: '/export-backup'
+      path: '/export-backup'
+      fullPath: '/export-backup'
+      preLoaderRoute: typeof ExportBackupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/keys': {
@@ -745,6 +778,13 @@ declare module '@tanstack/react-router' {
       path: '/api/diagnose-chat'
       fullPath: '/api/diagnose-chat'
       preLoaderRoute: typeof ApiDiagnoseChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/export-backup': {
+      id: '/api/export-backup'
+      path: '/api/export-backup'
+      fullPath: '/api/export-backup'
+      preLoaderRoute: typeof ApiExportBackupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mind-chat': {
@@ -936,6 +976,7 @@ const rootRouteChildren: RootRouteChildren = {
   CommunityRoute: CommunityRoute,
   CreatorRoute: CreatorRoute,
   ExploreRoute: ExploreRoute,
+  ExportBackupRoute: ExportBackupRoute,
   KeysRoute: KeysRoute,
   McpRoute: McpRoute,
   MiningRoute: MiningRoute,
@@ -952,6 +993,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiChatAttachRoute: ApiChatAttachRoute,
   ApiConnectorsRoute: ApiConnectorsRouteWithChildren,
   ApiDiagnoseChatRoute: ApiDiagnoseChatRoute,
+  ApiExportBackupRoute: ApiExportBackupRoute,
   ApiMindChatRoute: ApiMindChatRoute,
   ApiMindCoachRoute: ApiMindCoachRoute,
   ApiMindFaceRoute: ApiMindFaceRoute,
