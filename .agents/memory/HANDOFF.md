@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-19 · Admin-only external connectors (security finding)
+
+Deep-scan finding: any signed-in user could save an HTTPS endpoint and make the server call it via `POST /api/connectors action=test`. `user_connectors` held 0 rows, so the owner-selected rule was applied without affecting anyone: `canUseExternalConnectors` (active admin, not banned, fails closed) now gates create, update, the diagnostic read and agent execution reads, so rows inserted straight through RLS are never executed. Non-admins get 403 on create/update. Proof: `src/lib/connectors-admin-only.test.ts`. `bun test src/` 663 pass, 0 fail; preview build OK. No migration, no UI change.
+
 ## 2026-12-18 · Pages public reads and Sign in
 
 Direct push requested on main after fetching `d5673405`. Fixed reads against the Supabase-only schema, restored the MCP issuer, centralized Supabase key handling, captured Nitro bindings before forwarding, and surfaced HTTP status, error code and sanitized messages on Home and Sign in. Signed-in visitors no longer wait indefinitely for optional interests. No migration, credential or policy changes.

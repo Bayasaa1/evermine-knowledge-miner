@@ -114,7 +114,12 @@ export const Route = createFileRoute("/api/connectors")({
           return Response.json({ error: "Unknown action" }, { status: 400 });
         } catch (err) {
           const msg = err instanceof Error ? err.message : "Connector request failed.";
-          const status = /invalid|required|unsupported|not found/i.test(msg) ? 400 : 500;
+          const status =
+            msg === db.CONNECTOR_ADMIN_ONLY
+              ? 403
+              : /invalid|required|unsupported|not found/i.test(msg)
+                ? 400
+                : 500;
           return Response.json({ error: msg }, { status });
         }
       },

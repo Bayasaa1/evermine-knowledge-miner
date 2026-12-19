@@ -71,6 +71,25 @@ async function db() {
   return (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 }
 
+export const CONNECTOR_ADMIN_ONLY = "External connections are limited to administrators.";
+
+/**
+ * External connectors make the server call an outside host, so only an active
+ * (not suspended) administrator may configure or run them. Fails closed.
+ */
+export async function canUseExternalConnectors(userId: string, getDb = db): Promise<boolean> {
+  if (!isValidUuid(userId)) return false;
+  try {
+    const sb = await getDb();
+    const role = await sb.rpc("has_role", { _user_id: userId, _role: "admin" });
+    if (role.error || role.data !== true) return false;
+    const ban = await sb.rpc("is_banned", { _user_id: userId });
+    return !ban.error && ban.data === false;
+  } catch {
+    return false;
+  }
+}
+
 export function maskConnectorSecret(secret: string | null | undefined): string | null {
   const trimmed = typeof secret === "string" ? secret.trim() : "";
   if (!trimmed) return null;
@@ -225,6 +244,7 @@ export async function getConnectorForExecution(
   id: string,
 ): Promise<ConnectorExecutionRecord | null> {
   if (!isValidUuid(userId) || !isValidUuid(id)) return null;
+  if (!(await canUseExternalConnectors(userId))) return null;
   const sb = await db();
   const { data, error } = await sb
     .from("user_connectors")
@@ -243,6 +263,7 @@ export async function listConnectorsForExecution(
 ): Promise<ConnectorExecutionRecord[]> {
   if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
   if (connectorIds?.length === 0) return [];
+  if (!(await canUseExternalConnectors(userId, getDb))) return [];
   const sb = await getDb();
   let query = sb.from("user_connectors").select("*").eq("user_id", userId).eq("enabled", true);
   if (connectorIds !== undefined) {
@@ -261,6 +282,7 @@ export async function createUserConnector(
   getDb = db,
 ): Promise<ConnectorView> {
   if (!isValidUuid(userId)) throw new Error("Invalid user ID.");
+  if (!(await canUseExternalConnectors(userId, getDb))) throw new Error(CONNECTOR_ADMIN_ONLY);
   const kind = normalizeConnectorKind(input.kind);
   const name = (typeof input.name === "string" ? input.name.trim() : "").slice(0, 80);
   if (!name) throw new Error("Connector name is required.");
@@ -304,6 +326,7 @@ export async function updateUserConnector(
   if (!isValidUuid(userId) || !isValidUuid(input.id)) {
     throw new Error("Invalid connector ID.");
   }
+  if (!(await canUseExternalConnectors(userId, getDb))) throw new Error(CONNECTOR_ADMIN_ONLY);
   const sb = await getDb();
   const { data: existing, error: readErr } = await sb
     .from("user_connectors")

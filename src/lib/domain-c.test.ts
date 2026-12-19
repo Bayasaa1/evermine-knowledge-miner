@@ -51,6 +51,9 @@ function database() {
     maybeSingle() {
       return { data: row };
     },
+    rpc(fn: string) {
+      return { data: fn === "has_role", error: null };
+    },
     single() {
       return { data: { ...row, ...patch } };
     },

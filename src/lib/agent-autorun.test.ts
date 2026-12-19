@@ -58,6 +58,7 @@ test("connector config survives editing and rediscovery, without exposing metada
     },
     single: finish,
     maybeSingle: finish,
+    rpc: (fn: string) => ({ data: fn === "has_role", error: null }),
   };
   const db = async () => query as never;
   const created = await createUserConnector(
