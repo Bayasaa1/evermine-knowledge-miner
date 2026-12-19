@@ -29,8 +29,7 @@ test("independent environment documents only blank values and public browser key
 test("production ships only the public Supabase URL and publishable key", () => {
   assert.equal(existsSync(new URL("../.env.production", import.meta.url)), false);
   const lines = read("hosting/independent.env").trim().split(/\r?\n/);
-  const project = /^project_id = "([a-z0-9]+)"/m.exec(read("supabase/config.toml"))?.[1];
-  assert.ok(project);
+  const project = "mkkrcfiyckjgxqfuexqu";
   assert.equal(lines.length, 2);
   assert.ok(lines.includes(`VITE_SUPABASE_URL=https://${project}.supabase.co`));
   assert.ok(

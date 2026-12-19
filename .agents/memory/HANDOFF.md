@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-19 · Restore Lovable Cloud project setting
+
+Git history showed `supabase/config.toml` originally used Lovable Cloud project `koprmchwjjhgtyrqslaj` before `06d9f41e` replaced it with the independent-hosting project. Restored that single setting. `hosting/independent.env`, `vite.config.ts`, Wrangler, Vercel and workflow configuration remain untouched. Updated only the hosting test's stale assumption that the independent environment must share `supabase/config.toml`'s project ID; it now checks the independent project explicitly. Verified `bun test src/` (663 pass, 0 fail), `bun run build`, `dist/server/index.mjs`, Prettier, ESLint and `git diff --check`. Direct pull/push operations remain with Lovable's managed Git sync.
+
 ## 2026-12-19 · Lovable publish wrote `.output/` instead of `dist/`
 
 Root cause reproduced locally: `vite.config.ts` set the `dist/` output only when the preset string was exactly `cloudflare-module`. Any other spelling supplied by the build environment (for example `NITRO_PRESET=cloudflare_module`) fell back to Nitro's default `.output/`, which fails Lovable's dist-check. The output is now `dist/server` + `dist/client` for every preset except Pages and Vercel, which keep their own layouts.
