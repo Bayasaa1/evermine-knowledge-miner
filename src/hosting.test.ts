@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { normalizeForwarding } from "./hosting";
 
@@ -27,7 +27,8 @@ test("independent environment documents only blank values and public browser key
 });
 
 test("production ships only the public Supabase URL and publishable key", () => {
-  const lines = read(".env.production").trim().split(/\r?\n/);
+  assert.equal(existsSync(new URL("../.env.production", import.meta.url)), false);
+  const lines = read("hosting/independent.env").trim().split(/\r?\n/);
   const project = /^project_id = "([a-z0-9]+)"/m.exec(read("supabase/config.toml"))?.[1];
   assert.ok(project);
   assert.equal(lines.length, 2);
@@ -49,7 +50,8 @@ test("Lovable defaults to a server module while Pages and Vercel retain explicit
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
   assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
   assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-module"/);
-  assert.match(read("vite.config.ts"), /preset === "cloudflare-module"/);
+  assert.match(read("vite.config.ts"), /\^\(cloudflare\[-_\]pages\|vercel\)/);
+  assert.match(read("vite.config.ts"), /independent\s*\? \{\}/);
   assert.match(
     read("vite.config.ts"),
     /dir: "dist", serverDir: "dist\/server", publicDir: "dist\/client"/,

@@ -5,6 +5,7 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
+import { readFileSync } from "node:fs";
 import { normalize } from "node:path";
 
 const mcp = mcpPlugin();
@@ -17,8 +18,18 @@ if (process.platform === "win32" && typeof resolveMcpConfig === "function") {
   };
 }
 
-// Lovable needs a server entry; independent hosts select their own preset.
+// Lovable needs a server entry in dist/; independent hosts select their own preset.
 const preset = process.env["NITRO_PRESET"] || "cloudflare-module";
+// Only Pages and Vercel own their layout and backend; any other preset name is Lovable's build.
+const independent = /^(cloudflare[-_]pages|vercel)/.test(preset);
+if (independent) {
+  // Kept out of .env.production so Lovable builds never read another backend's public values.
+  const file = new URL("./hosting/independent.env", import.meta.url);
+  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+    const pair = /^(VITE_[A-Z_]+)=(.+)$/.exec(line);
+    if (pair?.[1] && pair[2]) process.env[pair[1]] ??= pair[2];
+  }
+}
 const sha = process.env["CF_PAGES_COMMIT_SHA"] ?? "";
 
 export default defineConfig(({ command }) => ({
@@ -41,9 +52,9 @@ export default defineConfig(({ command }) => ({
     command === "build" &&
       nitro({
         preset,
-        ...(preset === "cloudflare-module"
-          ? { output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" } }
-          : {}),
+        ...(independent
+          ? {}
+          : { output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" } }),
         // Nitro guards createRequire(import.meta.url) by name on workerd.
         minify: false,
         cloudflare: {
