@@ -1,4 +1,4 @@
-declare const __PAGES_SHA__: string;
+import { isDirectSupabaseAuth } from "@/auth-mode";
 
 async function defaultProbeDb(signal: AbortSignal) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -11,13 +11,9 @@ async function defaultProbeDb(signal: AbortSignal) {
 }
 
 export async function checkPublicHealth(deps?: {
-  commitSha?: string;
+  directAuthFlag?: string | undefined;
   probeDb?: (signal: AbortSignal) => Promise<boolean>;
 }) {
-  // Pages supplies the SHA during the Git build, not necessarily at runtime.
-  const built = typeof __PAGES_SHA__ === "string" ? __PAGES_SHA__ : "";
-  const raw = deps?.commitSha ?? (built || process.env["CF_PAGES_COMMIT_SHA"] || "");
-  const commitSha = /^[a-f0-9]{40}$/i.test(raw) ? raw.toLowerCase() : null;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dbReachable = false;
@@ -40,9 +36,11 @@ export async function checkPublicHealth(deps?: {
     payload: {
       status: dbReachable ? "ok" : "degraded",
       timestamp: new Date().toISOString(),
-      authMode: "direct",
-      version: commitSha?.slice(0, 12) ?? "unknown",
-      commitSha,
+      authMode: isDirectSupabaseAuth(
+        deps?.directAuthFlag ?? process.env["VITE_DIRECT_SUPABASE_AUTH"],
+      )
+        ? "direct"
+        : "lovable",
       dbReachable,
     },
     httpStatus: dbReachable ? 200 : 503,

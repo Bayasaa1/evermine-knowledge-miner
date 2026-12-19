@@ -258,7 +258,7 @@ function ProjectGrid({ projects, videos, accountAvatar, empty, draft, mind }: { 
   })}</div>;
 }
 
-export function VideoGrid({ videos, empty, views }: { videos: SocialVideo[]; empty: string; views: string }) {
+function VideoGrid({ videos, empty, views }: { videos: SocialVideo[]; empty: string; views: string }) {
   if (!videos.length) return <p className="py-16 text-center text-sm text-muted-foreground">{empty}</p>;
   return <div className="grid grid-cols-3 gap-1">{videos.map((video) => <Link key={video.id} to="/" search={{ video: video.id, project: video.projectId }} aria-label={video.title} className="group relative min-w-0 overflow-hidden rounded-md border border-border bg-card">
     <EntityImage kind="video" src={videoThumbnail(video.youtubeId, video.thumbnailUrl)} name={video.title} className="aspect-[3/4] w-full" />
@@ -268,8 +268,8 @@ export function VideoGrid({ videos, empty, views }: { videos: SocialVideo[]; emp
 
 function OwnerSavedPanel({ savedMinds, savedDesc, reviews, reviewsDesc }: { savedMinds: string; savedDesc: string; reviews: string; reviewsDesc: string }) {
   return <div className="grid gap-3 sm:grid-cols-2">
-    <Link to="/profile" search={{ tab: "saved" }} className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Bookmark className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{savedMinds}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{savedDesc}</p></Link>
-    <Link to="/profile" search={{ tab: "personas" }} className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Star className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{reviews}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{reviewsDesc}</p></Link>
+    <Link to="/vaults" className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Bookmark className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{savedMinds}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{savedDesc}</p></Link>
+    <Link to="/vaults" className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Star className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{reviews}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{reviewsDesc}</p></Link>
   </div>;
 }
 

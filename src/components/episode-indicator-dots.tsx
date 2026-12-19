@@ -16,7 +16,7 @@ export const EpisodeIndicatorDots = memo(function EpisodeIndicatorDots({
   if (total < 2 || current < 1 || current > total) return null;
   const label = lang === "mn" ? "Төслийн бичлэгүүд" : lang === "ko" ? "프로젝트 동영상" : "Project episodes";
   return (
-    <nav aria-label={label} className="episode-dots absolute inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+6.75rem)] z-30 flex justify-center"
+    <nav aria-label={label} className="episode-dots absolute inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] z-30 flex justify-center"
       onPointerDown={(event) => event.stopPropagation()} onPointerUp={(event) => event.stopPropagation()}>
       <div ref={row} className="flex max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {Array.from({ length: total }, (_, index) => {

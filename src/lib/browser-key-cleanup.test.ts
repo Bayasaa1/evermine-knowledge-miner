@@ -33,7 +33,7 @@ test("Gemini connectivity checks send keys in a header, never a URL", async () =
     assert.equal(requests.length, 1);
     const request = requests[0];
     assert.ok(request);
-    assert.equal(request.url, "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash-lite:generateContent");
+    assert.equal(request.url, "https://generativelanguage.googleapis.com/v1/models/gemini-3.1-flash-lite:generateContent");
     assert.equal(request.headers.get("x-goog-api-key"), "fixture-key-not-a-credential");
     assert.equal(new URL(request.url).search, "");
   } finally { globalThis.fetch = original; }

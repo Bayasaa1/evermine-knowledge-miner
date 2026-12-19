@@ -1,5 +1,3 @@
-import { pickCopy } from "@/lib/i18n";
-import { UX } from "@/lib/ux-copy";
 /**
  * "My AI keys" — the one place that shows every key this creator saved, in the
  * order they are used.
@@ -270,7 +268,7 @@ const MODEL_PRESETS: Partial<Record<ProviderId, string[]>> = {
     "deepseek/deepseek-chat-v3-0324",
   ],
   openai: ["gpt-4o", "gpt-4o-mini", "gpt-4.1", "o3-mini"],
-  gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+  gemini: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.1-flash-lite"],
   anthropic: ["claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
   deepseek: ["deepseek-chat", "deepseek-reasoner"],
   custom: ["gpt-4o-mini", "meta-llama/llama-3.3-70b-instruct", "qwen-2.5-72b-instruct"],
@@ -320,7 +318,7 @@ async function testKey(
           detail: (await list.text().catch(() => "")).slice(0, 200),
         };
       }
-      const preferred = chosenModel ? [chosenModel] : ["gemini-2.5-flash-lite"];
+      const preferred = chosenModel ? [chosenModel] : ["gemini-3.1-flash-lite"];
       const ordered = [
         ...preferred,
         ...models.filter((m) => /flash|pro/.test(m) && !preferred.includes(m)),
@@ -558,7 +556,6 @@ export function AiKeysCard({
     if (isAuthenticated) {
       try {
         let account = await loadAccountKeys();
-        if (!Array.isArray(account) || account.some(row => !row?.id || !row.provider)) return [];
         if (!sameAccount()) return [];
         if (migrate && local.length > 0) {
           for (const row of local) {
@@ -600,7 +597,6 @@ export function AiKeysCard({
         }
         if (!sameAccount()) return [];
         const accountRows = account.flatMap((row, index): SavedKey[] => {
-          if (!row?.id || !row.provider) return [];
           const providerInfo = findProviderInfo(row.provider as ProviderId);
           if (!providerInfo) return [];
           return [
@@ -621,7 +617,7 @@ export function AiKeysCard({
               cost: row.costKind as SavedKey["cost"],
               enabled: row.enabled,
               monthlyCapUsd: row.monthlyLimitUsd,
-              spendUsd: Number.isFinite(row.spendUsd) ? row.spendUsd : 0,
+              spendUsd: row.spendUsd,
               ...(row.model ? { model: row.model } : {}),
               ...(row.endpoint ? { endpoint: row.endpoint } : {}),
             },
@@ -911,12 +907,12 @@ export function AiKeysCard({
               key={row.id}
               className="rounded-lg border border-border bg-background px-3 py-2 text-xs"
             >
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[11px] font-semibold text-primary">
                   {row.rank}
                 </span>
-                <span className="flex min-w-32 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="break-all font-medium text-foreground">{row.label}</span>
+                <span className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-medium text-foreground">{row.label}</span>
                   <RecBadge
                     category={category}
                     providerId={row.provider.id}
@@ -954,9 +950,8 @@ export function AiKeysCard({
                     </span>
                   )}
                 </span>
-                <div className="flex flex-wrap items-center gap-1">
+                <span className="flex shrink-0 items-center gap-1">
                   {isAuthenticated && row.provider.id !== "elevenlabs" && (
-                    <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
                     <button
                       type="button"
                       aria-label={t.editModel}
@@ -972,7 +967,6 @@ export function AiKeysCard({
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
-                    </details>
                   )}
                   <button
                     type="button"
@@ -1002,7 +996,7 @@ export function AiKeysCard({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
-                </div>
+                </span>
               </div>
               {editingModel?.id === row.id && (
                 <div className="mt-2 space-y-1.5 pl-8">
@@ -1112,9 +1106,7 @@ export function AiKeysCard({
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-          <p className="text-sm font-semibold">{info?.label} {provider === "gemini" && pickCopy(UX, lang).recommended}</p>
 
-          <details open={provider !== "gemini" || undefined} className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           {mode !== "custom" && (
             <div className="grid gap-1.5 sm:grid-cols-2">
               {choices.map((p) => (
@@ -1217,7 +1209,6 @@ export function AiKeysCard({
               </div>
             </div>
           )}
-          </details>
 
           <div className="flex gap-2">
             <input
@@ -1251,14 +1242,6 @@ export function AiKeysCard({
         </div>
       ) : (
         <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => openMode("free")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
-            >
-              <Plus className="h-3.5 w-3.5" /> Gemini · {t.addFree} ({pickCopy(UX, lang).recommended})
-            </button>
-          <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           {/* Best partners for this creation type that are not saved yet. */}
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3">
             <p className="text-xs font-semibold text-foreground">{t.teamTitle}</p>
@@ -1270,14 +1253,14 @@ export function AiKeysCard({
                 <ul className="mt-2 space-y-1.5">
                   {suggestions.map((p) => (
                     <li key={p.id} className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 break-words">
+                      <span className="flex-1">
                         <span className="text-xs font-medium text-foreground">{p.label}</span>
                         <span
-                          className={`ml-1.5 inline-block whitespace-nowrap rounded px-1 py-px text-[10px] font-semibold uppercase ${p.paid ? "bg-amber-500/15 text-amber-500" : "bg-emerald-500/15 text-emerald-500"}`}
+                          className={`ml-1.5 rounded px-1 py-px text-[10px] font-semibold uppercase ${p.paid ? "bg-amber-500/15 text-amber-500" : "bg-emerald-500/15 text-emerald-500"}`}
                         >
                           {p.paid ? t.paidTag : t.freeTag}
                         </span>
-                        <span className="mt-1 block text-[11px] text-muted-foreground">{p.good}</span>
+                        <span className="ml-1.5 text-[11px] text-muted-foreground">{p.good}</span>
                       </span>
                       <button
                         type="button"
@@ -1286,7 +1269,7 @@ export function AiKeysCard({
                           openMode(p.paid ? "paid" : "free");
                           setProvider(p.id);
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
                       >
                         <Plus className="h-3 w-3" /> {t.teamAdd}
                       </button>
@@ -1297,6 +1280,13 @@ export function AiKeysCard({
             )}
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => openMode("free")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-500 transition-colors hover:bg-emerald-500/20"
+            >
+              <Plus className="h-3.5 w-3.5" /> {t.addFree}
+            </button>
             <button
               type="button"
               onClick={() => openMode("paid")}
@@ -1322,7 +1312,6 @@ export function AiKeysCard({
               <Wrench className="h-3.5 w-3.5" /> {t.addCustom}
             </button>
           </div>
-          </details>
         </div>
       )}
 

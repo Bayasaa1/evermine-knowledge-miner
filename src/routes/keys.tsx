@@ -1,4 +1,3 @@
-import { UX } from "@/lib/ux-copy";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Wallet } from "lucide-react";
 
@@ -109,8 +108,8 @@ function KeysPage() {
   const t = pickCopy(copy, lang);
 
   return (
-    <div className="max-lg:h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] max-lg:overflow-y-auto lg:min-h-screen bg-background pb-28 lg:pb-12 text-foreground">
-      <div className="mx-auto max-w-5xl px-4 py-8">
+    <div className="min-h-screen bg-background pb-28 text-foreground">
+      <div className="mx-auto max-w-3xl px-4 py-8">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <KeyRound className="h-5 w-5" />
@@ -143,13 +142,11 @@ function KeysPage() {
           </div>
         </section>
 
-        <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
         <section className="mt-8">
           <h2 className="text-sm font-semibold text-foreground">{t.roles}</h2>
           <p className="mb-3 mt-1 text-xs text-muted-foreground">{t.rolesHint}</p>
           <AiRolesCard />
         </section>
-        </details>
 
         <section className="mt-8">
           <h2 className="text-sm font-semibold text-foreground">{t.usage}</h2>

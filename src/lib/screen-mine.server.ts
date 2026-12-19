@@ -48,7 +48,7 @@ export async function mineScreenItems(input: {
 }): Promise<ScreenItem[]> {
   const text = await geminiGenerate({
     credential: input.credential,
-    model: "gemini-2.5-flash-lite",
+    model: "gemini-3.1-flash-lite",
     json: true,
     maxTokens: 16384,
     ...(input.usage

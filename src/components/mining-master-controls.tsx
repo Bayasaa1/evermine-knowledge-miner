@@ -25,7 +25,7 @@ const COPY = {
   },
 };
 
-export function MiningMasterControls({ lang = "en", userId, canCancel, running, waiting }: { lang?: Lang; userId: string | null; canCancel: boolean; running: number; waiting: number }) {
+export function MiningMasterControls({ lang = "en", userId, running, waiting }: { lang?: Lang; userId: string | null; running: number; waiting: number }) {
   const t = pickCopy(COPY, lang);
   const qc = useQueryClient();
   const control = useQuery({
@@ -54,7 +54,7 @@ export function MiningMasterControls({ lang = "en", userId, canCancel, running, 
     <div data-testid="mining-master" className="space-y-2 rounded-xl border border-border bg-card p-3 text-sm">
       <p data-testid="mining-headline" className={`min-w-0 font-semibold ${halted ? "text-destructive" : "text-primary"}`}>{headline}</p>
       {details.length ? <p data-testid="mining-counts" className="text-xs text-muted-foreground tabular-nums">{details.join(" · ")}</p> : null}
-      <button type="button" disabled={!canCancel || cancel.isPending} onClick={() => { if (window.confirm(t.confirm)) cancel.mutate(); }}
+      <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t.confirm)) cancel.mutate(); }}
         className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5">
         {cancel.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} {t.clear}
       </button>

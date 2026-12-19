@@ -1,4 +1,4 @@
-import { Home, Search, MessageCircle, Plus, User, KeyRound, Settings } from "lucide-react";
+import { Home, Search, MessageCircle, Plus, User, Boxes, KeyRound, Settings } from "lucide-react";
 
 const profile = {
   to: "/profile",
@@ -16,6 +16,7 @@ export const APP_NAV = [
 
 export const ACCOUNT_NAV = [
   profile,
+  { to: "/vaults", icon: Boxes, label: { en: "My Vaults", mn: "Миний Vault-ууд", ko: "내 볼트" } },
   {
     to: "/keys",
     icon: KeyRound,

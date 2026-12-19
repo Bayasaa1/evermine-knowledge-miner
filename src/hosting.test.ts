@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { normalizeForwarding } from "./hosting";
 
@@ -15,8 +15,9 @@ test("independent environment documents only blank values and public browser key
     [
       ...publicKeys,
       ...publicKeys.map((key) => "VITE_" + key),
+      "VITE_DIRECT_SUPABASE_AUTH",
       "SUPABASE_SERVICE_ROLE_KEY",
-      "CRON_SECRET",
+      "MINING_CRON_SECRET",
       "DATABASE_URL",
       "NITRO_PRESET",
       "PUBLIC_ORIGIN",
@@ -26,35 +27,16 @@ test("independent environment documents only blank values and public browser key
   );
 });
 
-test("production ships only the public Supabase URL and publishable key", () => {
-  assert.equal(existsSync(new URL("../.env.production", import.meta.url)), false);
-  const lines = read("hosting/independent.env").trim().split(/\r?\n/);
-  const project = "mkkrcfiyckjgxqfuexqu";
-  assert.equal(lines.length, 2);
-  assert.ok(lines.includes(`VITE_SUPABASE_URL=https://${project}.supabase.co`));
-  assert.ok(
-    lines.some((line) => /^VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_[\w-]+$/.test(line)),
-  );
-  assert.doesNotMatch(read("wrangler.toml"), /^\s*(VITE_)?SUPABASE_\w+\s*=/m);
-});
-
-test("Lovable defaults to a server module while Pages and Vercel retain explicit presets", () => {
+test("host builds opt into Nitro without changing the default worker entry", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.equal(vercel.build.env.NITRO_PRESET, "vercel");
   assert.equal(vercel.buildCommand, "bun run build");
   assert.equal(vercel.outputDirectory, undefined);
   const worker = read("wrangler.toml");
   assert.match(worker, /NITRO_PRESET=cloudflare-pages bun run build/);
-  assert.match(worker, /pages_build_output_dir = "\.\/dist"/);
+  assert.match(worker, /wrangler pages deploy dist/);
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
-  assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
-  assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-module"/);
-  assert.match(read("vite.config.ts"), /\^\(cloudflare\[-_\]pages\|vercel\)/);
-  assert.match(read("vite.config.ts"), /independent\s*\? \{\}/);
-  assert.match(
-    read("vite.config.ts"),
-    /dir: "dist", serverDir: "dist\/server", publicDir: "dist\/client"/,
-  );
+  assert.doesNotMatch(worker, /^\s*(main|pages_build_output_dir|name|route)\s*=/m);
   assert.match(read("vite.config.ts"), /server: \{ entry: "server" \}/);
 });
 

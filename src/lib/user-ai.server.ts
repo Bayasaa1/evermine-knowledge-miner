@@ -1,8 +1,7 @@
-import { miningKeyFailure, miningKeyRetryAfter } from "@/lib/mining-jobs";
 import { isValidUuid } from "./mind-id";
 import { isAllowedAiEndpoint, isSafeCustomAiEndpoint } from "@/lib/safe-endpoint";
 import { quotaKeyBackoffMs } from "./mining-control";
-import { runVideoMiningModels, VIDEO_MINING_MODELS } from "@/lib/video-mining-models";
+import { runVideoMiningModels } from "@/lib/video-mining-models";
 /**
  * Per-user AI access — the one place every server-side AI call gets its
  * credentials from. Nothing here ever touches the platform's shared AI
@@ -14,11 +13,12 @@ import { runVideoMiningModels, VIDEO_MINING_MODELS } from "@/lib/video-mining-mo
  *   2. nothing → a typed `no_credential` error the UI turns into the
  *      "paste your free Gemini key" card
  */
-import { requestClient } from "@/integrations/supabase/request.server";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import type { AiRole } from "@/lib/ai-roles";
 import {
   GEMINI_DEFAULT_MODEL,
-  GEMINI_CONGESTION_CASCADE,
+  GEMINI_PAID_MODEL,
   geminiCascadeAfter,
   isGeminiCongestionError,
 } from "@/lib/gemini-models";
@@ -48,7 +48,14 @@ const NO_CREDENTIAL =
 /** Creates a request-scoped client that acts as the bearer-token caller (RLS as them). */
 export function callerClient(request: Request) {
   const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-  return requestClient(token);
+  return createClient<Database>(
+    process.env["SUPABASE_URL"]!,
+    process.env["SUPABASE_PUBLISHABLE_KEY"]!,
+    {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+    },
+  );
 }
 
 const clean = (v: unknown, max = 200): string =>
@@ -454,21 +461,15 @@ export async function runGeminiRoleWithFallback<T>(
             await markKeyUnavailable(key.id, "ok", null);
             return { value, key };
           } catch (error) {
-            if (!miningKeyFailure(error) && !isLimitError(error)) throw error;
+            if (!isLimitError(error)) throw error;
             lastError = error;
             const rest = limitCooldown(error, key.id);
             await markKeyUnavailable(key.id, rest.status, rest.until);
-            if (!key.autoFallback) throw error;
             skipped.push(key.id);
           }
         }
       } catch (error) {
-        if (!(
-          error instanceof UserAiError &&
-          error.code === "no_credential" &&
-          error.httpStatus === 400
-        ))
-          throw error;
+        if (!(error instanceof UserAiError && error.code === "no_credential")) throw error;
       }
     }
   }
@@ -489,7 +490,7 @@ export async function runGeminiRoleWithFallback<T>(
       return { value, key };
     } catch (error) {
       lastError = error;
-      if (!miningKeyFailure(error) && !isLimitError(error)) throw error;
+      if (!isLimitError(error)) throw error;
       const rest = limitCooldown(error, key.id);
       await markKeyUnavailable(key.id, rest.status, rest.until);
       skipped.push(key.id);
@@ -554,8 +555,6 @@ function limitCooldown(
   error: unknown,
   keyId?: string,
 ): { status: "ok" | "exhausted"; until: string } {
-  const keyFailure = miningKeyFailure(error);
-  if (keyFailure && keyFailure !== 429) return { status: "ok", until: miningKeyRetryAfter() };
   if (isBusyError(error))
     return { status: "ok", until: new Date(Date.now() + 20_000).toISOString() };
   const is429 =
@@ -852,7 +851,7 @@ export async function generateRoleText(
       // zero thinking budget is faster and avoids burning thousands of hidden
       // tokens on a short subtitle batch.
       ...(opts.role === "translate" && key.provider === "gemini"
-        ? { model: "gemini-2.5-flash-lite", disableThinking: true }
+        ? { model: "gemini-3.1-flash-lite", disableThinking: true }
         : {}),
     });
   const skipped: string[] = [];
@@ -878,8 +877,7 @@ export async function generateRoleText(
       };
     } catch (error) {
       lastError = error;
-      const limit =
-        isLimitError(error) || (resolved.provider === "gemini" && !!miningKeyFailure(error));
+      const limit = isLimitError(error);
       await recordAiUsage(
         {
           userId: opts.userId,
@@ -1080,7 +1078,7 @@ export async function testRoleKey(
         json: translation || structured,
         maxTokens: 512,
         ...(translation && resolved.provider === "gemini"
-          ? { model: "gemini-2.5-flash-lite", disableThinking: true }
+          ? { model: "gemini-3.1-flash-lite", disableThinking: true }
           : {}),
       });
       let valid = Boolean(tested.text.trim());
@@ -1219,12 +1217,7 @@ async function raiseForGemini(res: Response): Promise<never> {
   if (res.status === 429) throw classifyGemini429(raw);
   // A retired model is permanent — never retry it, never mark the key bad.
   // geminiGenerate catches this code and moves to the newest free model itself.
-  if (
-    res.status === 404 ||
-    /no longer available|is not found for api version|model.*(?:not found|retired|not supported for generateContent)/i.test(
-      detail,
-    )
-  ) {
+  if (res.status === 404 || /no longer available|is not found for api version/i.test(detail)) {
     throw new UserAiError(
       "model_unavailable",
       "Google changed its free Gemini models and no free model answered for this key right now.",
@@ -1301,63 +1294,48 @@ export type GeminiTurn = { role: "user" | "model"; parts: GeminiPart[] };
 // Google retires model names over time. Instead of breaking, the app asks
 // Google which models this key can use and picks the newest free Flash-Lite /
 // Flash model. Paid models are never picked automatically.
-const modelCache = new Map<string, { models: string[]; expires: number; refreshed: boolean }>();
-function cachedModels(key: string) {
-  const entry = modelCache.get(key);
-  return entry && entry.expires > Date.now() ? entry : undefined;
-}
-function isAutoModel(model?: string) {
+const FREE_MODEL_CACHE = new Map<string, { model: string; at: number }>();
+const FREE_MODEL_TTL = 24 * 60 * 60_000;
+
+function isAutoModel(model: string | undefined): boolean {
   return !model || model === GEMINI_DEFAULT_MODEL;
 }
-export async function discoverGeminiModels(
-  apiKey: string,
-  {
-    refresh = false,
-    signal,
-    fetchImpl = fetch,
-  }: { refresh?: boolean; signal?: AbortSignal; fetchImpl?: typeof fetch } = {},
-) {
-  const cached = cachedModels(apiKey);
-  if (cached && (!refresh || cached.refreshed)) return cached.models;
-  const timeout = AbortSignal.timeout(10000);
+
+function versionOf(name: string): number {
+  const m = /gemini-(\d+(?:\.\d+)?)/.exec(name);
+  return m ? Number(m[1]) : 0;
+}
+
+export async function resolveFreeGeminiModel(apiKey: string, refresh = false): Promise<string> {
+  const cached = FREE_MODEL_CACHE.get(apiKey);
+  if (!refresh && cached && Date.now() - cached.at < FREE_MODEL_TTL) return cached.model;
   try {
-    const res = await fetchImpl(
-      GEMINI_BASE + "/models?pageSize=200&key=" + encodeURIComponent(apiKey),
-      { signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
-    );
-    if (!res.ok) await raiseForGemini(res);
+    const res = await fetch(`${GEMINI_BASE}/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return cached?.model ?? GEMINI_DEFAULT_MODEL;
     const data = (await res.json()) as {
       models?: { name?: string; supportedGenerationMethods?: string[] }[];
     };
-    const rank = (name: string) => {
-      const index = GEMINI_CONGESTION_CASCADE.findIndex((m) => m === name);
-      return index >= 0 ? index : /preview|exp/.test(name) ? 20 : 10;
-    };
-    const models = [
-      ...new Set(
-        (data.models ?? [])
-          .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
-          .map((m) => m.name?.replace(/^models\//, "") ?? "")
-          .filter(
-            (n) =>
-              /^gemini-(?:[\d.]+-)?flash(?:-[a-z0-9.-]+)?$/.test(n) &&
-              !/tts|image|live|audio|embedding|native|aqa|veo|robotics|computer-use|thinking-exp/.test(
-                n,
-              ),
-          ),
-      ),
-    ].sort((a, b) => rank(a) - rank(b));
-    for (const [key, item] of modelCache) if (item.expires <= Date.now()) modelCache.delete(key);
-    modelCache.set(apiKey, { models, expires: Date.now() + 30 * 60_000, refreshed: refresh });
-    return models;
-  } catch (error) {
-    signal?.throwIfAborted();
-    if (error instanceof UserAiError && error.httpStatus !== 404) throw error;
-    return cached?.models ?? [];
+    const names = (data.models ?? [])
+      .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+      .map((m) => (m.name ?? "").replace(/^models\//, ""))
+      .filter((n) => /^gemini-[\d.]+-flash/.test(n))
+      .filter((n) => !/(tts|image|live|audio|embedding|thinking-exp|native)/i.test(n))
+      .filter((n) => n !== GEMINI_PAID_MODEL);
+    const failed = refresh ? cached?.model : undefined;
+    const usable = names.filter((n) => n !== failed);
+    const lite = usable.filter((n) => n.includes("flash-lite"));
+    const pool = lite.length ? lite : usable;
+    const stable = pool.filter((n) => !/preview|exp/i.test(n));
+    const pick = (stable.length ? stable : pool).sort((a, b) => versionOf(b) - versionOf(a))[0];
+    const model =
+      !refresh && usable.includes(GEMINI_DEFAULT_MODEL)
+        ? GEMINI_DEFAULT_MODEL
+        : (pick ?? GEMINI_DEFAULT_MODEL);
+    FREE_MODEL_CACHE.set(apiKey, { model, at: Date.now() });
+    return model;
+  } catch {
+    return cached?.model ?? GEMINI_DEFAULT_MODEL;
   }
-}
-export async function resolveFreeGeminiModel(apiKey: string, refresh = false) {
-  return (await discoverGeminiModels(apiKey, { refresh }))[0] ?? GEMINI_DEFAULT_MODEL;
 }
 
 type GeminiGenerateOpts = {
@@ -1365,7 +1343,7 @@ type GeminiGenerateOpts = {
   fetchImpl?: typeof fetch;
   onModel?: (model: string) => void;
   credential: AiCredential;
-  /** Use per-model deadlines and circuit breaking. */
+  /** Bounded video-only chain, independent of text model discovery. */
   videoMining?: boolean;
   signal?: AbortSignal;
   model?: string;
@@ -1382,72 +1360,44 @@ type GeminiGenerateOpts = {
   usage?: import("@/lib/ai-usage.server").UsageMeta;
 };
 
-/** Each model runs at most once. Only a retirement triggers discovery. */
+/**
+ * One non-streaming Gemini call on the caller's own credential. When the free
+ * model was retired by Google, it switches to the newest free model and tries
+ * that once — the user never sees an "update your model" error.
+ */
 export async function geminiGenerate(opts: GeminiGenerateOpts): Promise<string> {
+  if (opts.exact) return geminiGenerateOnce(opts);
+  if (opts.videoMining) {
+    return runVideoMiningModels((model, signal) => geminiGenerateOnce({ ...opts, model, signal }));
+  }
+  if (!isAutoModel(opts.model)) {
+    try {
+      return await geminiGenerateOnce(opts);
+    } catch (err) {
+      if (!isCongestion(err)) throw err;
+      return cascadeModels(opts, opts.model ?? GEMINI_DEFAULT_MODEL, err);
+    }
+  }
   const key = opts.credential.value;
-  const tried = new Set<string>();
-  let retired: unknown;
-  let transient: unknown;
-  const attempt = async (model: string, signal?: AbortSignal) => {
-    opts.signal?.throwIfAborted();
-    tried.add(model);
-    try {
-      return await geminiGenerateOnce({ ...opts, model, ...(signal ? { signal } : {}) });
-    } catch (error) {
-      opts.signal?.throwIfAborted();
-      if (error instanceof UserAiError && error.code === "model_unavailable") retired = error;
-      else if (isCongestion(error)) transient = error;
-      throw error;
-    }
-  };
-  const run = async (models: readonly string[]) => {
-    if (opts.videoMining)
-      return runVideoMiningModels(attempt, undefined, undefined, models, opts.signal);
-    for (const model of models) {
-      try {
-        return await attempt(model, opts.signal);
-      } catch (error) {
-        if (error !== retired && error !== transient) throw error;
-      }
-    }
-    throw transient ?? retired;
-  };
-  const cached = cachedModels(key);
-  const available =
-    cached?.refreshed && cached.models.length ? cached.models.slice(0, 6) : undefined;
-  const first = opts.model ?? cached?.models[0] ?? GEMINI_DEFAULT_MODEL;
+  const model = FREE_MODEL_CACHE.get(key)?.model ?? GEMINI_DEFAULT_MODEL;
   try {
-    return await run(
-      opts.videoMining
-        ? (available ?? VIDEO_MINING_MODELS)
-        : opts.exact
-          ? [first]
-          : available && isAutoModel(opts.model)
-            ? available
-            : [first, ...geminiCascadeAfter(first)],
-    );
-  } catch (error) {
-    if (
-      !retired ||
-      (error !== retired &&
-        error !== transient &&
-        !(error instanceof Error && error.name === "TimeoutError"))
-    )
-      throw error;
-    opts.signal?.throwIfAborted();
-    const discovered = await discoverGeminiModels(key, {
-      refresh: true,
-      ...(opts.signal ? { signal: opts.signal } : {}),
-      ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
-    });
-    const fresh = discovered.filter((m) => !tried.has(m)).slice(0, 6);
-    if (!fresh.length) throw transient ?? error;
-    try {
-      return await run(fresh);
-    } catch (failure) {
-      if (failure === retired && transient) throw transient;
-      throw failure;
+    return await geminiGenerateOnce({ ...opts, model });
+  } catch (err) {
+    if (err instanceof UserAiError && err.code === "model_unavailable") {
+      FREE_MODEL_CACHE.set(key, { model, at: Date.now() });
+      const next = await resolveFreeGeminiModel(key, true);
+      if (next !== model) {
+        try {
+          return await geminiGenerateOnce({ ...opts, model: next });
+        } catch (again) {
+          if (!isCongestion(again)) throw again;
+          return cascadeModels(opts, next, again);
+        }
+      }
+      throw err;
     }
+    if (!isCongestion(err)) throw err;
+    return cascadeModels(opts, model, err);
   }
 }
 
@@ -1455,6 +1405,29 @@ function isCongestion(err: unknown): boolean {
   if (err instanceof UserAiError) return err.code === "rate_minute" || err.code === "quota";
   if (err instanceof GeminiHttpError) return isGeminiCongestionError(err.status, err.message);
   return false;
+}
+
+/**
+ * One model's pool is busy (503/429): walk the free cascade on the same key
+ * inside this request before the job is ever deferred. Retired models skip.
+ */
+async function cascadeModels(
+  opts: GeminiGenerateOpts,
+  tried: string,
+  firstError: unknown,
+): Promise<string> {
+  let lastError = firstError;
+  for (const model of geminiCascadeAfter(tried)) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    try {
+      return await geminiGenerateOnce({ ...opts, model });
+    } catch (err) {
+      if (err instanceof UserAiError && err.code === "model_unavailable") continue;
+      if (!isCongestion(err)) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
@@ -1479,7 +1452,6 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
       }),
     });
   } catch {
-    opts.signal?.throwIfAborted();
     throw new GeminiHttpError(502, "Could not reach Gemini.");
   }
   if (!res.ok) {
@@ -1553,7 +1525,7 @@ export async function geminiStream(opts: {
   usage?: import("@/lib/ai-usage.server").UsageMeta;
 }): Promise<string> {
   const model = isAutoModel(opts.model)
-    ? (cachedModels(opts.credential.value)?.models[0] ?? GEMINI_DEFAULT_MODEL)
+    ? (FREE_MODEL_CACHE.get(opts.credential.value)?.model ?? GEMINI_DEFAULT_MODEL)
     : opts.model!;
   const { url, headers } = geminiUrl(model, "streamGenerateContent?alt=sse", opts.credential);
   // streamGenerateContent puts alt=sse in the query string; with a key both

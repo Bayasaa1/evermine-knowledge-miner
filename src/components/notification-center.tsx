@@ -1,5 +1,3 @@
-import { UX } from "@/lib/ux-copy";
-import { Link } from "@tanstack/react-router";
 /**
  * Bottom-bar notification center.
  *
@@ -203,7 +201,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
   // notification list, even for a moment while switching.
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: async () => (await fetchJobs()) ?? [],
+    queryFn: () => fetchJobs(),
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: (q) =>
       (q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false,
@@ -214,7 +212,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
   const fetchUpdates = useServerFn(listUnreadUpdates);
   const { data: updates = [] } = useQuery({
     queryKey: ["unread-creator-updates", userId],
-    queryFn: async () => (await fetchUpdates()) ?? [],
+    queryFn: () => fetchUpdates(),
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -304,7 +302,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
             <SheetTitle>{t.title}</SheetTitle>
           </SheetHeader>
           <div className="mt-4 space-y-2 pb-6">
-            {!isAuthenticated && <Link className="block rounded-lg bg-primary p-3 text-center text-primary-foreground" to="/auth" onClick={() => setOpen(false)}>{pickCopy(UX, lang).signIn}</Link>}
+            {!isAuthenticated && <p className="text-sm text-muted-foreground">{t.signedOut}</p>}
             {isAuthenticated && notes.length === 0 && (
               <p className="text-sm text-muted-foreground">{t.empty}</p>
             )}

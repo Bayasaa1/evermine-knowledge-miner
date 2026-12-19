@@ -1,4 +1,3 @@
-import { UX } from "@/lib/ux-copy";
 import { useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
@@ -44,7 +43,9 @@ export function CategoryList({
   onPick: (category: CreationCategory) => void;
   selected?: CreationCategory;
 }) {
-  const renderCategory = (category: CreationCategory) => {
+  return (
+    <div className="grid gap-3">
+      {ORDER.map((category) => {
         const Icon = ICONS[category];
         const copy = pickCopy(CATEGORY_LABELS[category], lang);
         const isSelected = selected === category;
@@ -73,12 +74,7 @@ export function CategoryList({
             />
           </button>
         );
-  };
-  return (
-    <div className="grid gap-3">
-      {renderCategory("knowledge")}
-      <details open={!!selected && selected !== "knowledge"} className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
-        <div className="grid gap-3">{ORDER.filter(c => c !== "knowledge").map(renderCategory)}</div></details>
+      })}
     </div>
   );
 }
@@ -277,15 +273,15 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
   const personaProjects = projects.filter((p) => p.personaId === personaId);
 
   return (
-    <section className="mb-6 rounded-xl border border-border bg-card p-3 sm:p-5">
-      <div className="flex gap-1 overflow-x-auto rounded-xl bg-muted p-1">
+    <section className="mb-6 rounded-xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex gap-1 rounded-xl bg-muted p-1">
         {tabs.map(([id, label]) => (
           <button key={id} type="button" disabled={busy || recording} onClick={() => {
             if (id === "youtube" && onYoutubeSelect) { onYoutubeSelect(); return; }
             setTab(id); setError("");
           }}
-            className={`flex-auto whitespace-nowrap rounded-lg px-1 py-2 text-[11px] sm:text-sm ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
-            <span className="sm:hidden">{label.replace(/^\S+\s+/, "")}</span><span className="hidden sm:inline">{label}</span>
+            className={`flex-1 rounded-lg px-2 py-2 text-xs sm:text-sm ${tab === id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            {label}
           </button>
         ))}
       </div>

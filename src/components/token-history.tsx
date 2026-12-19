@@ -140,11 +140,6 @@ export function TokenHistory({ lang }: { lang: Lang }) {
     setBusy(true);
     try {
       const next = await load({ data: { days, onlyFailures, limit: 200 } });
-      if (!next?.all || !next.today || !next.month ||
-          ![next.rows, next.byRole, next.byVideo, next.leaks].every(rows => Array.isArray(rows) && rows.every(Boolean))) {
-        setBlocked(true);
-        return;
-      }
       setData(next);
       setBlocked(false);
     } catch {

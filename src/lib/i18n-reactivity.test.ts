@@ -59,7 +59,7 @@ test("selector uses portaled keyboard menu and creator leaves the global languag
   const source = (path: string) => readFileSync("src/" + path + ".tsx", "utf8");
   assert.match(source("components/language-selector"), /<DropdownMenuContent/);
   assert.match(source("components/ui/dropdown-menu"), /<DropdownMenuPrimitive.Portal>/);
-  assert.match(source("routes/settings"), /key: "language".*<LanguageSelector variant="inline"/);
-  assert.match(source("routes/settings"), /divide-border overflow-visible rounded-xl/);
+  assert.match(source("components/bottom-nav"), /<LanguageSelector/);
+  assert.doesNotMatch(source("routes/settings"), /divide-border overflow-hidden rounded-xl/);
   assert.doesNotMatch(source("routes/creator"), /set(?:Global)?Lang\(prefs.lang\)/);
 });

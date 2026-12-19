@@ -1,5 +1,4 @@
-import { UX } from "@/lib/ux-copy";
-import { useRef, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   CheckCircle2,
@@ -460,14 +459,6 @@ export function ConnectorsHub() {
   const [editingHasSecret, setEditingHasSecret] = useState(false);
   const [editingMask, setEditingMask] = useState<string | null>(null);
   const [draft, setDraft] = useState<ConnectorDraft>(EMPTY_CONNECTOR_DRAFT);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const [focusRequest, setFocusRequest] = useState(0);
-  const focusName = () => setFocusRequest(request => request + 1);
-  useEffect(() => {
-    if (!focusRequest) return;
-    nameInput.current?.scrollIntoView({ block: "center", behavior: "instant" });
-    nameInput.current?.focus({ preventScroll: true });
-  }, [focusRequest]);
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [activePresetId, setActivePresetId] = useState<ConnectorPresetId | null>(null);
@@ -503,7 +494,6 @@ export function ConnectorsHub() {
     setActivePresetId(null);
     setUrlPh(null);
     setDraft(EMPTY_CONNECTOR_DRAFT);
-    focusName();
     setFormOpen(true);
   };
 
@@ -514,7 +504,6 @@ export function ConnectorsHub() {
     setActivePresetId(preset.id);
     setUrlPh(preset.urlPlaceholder);
     setDraft(draftFromPreset(preset));
-    focusName();
     setFormOpen(true);
   };
 
@@ -748,7 +737,6 @@ export function ConnectorsHub() {
             <label className="block space-y-1">
               <span className="text-xs text-muted-foreground">{t.name}</span>
               <input
-                ref={nameInput}
                 value={draft.name}
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
                 placeholder={t.namePh}
@@ -782,7 +770,6 @@ export function ConnectorsHub() {
             />
           </label>
 
-          <details key={activePresetId ?? editingId ?? "new"} className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-xs text-muted-foreground">{t.authType}</span>
@@ -883,7 +870,6 @@ export function ConnectorsHub() {
             </div>
             <p className="text-[11px] text-muted-foreground">{t.execModeHint}</p>
           </div>
-          </details>
 
           <div className="flex flex-wrap justify-end gap-2 pt-1">
             <Button
@@ -1020,7 +1006,6 @@ export function ConnectorsHub() {
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-                  <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
                   <button
                     type="button"
                     onClick={() => void toggleAutoApprove(c, !c.autoApprove)}
@@ -1033,7 +1018,6 @@ export function ConnectorsHub() {
                   >
                     {t.execModeLabel}: {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
                   </button>
-                  </details>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"

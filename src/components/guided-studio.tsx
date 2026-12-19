@@ -105,7 +105,7 @@ import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
 import { SubtitleUpload } from "@/components/subtitle-upload";
 
 
-const MODEL = "gemini-2.5-flash-lite";
+const MODEL = "gemini-3.1-flash-lite";
 
 type Tab = "youtube" | "drive" | "link" | "file";
 
@@ -169,7 +169,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       return;
     }
     void loadAccountKeys()
-      .then((keys) => setHasGeminiKey(Array.isArray(keys) && keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")))
+      .then((keys) => setHasGeminiKey(keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")))
       .catch(() => setHasGeminiKey(false));
   }, [isAuthenticated, loadAccountKeys, step]);
 
@@ -181,7 +181,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
     }
     if (step === 3) {
       const keys = await loadAccountKeys();
-      if (!Array.isArray(keys) || !keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")) {
+      if (!keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")) {
         toast.error(pickCopy({ en: "Add and test a Gemini key first.", mn: "Эхлээд Gemini түлхүүр нэмж шалгана уу.", ko: "먼저 Gemini 키를 추가하고 테스트하세요." }, lang));
         return;
       }
@@ -195,11 +195,11 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       return;
     }
     toast.success(pickCopy({ en: "Setup complete", mn: "Тохиргоо дууслаа", ko: "설정 완료" }, lang));
-    void navigate({ to: "/profile" });
+    void navigate({ to: "/vaults" });
   }, [hasGeminiKey, isAuthenticated, lang, loadAccountKeys, navigate, step]);
 
   return (
-    <section className={`mx-auto w-full max-w-3xl ${step === 1 ? "space-y-3 sm:space-y-6" : "space-y-6"}`}>
+    <section className="mx-auto w-full max-w-3xl space-y-6">
       <ol className="flex items-center gap-2">
         {visible.map((n, i) => (
           <li key={n} className="flex flex-1 items-center gap-2">
@@ -222,10 +222,13 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
         ))}
       </ol>
 
+      <p className="text-xs uppercase tracking-widest text-muted-foreground">
+        {t("step")} {position + 1} {t("of")} {visible.length}
+      </p>
 
       {step === 1 && (
         <StepShell title={t("step1Title")} sub={t("step1Sub")}>
-          <div className="max-sm:[&>div]:gap-2 max-sm:[&>div>button]:py-2">
+          <div className="space-y-4">
             <StepCategory lang={lang} value={category} onChange={changeCategory} />
           </div>
         </StepShell>
@@ -304,7 +307,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       )}
 
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 scroll-mb-28 lg:scroll-mb-12">
+      <div className="flex items-center justify-between pt-2">
         <button
           type="button"
           onClick={() => setStep(visible[Math.max(0, position - 1)] ?? 1)}
@@ -545,7 +548,7 @@ function StepUpload({
       lang,
     ),
     selected: pickCopy({ en: "Selected", mn: "Сонгосон", ko: "선택됨" }, lang),
-    viewProfile: pickCopy({ en: "Open profile", mn: "Профайл нээх", ko: "프로필 열기" }, lang),
+    viewVault: pickCopy({ en: "Open My Vaults", mn: "Миний сан нээх", ko: "내 보관함 열기" }, lang),
     saveHint: pickCopy(
       {
         en: "Paste a video or a whole playlist — every video is stored with its title, description, thumbnail and playtime. Mining starts automatically.",
@@ -728,7 +731,7 @@ function StepUpload({
       return;
     }
     void loadAccountKeys()
-      .then((keys) => setHasAuth(Array.isArray(keys) && keys.some((key) => key?.provider === "gemini" && key.enabled && key.status !== "invalid")))
+      .then((keys) => setHasAuth(keys.some((key) => key.provider === "gemini" && key.enabled && key.status !== "invalid")))
       .catch(() => setHasAuth(false));
   }, [loadAccountKeys, signedIn]);
 
@@ -1624,10 +1627,10 @@ function StepUpload({
             {justSaved.length > 0 && (
               <button
                 type="button"
-                onClick={() => void navigate({ to: "/profile" })}
+                onClick={() => void navigate({ to: "/vaults" })}
                 className="rounded-xl border border-border px-4 py-2 text-sm text-foreground transition-colors hover:bg-accent"
               >
-                {lib.viewProfile}
+                {lib.viewVault}
               </button>
             )}
           </div>
@@ -1791,10 +1794,10 @@ function StepUpload({
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void navigate({ to: "/profile" })}
+                onClick={() => void navigate({ to: "/vaults" })}
                 className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                {pickCopy({ en: "View in profile", mn: "Профайлаас харах", ko: "프로필에서 보기" }, lang)}
+                {pickCopy({ en: "View in My Vaults", mn: "Миний сангаас харах", ko: "내 보관함에서 보기" }, lang)}
               </button>
               <button
                 type="button"

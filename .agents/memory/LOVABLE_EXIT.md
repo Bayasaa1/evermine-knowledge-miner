@@ -1,5 +1,3 @@
-> Historical inventory. Use [Cloudflare migration](CLOUDFLARE_MIGRATION.md) for current configuration, OAuth and deployment.
-
 # Independent hosting inventory
 
 Audited 2026-12-16 against main d43ca2c and the installed Bun lockfile. Keep origin/main connected to Lovable. Use a separate preview domain and Supabase project before any DNS or scheduler cutover. Never rewrite published history.
@@ -10,7 +8,7 @@ Run `bun install` then `bun run build`. Set NITRO_PRESET in the independent host
 
 | Target | NITRO_PRESET | Output observed |
 | --- | --- | --- |
-| Local default | unset | cloudflare-module, .output/server/wrangler.json and .output/public |
+| Local default | unset | cloudflare-module, dist/server/index.mjs and dist/client |
 | Cloudflare Pages | cloudflare-pages | dist/ including the worker |
 | Vercel | vercel | .vercel/output/ including functions |
 

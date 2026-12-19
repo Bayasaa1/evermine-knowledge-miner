@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { requestClient } from "@/integrations/supabase/request.server";
+import { createClient } from "@supabase/supabase-js";
 import { guardApi } from "@/lib/api-guard.server";
 import { mindDatabaseId } from "@/lib/mind-id";
 import { builtinOperator, operatorLens } from "@/lib/operator-mind";
@@ -292,10 +292,16 @@ function replyLanguageRule(history: ChatMsg[], uiLang: LangCode): string {
 }
 
 function createUserSupabase(request: Request) {
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) return null;
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token) return null;
-  return requestClient(token);
+  return createClient(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+  });
 }
 
 async function loadBrainContext(
@@ -349,7 +355,7 @@ async function loadBrainContext(
 
 type ProviderId = "gemini" | "openai" | "anthropic" | "deepseek";
 const DEFAULT_MODEL: Record<ProviderId, string> = {
-  gemini: "gemini-2.5-flash-lite",
+  gemini: "gemini-3.1-flash-lite",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-sonnet-latest",
   deepseek: "deepseek-chat",

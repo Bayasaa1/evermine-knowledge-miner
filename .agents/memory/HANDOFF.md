@@ -1,76 +1,14 @@
 # Session Handoff (Zero-Context-Loss Status)
 
-## 2026-12-19 · Restore Lovable Cloud project setting
+## 2026-12-19 · Lovable Cloud recovery
 
-Git history showed `supabase/config.toml` originally used Lovable Cloud project `koprmchwjjhgtyrqslaj` before `06d9f41e` replaced it with the independent-hosting project. Restored that single setting. `hosting/independent.env`, `vite.config.ts`, Wrangler, Vercel and workflow configuration remain untouched. Updated only the hosting test's stale assumption that the independent environment must share `supabase/config.toml`'s project ID; it now checks the independent project explicitly. Verified `bun test src/` (663 pass, 0 fail), `bun run build`, `dist/server/index.mjs`, Prettier, ESLint and `git diff --check`. Direct pull/push operations remain with Lovable's managed Git sync.
+The owner requested one history-preserving recovery commit directly on main. The original head 5aa7d961 is saved on backup/pre-recovery-2026-12-19. PR #3 was never in that head. Its separate mobile implementation remains on codex/split-mobile-feed at 74918856. Keep Pages and Android experiments off production until a separate review. Reassess PR #3 against this base before considering it again.
 
-## 2026-12-19 · Lovable publish wrote `.output/` instead of `dist/`
+Restored 5d1f7833, the parent of the shared mobile overhaul, including Lovable Auth, feed reads and the official Vite integration. Preserved the active admin restriction for external connectors. The public environment defaults belong to koprmchwjjhgtyrqslaj. Vite aliases inherit the public server values, with explicit environment values taking priority. Never add secret bindings to this file. Plain builds write dist/server/index.mjs and dist/client just like Lovable. The single mobile UI retains the original frame geometry, transparent buttons and an untruncated Comment label.
 
-Root cause reproduced locally: `vite.config.ts` set the `dist/` output only when the preset string was exactly `cloudflare-module`. Any other spelling supplied by the build environment (for example `NITRO_PRESET=cloudflare_module`) fell back to Nitro's default `.output/`, which fails Lovable's dist-check. The output is now `dist/server` + `dist/client` for every preset except Pages and Vercel, which keep their own layouts.
+TypeScript passed. Bun reported 632 passed and six database-dependent skips. Clean npm run build and a separate clean install and build with LOVABLE_SANDBOX=1 passed. The historical source still has Prettier and ESLint findings, including six non-formatting diagnostics. Avoid mass reformatting during recovery.
 
-The tracked root `.env.production` held the independent Supabase project's public values and outranked `.env` in production builds, so it could point a Lovable build's browser client at another backend. Moved it to `hosting/independent.env`; `vite.config.ts` loads it only for the Pages and Vercel presets and never overrides values already in the environment.
-
-Verified builds: default, `cloudflare_module`, default without `VITE_*` in the environment (all `dist/server/index.mjs`, Lovable backend ref in the client), `cloudflare-pages` (`dist/_worker.js/index.js`, independent ref) and `vercel` (`.vercel/output/config.json`, independent ref). `bun test src/` 663 pass. Not verified: the hosted publish itself. Note: `supabase/config.toml` names the independent project, not the Lovable Cloud one; left untouched.
-
-## 2026-12-19 · Restore Lovable publish output
-
-Publishing failed with DEPLOY_UNSERVABLE_BUNDLE: the default Nitro Pages preset emitted `_worker.js` instead of the server module Lovable expects. Changed only the default to `cloudflare-module`; explicit `NITRO_PRESET=cloudflare-pages` and `vercel` remain supported. Updated the hosting regression test. All 663 tests passed, automatic compilation passed, and all three production builds passed. Lovable also requires `dist/`, so the module preset explicitly emits `dist/server/index.mjs` and `dist/client/assets`; Pages emits `dist/_worker.js/index.js`; Vercel emits `.vercel/output/config.json`. No UI, application logic, database, credentials or provider settings changed. Lovable accepted the publish request for https://ever-mind.dev; deployment completion is not yet confirmed. No GitHub branch operations are available in this managed checkout.
-
-## 2026-12-19 · Admin-only external connectors (security finding)
-
-Deep-scan finding: any signed-in user could save an HTTPS endpoint and make the server call it via `POST /api/connectors action=test`. `user_connectors` held 0 rows, so the owner-selected rule was applied without affecting anyone: `canUseExternalConnectors` (active admin, not banned, fails closed) now gates create, update, the diagnostic read and agent execution reads, so rows inserted straight through RLS are never executed. Non-admins get 403 on create/update. Proof: `src/lib/connectors-admin-only.test.ts`. `bun test src/` 663 pass, 0 fail; preview build OK. No migration, no UI change.
-
-## 2026-12-18 · Pages public reads and Sign in
-
-Direct push requested on main after fetching `d5673405`. Fixed reads against the Supabase-only schema, restored the MCP issuer, centralized Supabase key handling, captured Nitro bindings before forwarding, and surfaced HTTP status, error code and sanitized messages on Home and Sign in. Signed-in visitors no longer wait indefinitely for optional interests. No migration, credential or policy changes.
-
-Local QA used PGlite PostgreSQL with local Auth and Storage schema prerequisites, skipping the extension-only pg_cron/pg_net file. Inserted users as supabase_auth_admin and read published clips as anon before and after Drizzle. Chromium on Wrangler used a local HTTP adapter over those SQL queries. Verified cards in both cases, simulated 401/403 and password, signup, OTP and callback failures, and intercepted Google and Apple redirects from the Pages origin. The local health probe sent only the test service apikey. Home and Auth passed mobile and desktop geometry checks with external services stubbed.
-
-TypeScript passed, Bun reported 655 pass and 6 database skips. Default, explicit Pages and Vercel builds passed. All new files passed lint and formatting. Legacy formatting and a regex escape remain in older files. The published network policy blocked the new Supabase project and Pages domain. Production schema, key validity, provider login and actual deployment remain unverified.
-
-## 2026-12-18 · Signed-out Home on Pages
-
-Owner requested a direct push to `main` from `06d9f41e`. Reproduced the spinner locally with stalled Supabase reads and a blank Home with no videos. Added abortable deadlines, disabled layered feed retries and kept playable rows when one order or the optional account handle lookup fails. Added EN/MN/KO loading, empty and failure views with search and retry. No changes to credentials, RLS or Pages bindings.
-
-Verified TypeScript, Bun tests (653 passed, 6 live database skips), default build and explicit Pages build. Local Wrangler and Chromium used controlled PostgREST responses for video cards, stalls, missing handles, empty results, denied reads, offline requests and recovery. Mobile MN and KO search navigation passed. The 28 Android and desktop visual checks passed with external services stubbed. Without stubs the audit recorded 60 external network console errors and no layout violations or page exceptions. New files passed lint and formatting. Existing Prettier issues in three older files remain (410 diagnostics across the changed code, down from 419).
-
-Wrangler was unauthenticated. Cloud network policy blocked the live Pages host, the new Supabase project and external fonts. GitHub CI for the base passed, but its Pages deployment, actual anonymous responses and live database policies could not be confirmed.
-
-## 2026-12-18 · Production Supabase build
-
-Direct push to `main` requested by the owner, based on `47b8dfc0`. Added the two public Vite values in `.env.production`, updated the Supabase ref and MCP issuer, documented Pages bindings and added a hosting regression test. Other local env files remain ignored. No Wrangler changes.
-
-Verified the default build without a local .env, explicit Pages build with a stale local .env and Vercel build. Both Pages bundles contain the exact URL and publishable key with no stale ID in 507 client JS files or the Worker. Chromium against local Wrangler exercised Google and Apple redirects to the new project and MCP discovery. No live provider sign-in. TypeScript, ESLint and Prettier on modified code passed. Bun tests passed 647 with 6 live DB skips. Verify the deployment after the GitHub push.
-
-## 2026-12-18 · Cloudflare Pages migration PR
-
-`codex/cloudflare-pages-release` from `origin/main` at `5fbf7cd3`. See [cutover guide](CLOUDFLARE_MIGRATION.md). Replaced the build wrapper, auth bridge, preview storage and editor reporting. Kept generated MCP routes and the standalone npm SDK. Pages is the default, with browser-only rich chat rendering and attachment parsing. The public health route reports the validated build SHA. Added GitHub Releases on main pushes, mining cron and Worker smoke CI. Local Supabase values are now ignored.
-
-Verified frozen install, `bunx tsc --noEmit`, `bun test src/` (646 passed, 6 database skips, 0 failed), default, explicit Pages and Vercel builds. Clean checkout without .env passed install, build, tests (644 passed, 8 skips) and the CI smoke script. Wrangler 4.176.0 compiled the Worker and served SSR, health (200 with a local DB stub, 503 without credentials), discovery and protected endpoints (401). Headless Chromium intercepted eight Supabase authorization requests across four simulated HTTPS origins. No provider login, live mining, deployment or DNS change. Workflow YAML, shell syntax and source ZIP checked locally. ESLint flagged 139 existing issues across seven older files (143 on base), including Prettier differences and one regex escape. New files passed formatting.
-
-Next, review CI and merge through GitHub. Configure Pages, Supabase and trusted redirects, verify real sign-ins and CPU usage, then switch DNS and schedulers. Verify the first tagged release and ZIP against health.
-
-## 2026-12-18 · ChatGPT Codex Cloud takes the lead
-
-On `codex/cloud-lead-workflow` from `origin/main` at `347b0958`, updated `AGENTS.md`, role guides, playbooks, queue instructions, sprint context, `GEMINI.md` and README. ChatGPT Codex Cloud (`gpt-6.3-astra`) owns planning, backend, frontend UI, tests, this handoff and GitHub PRs to `main`. No local PC is required. Antigravity / Hydrogen is optional standby, manually invoked for a local PNG critique or fallback. Earlier worktree and direct-push instructions are historical.
-
-The [Cloud setup note](BUG_LOG.md) covers Bun and SheetJS recovery. Baseline verification passed with `bunx tsc --noEmit`, `bun test src/` (647 passed, 6 live database tests skipped, 0 failed) and `bun run build`. EN/MN/KO parity tests passed. Both independent builds (`cloudflare-pages` and `vercel`) succeeded without deployment. ESLint ignored all 17 Markdown files. Prettier flagged existing formatting in six files with no new issues. Review the PR and GitHub CI before merging to the Lovable-connected branch.
-
-## 2026-12-17 · Vault-to-Profile consolidation
-
-Consolidated standalone Vault into `/profile` (`Minds`, `Personas`, `Saved` tabs with EN/MN/KO labels, `?tab=minds|personas|saved`, `?create=persona`, `Advanced` toggle on persona management). Removed Vault entries from `src/lib/app-nav.ts`, `account-menu.tsx`, `bottom-nav.tsx`, and `settings.tsx` (`Saved` now links to `/profile?tab=saved`), and converted `/vaults` into a `/profile` redirect preserving `?tab=saved` and `?create=persona`. Updated `notification-links.ts`, `APP_FLOW_MAP.md`, `scripts/visual-audit.mjs`, and regression tests. Verified `bunx tsc --noEmit` (0), `bun test src/` (647 pass, 6 skip, 0 fail across 122 files), `bun run build` (0), and `bun scripts/visual-audit.mjs` (0 violations across 28 route/viewport checks on Android `360x800` and Desktop `1440x900`). Kept generated CRLF files restored.
-
-## 2026-12-17 · FULL_UX_REPORT batches 1–3
-
-Implemented all three batches. The guest audit covered 11 routes at 360×800 and 1440×900 with zero violations. Chrome checks covered guest sign-in, mocked room copy denial, connector focus, idle mining, settings to Saved, persona layout, payout, Keys, Assistant and Creator. Missing public UUIDs and /u/test returned 404 on the connected dev server. A simulated backend outage still triggers recovery errors. See BUG_LOG. Real writes, OAuth, paid flows, AI and realtime sessions remain unverified. Run the two public search database tests with network access. Keep the generated routes out of commits. Formatting checks on legacy files remain noisy. No migration or server key routing change.
-
-## 2026-12-17 · Language placement and UX review
-
-Removed language controls from persistent navigation only. Settings menu tested through the last scrollable option, English to Mongolian verified. Chat-local controls unchanged. See FULL_UX_REPORT.md for three proposed batches, evidence and coverage limits. Guest visual audit 22/22 clean. Authenticated Chrome clicks used mock data, not live writes. Clipboard denial reproduced false success. Local OAuth 404 and mock response errors need staging verification. tsc and build passed, 635 tests passed, 6 skipped. No audit redesign implemented.
-
-## Phase 3 responsive workspace (2026-12-17)
-
-Desktop sidebar at lg, mobile dock clearance, media background controls, responsive studio and signed-out cards. Local signed-out visual audit passed 22/22 at 360x800 and 1440x900 after separating episode dots from scrubber and reserving mobile scroll space. TypeScript and build passed, 635 tests passed, 6 skipped. Existing unrelated mining changes remain local.
+Chromium on local Wrangler used the real public Lovable backend. Two HTTP 200 video reads returned 200 rows each. After deduplication Home rendered 374 cards on desktop and the iPhone-sized profile. Both providers targeted the local /~oauth/initiate route, stopping before external login. Native Safari, authenticated sessions and live publishing remain unverified. The network denied requests to ever-mind.dev and the YouTube iframe API.
 
 ## App Coherence, Wiring, Notification, Desktop i18n & Deduplication Overhaul (Phases 1–4) complete on main (2026-12-17)
 
@@ -95,7 +33,7 @@ Desktop sidebar at lg, mobile dock clearance, media background controls, respons
 ## Evermind Assistant Hub Chat complete on main (2026-12-17)
 
 - Backend (`[astra]`): Added 5 strictly `userId`/member-scoped chat-management tools (`evermind.list_my_chats`, `evermind.read_chat_summary`, `evermind.search_my_chats` read-only; `evermind.create_chat_room`, `evermind.send_room_message` requiring `waiting_approval` with verified `targetRoomTitle` + `draftMessage` preview on `PendingApproval`) in `src/lib/connectors/evermind-internal.ts`, `src/lib/evermind-agent.server.ts`, and `src/lib/agent-types.ts` (all 11 built-in tools serialize to `3,508 / 4,000` bytes). Added persistent `"assistant:hub"` thread & 0–4 multi-Mind chat API (`src/lib/assistant-chat.server.ts`, `GET/POST/DELETE /api/assistant-chat` in `src/routes/api/assistant-chat.ts`) using existing `chat_messages` (zero DB migrations). Added unit proof tests in `src/lib/evermind-internal.test.ts` and `src/lib/assistant-chat.test.ts`.
-- UI (`[hydrogen]`): Pinned non-deletable **"Evermind Assistant" / "Evermind Туслах" / "Evermind 어시스턴트"** hub at the very top of `src/routes/chats.index.tsx`; built dedicated `/chats/assistant` (`src/routes/chats.assistant.tsx` + `src/lib/assistant-hub.ts`) with 0–4 Mind Picker, Chat / Autonomous Task switch, Quick Playbooks (including _"Summarize my recent chats"_), Execution Timeline, Recent Runs drawer, and enriched `targetRoomTitle` + `draftMessage` Approve/Reject cards in `src/components/agent-runner.tsx`; cleaned up `src/routes/chats.$roomId.tsx` (replaced embedded `ChatModes` panel with subtle `/chats/assistant` shortcut while keeping `talk-to-mind-modal.tsx` intact). Added `src/lib/assistant-hub.test.ts` and updated `src/components/agent-runner.test.ts`.
+- UI (`[hydrogen]`): Pinned non-deletable **"Evermind Assistant" / "Evermind Туслах" / "Evermind 어시스턴트"** hub at the very top of `src/routes/chats.index.tsx`; built dedicated `/chats/assistant` (`src/routes/chats.assistant.tsx` + `src/lib/assistant-hub.ts`) with 0–4 Mind Picker, Chat / Autonomous Task switch, Quick Playbooks (including *"Summarize my recent chats"*), Execution Timeline, Recent Runs drawer, and enriched `targetRoomTitle` + `draftMessage` Approve/Reject cards in `src/components/agent-runner.tsx`; cleaned up `src/routes/chats.$roomId.tsx` (replaced embedded `ChatModes` panel with subtle `/chats/assistant` shortcut while keeping `talk-to-mind-modal.tsx` intact). Added `src/lib/assistant-hub.test.ts` and updated `src/components/agent-runner.test.ts`.
 - Verified `bun x --bun eslint` (0 errors), `bun x --bun tsc --noEmit` (exit 0), `bun test src/` (**570 pass, 6 skip, 0 fail** across 116 files), `bun run build` (exit 0, `src/routeTree.gen.ts` updated for `/chats/assistant` and `/api/assistant-chat`), and live `bun run dev` smoke check (`/chats` `200`, `/chats/assistant` `200` `ssrCrash=False`, `/api/assistant-chat` `401`).
 
 ## Evermind v2.0 Phase 4 complete on main (2026-12-17) — All v2.0 Phases (1–4) Complete
@@ -192,7 +130,6 @@ Windows Bun builds passed for default, cloudflare-pages and vercel (parent path 
 - Local checks passed. `bun test src/` had 479 pass, 6 skip, 0 fail with network access (two Supabase search tests failed offline). `bunx tsc --noEmit` exited 0. Prettier passed on the workflow. ESLint ignored YAML with one warning and zero errors.
 
 ## 1. Completed in Sprint 1
-
 - **Backend (`agent-db` scope):**
   - `drizzle/migrations/0079_connectors_and_agent_runs.sql` + `meta/0079_snapshot.json` + `meta/_journal.json` (renumbered from `0078` after merging remote `b63edfb` `0078_require_active_admin_for_mind_specs`)
   - `src/integrations/supabase/types.ts` updated with `user_connectors`, `agent_runs`, `agent_run_steps`, and `claim_agent_run_lease`
@@ -210,13 +147,11 @@ Windows Bun builds passed for default, cloudflare-pages and vercel (parent path 
   - Surgical lazy-loaded hooks in `src/routes/settings.tsx` (`panel=connectors`) and regular chat via ChatModes
 
 ## 2. Verification Snapshot (at commit `0e60744`)
-
 - `bun test src/`: **476 pass, 0 fail, 6 skip** (6 `.database.test.ts` skipped without live DB)
 - `bunx tsc --noEmit`: **exit code 0**
 - `bunx eslint` on all new Sprint 1 files: **0 errors** (9 `react-refresh/only-export-components` warnings in `connectors-hub.tsx` & `agent-runner.tsx` from exported test helpers)
 
 ## 3. Next Recommended Steps (Sprint 2 / Live Verification)
-
 1. Confirm Lovable pulls `origin/main` and applies `0079_connectors_and_agent_runs.sql` cleanly on Supabase (`ever-mind.dev`).
 2. Signed-in E2E verification on `ever-mind.dev`:
    - Open Settings → Connectors & Agents, create/test an HTTPS MCP server or Webhook, verify `secretMask` hides raw token.
@@ -227,33 +162,19 @@ Windows Bun builds passed for default, cloudflare-pages and vercel (parent path 
 4. Note on parallel worktrees (`evermine-ui`, `evermine-db`, `evermine-connector`): They are currently still at `e01feb3`; fast-forward or recreate them from `main` before starting Sprint 2 parallel work.
 
 ## Domain B Phase 3 local edits (2026-12-17)
-
 main at cdd8f1e, uncommitted. B-01 through B-12 in resume-mining, mining-worker-maintenance.server, mining-jobs and its functions, native-mine, finalize-job.server and repair callers auto-repair.server and retime.functions. Added mining-domain-b.test.ts. B-13 deferred. Worker uses existing 0041 RPC to initialize and reclaim state. Abandoned jobs require manual resume.
 bunx tsc --noEmit and bun run build passed. bun test src/ with network for search passed 501, skipped 6, failed 0 across 107 files. Changed-file ESLint failed with 594 errors (574 fixable). Next verify concurrent saves against staging. Timestamp checks are separate statements, not a multi-table transaction.
 
 ## Domain C Phase 3 local edits (2026-12-17)
-
 C-01 through C-04, hostname normalization, redirect controls and MCP tool checks implemented locally. Migration 0079 requires last_status = untested on URL change, with null error and test timestamp. Discovery errors now fail the leased run. Proofs in domain-c.test.ts and evermind-agent.test.ts use simulated queries, stores and HTTP. No live approval race exercised.
 bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6, failed 0 with network for search. Generated files checked for CRLF-only differences. No commit or push.
 
 ## 2026-12-17 Astra | Evermind v2 Phase 1 | main at 1e47b7bd (archived bottom note merged above)
 
 ## Phase 2 reactive language and notification routing (2026-12-17)
-
 - main at 4bf3700c, uncommitted. Added notification-links.ts, notification-links.test.ts and i18n-reactivity.test.ts. Updated i18n, language selector, account menu, bottom nav, settings, creator, profile, mining, feed, assistant and room routes. Notification center, creator updates, mining job DTO/query, social and service worker now use canonical targets or carry the associated project ID.
 - bunx tsc --noEmit and bun run build passed. bun test src/ passed 627, skipped 6, failed 0 with network for Supabase search tests. Playwright Chrome at 1440x900 and 390x844 verified Settings/Profile EN to MN to KO to EN and Creator retention of MN. ESLint on changed files reported 1686 errors and 2 warnings, none located on edited lines. Restored generated line endings after build.
 - Next verification needs authenticated subscription/update fixtures for badge clearing, deleted targets and device push clicks. Keep broad formatting cleanup separate.
 
 ## Phase 3 navigation and settings (2026-12-17)
-
 Shared responsive dock and account links in src/lib/app-nav.ts. Settings redirects legacy vault/api URLs, preserves persona creation and combines earnings. Profile + opens Studio. Assistant and Agent Runner use /keys. Proof in src/lib/app-coherence.test.ts. TSC and build passed, bun test src/ 630 pass, 6 skipped with Supabase network access. Generated CRLF changes restored. ESLint still reports Prettier formatting in agent-runner, profile and settings (1169 errors) and 7 existing Fast Refresh warnings. Avoid mass reformatting these files. No browser QA.
-
-## 2026-12-17 Phase 1 Gemini recovery
-
-Local changes. Text and video share 30-minute per-key Flash discovery after retirement, bounded to six additional candidates. Mining key failures pause for 20 minutes without consuming job attempts. Cron guards duplicate owners. Monitor groups localized reasons and links to /keys. bunx tsc --noEmit passed. bun test src/ 635 passed, 6 skipped, 0 failed with Supabase access. Gemini tests use mocked fetch.
-
-## Visual audit harness & full Android/Desktop overhaul (2026-12-17)
-
-- Added `scripts/visual-audit.mjs`, `.agents/skills/visual-qa-loop.md`, and `/visual-audit` protocol in `AGENTS.md`.
-- Completed Phase 1 (Gemini 404 dynamic `/v1beta/models` discovery + 20m key cooldown + cron owner deduplication + grouped EN/MN/KO mining error reasons with `/keys` CTA) and Phase 3 (dedicated Desktop `lg:` sidebar workspace replacing floating mobile dock on desktop, fixed `youtube-stage` `Show controls` 82-overlap + high-contrast mobile action scrims, `pb-28` dock clearance across `/search`, `/creator`, `/settings`, `/keys`, `/mining`, refined `360px` Android keys/mining cards and signed-out cards).
-- Verified clean after all edits: `bunx tsc --noEmit` (exit 0), `bun test src/` (635 pass, 6 skip, 0 fail across 121 files), `bun run build` (exit 0), and `bun scripts/visual-audit.mjs` across all 11 routes on Android `360x800` & Desktop `1440x900` (0 violations, exit 0, PNG screenshots visually inspected).

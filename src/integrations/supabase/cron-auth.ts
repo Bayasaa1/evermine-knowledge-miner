@@ -1,16 +1,14 @@
-// Independent mining credentials must never authorize a different schedule.
+// Adapted from the generated helper. Only mining may accept the project key.
 export async function authenticateCronRequest(
   request: Request,
   scope?: "mining",
 ): Promise<Response | null> {
-  const miningSecret = process.env["CRON_SECRET"] || process.env["MINING_CRON_SECRET"];
-  // Preserve old schedules during cutover only. A configured mining key supersedes them.
   const currentSecret = process.env["LOVABLE_CRON_SECRET"];
   const previousSecret = currentSecret && process.env["LOVABLE_CRON_SECRET_PREVIOUS"];
-  const secrets =
-    scope === "mining" && miningSecret
-      ? [miningSecret]
-      : [currentSecret, previousSecret].filter((value): value is string => !!value);
+  const miningSecret = scope === "mining" && process.env["MINING_CRON_SECRET"];
+  const secrets = [currentSecret, previousSecret, miningSecret].filter(
+    (value): value is string => !!value,
+  );
 
   if (!secrets.length) {
     return new Response("Server configuration error", { status: 500 });

@@ -78,23 +78,3 @@ describe("mining-monitor", () => {
     assert.equal(summary.reasons[0]?.code, "503");
   });
 });
-
-test("all affected titles are grouped with localized explanations", () => {
-  const jobs = Array.from({ length: 10 }, (_, i) =>
-    makeJob({
-      status: "paused_quota",
-      sourceLabel: "Video " + i,
-      lastError: "HTTP 404 model_unavailable " + i,
-    }),
-  );
-  const labels = new Set<string>();
-  for (const lang of ["en", "mn", "ko"] as const) {
-    const { reasons } = failedMiningSummary(jobs, Date.now(), lang);
-    assert.equal(reasons.length, 1);
-    assert.equal(reasons[0]?.count, 10);
-    assert.equal(reasons[0]?.titles[9], "Video 9");
-    assert.equal(reasons[0]?.code, "404");
-    labels.add(reasons[0]!.error);
-  }
-  assert.equal(labels.size, 3);
-});

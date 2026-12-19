@@ -1,9 +1,3 @@
-# Restore publishing — December 19
-- [x] Restore Lovable's default server-module output without changing explicit Pages or Vercel builds.
-- [x] Verify all three production outputs and all 663 unit tests.
-- [x] Request Lovable publishing with the corrected configuration.
-- [ ] Confirm the newly published version — deployment was scheduled; completion is not yet confirmed.
-
 # Mining around the clock — December 15
 - [x] Root cause: the Mind was fully rewritten after every 5-minute part (and waiting videos took turns being rewritten with no new progress), which used up the backend's disk budget and made it unreachable; mining last advanced 12:21 UTC. The global switch was already on.
 - [x] Save the Mind on the first part, every sixth part and on completion; worker remembers each video's last save. An empty save turn now mines instead of idling a minute.

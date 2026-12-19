@@ -92,7 +92,7 @@ export const MINERS: MinerOption[] = [
       langs: "Languages: native recognition for English, Mongolian and all global languages.",
     },
     baseUrl: "",
-    testModel: "gemini-2.5-flash-lite",
+    testModel: "gemini-3.1-flash-lite",
   },
   {
     id: "groq",
@@ -384,7 +384,7 @@ export async function testMinerKey(choice: MinerChoice, apiKey: string): Promise
 
   if (choice.id === "gemini") {
     const call = () => fetch(
-      `https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash-lite:generateContent`,
+      `https://generativelanguage.googleapis.com/v1/models/gemini-3.1-flash-lite:generateContent`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },

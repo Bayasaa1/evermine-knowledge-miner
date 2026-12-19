@@ -36,6 +36,4 @@ dist-ssr
 .env
 .env.*
 !.env.example
-# Production browser config contains only the public Supabase URL and publishable key.
-!/.env.production
 .dev.vars.*

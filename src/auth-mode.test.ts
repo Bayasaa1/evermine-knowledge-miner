@@ -1,38 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildOAuthRedirectUrl, sanitizeNext } from "./auth-mode";
+import { buildOAuthRedirectUrl, isDirectSupabaseAuth, sanitizeNext } from "./auth-mode";
+
+test("only the exact string true enables direct Supabase OAuth", () => {
+  assert.equal(isDirectSupabaseAuth("true"), true);
+  for (const flag of [undefined, "", "false", "TRUE", " true", "1"]) {
+    assert.equal(isDirectSupabaseAuth(flag), false);
+  }
+});
 
 test("next accepts local paths and avoids auth loops", () => {
-  for (const value of [
-    null,
-    "//evil.com",
-    "/\\evil.com",
-    "https://evil.com",
-    "\t/a",
-    "/a\nb",
-    "/\x00",
-    "/x\x7f",
-    "/auth",
-    "/auth/?next=/auth",
-  ]) {
+  for (const value of [null, "//evil.com", "/\\evil.com", "https://evil.com", "\t/a", "/a\nb", "/\x00", "/x\x7f", "/auth", "/auth/?next=/auth"]) {
     assert.equal(sanitizeNext(value), "/");
   }
   assert.equal(sanitizeNext("/feed?q=a#b"), "/feed?q=a#b");
 });
 
-test("Supabase callbacks preserve the exact Pages or custom origin and a safe next path", () => {
-  for (const host of [
-    "ever-mind.dev",
-    "dev.ever-mind.dev",
-    "evermind.pages.dev",
-    "ab123.evermind.pages.dev",
-  ]) {
-    const origin = "https://" + host;
-    assert.equal(
-      buildOAuthRedirectUrl(origin, "/feed?q=a#b"),
-      origin + "/auth?next=%2Ffeed%3Fq%3Da%23b",
-    );
-    assert.equal(buildOAuthRedirectUrl(origin, "/auth"), origin + "/auth?next=%2F");
-    assert.equal(buildOAuthRedirectUrl(origin, "//evil.test"), origin + "/auth?next=%2F");
-  }
+test("direct OAuth visits onboarding while Lovable keeps the destination", () => {
+  const origin = "https://example.org";
+  const next = "/feed?q=a#b";
+  assert.equal(buildOAuthRedirectUrl(origin, next, true), origin + "/auth?next=%2Ffeed%3Fq%3Da%23b");
+  assert.equal(buildOAuthRedirectUrl(origin, next, false), origin + next);
+  assert.equal(buildOAuthRedirectUrl(origin, "/auth", true), origin + "/auth?next=%2F");
 });

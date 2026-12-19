@@ -28,29 +28,19 @@ function toProfile(user: User): AuthProfile {
 export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [sessionError, setSessionError] = useState<unknown>(null);
 
   useEffect(() => {
     let alive = true;
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       if (!alive) return;
       setSession(next);
-      if (next) setSessionError(null);
       setLoading(false);
     });
-    void supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
-        if (!alive) return;
-        setSession(data.session);
-        if (error) setSessionError(error);
-      })
-      .catch((error) => {
-        if (alive) setSessionError(error);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      setSession(data.session);
+      setLoading(false);
+    });
     return () => {
       alive = false;
       sub.subscription.unsubscribe();
@@ -67,7 +57,6 @@ export function useAuth() {
     profile: session?.user ? toProfile(session.user) : null,
     userId: session?.user?.id ?? null,
     isAuthenticated: !!session?.user,
-    sessionError,
     loading,
     signOut,
   };

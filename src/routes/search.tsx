@@ -173,8 +173,8 @@ function SearchPage() {
     .sort((a, b) => Number(b.subtitle) - Number(a.subtitle)).slice(0, 20), [index]);
 
   return (
-    <div className="max-lg:h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] lg:h-dvh overflow-y-auto bg-background px-4 pb-28 lg:pb-12 pt-6">
-      <div className="mx-auto max-w-5xl">
+    <div className="h-dvh overflow-y-auto bg-background px-4 pb-36 pt-6">
+      <div className="mx-auto max-w-3xl">
         <h1 className="text-xl font-semibold text-foreground">{t.title}</h1>
         <div className="sticky top-0 z-30 -mx-4 bg-background px-4 pb-3 pt-4">
           <form onSubmit={(event) => { event.preventDefault(); remember(q); }} className="flex items-center gap-2 rounded-full border border-border bg-card py-2 pl-4 pr-2">

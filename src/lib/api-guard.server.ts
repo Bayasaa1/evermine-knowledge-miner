@@ -5,7 +5,7 @@
  * signed-in Evermind user and (b) stay inside a per-user request budget, so a
  * scripted caller cannot drain the shared AI balance.
  */
-import { requestClient } from "@/integrations/supabase/request.server";
+import { createClient } from "@supabase/supabase-js";
 
 export type ApiUser = { userId: string };
 
@@ -42,6 +42,10 @@ export function rateLimit(scope: string, userId: string, limit = DEFAULT_LIMIT):
  * Returns the user on success, or a Response to return straight to the caller.
  */
 export async function requireApiUser(request: Request): Promise<ApiUser | Response> {
+  const url = process.env["SUPABASE_URL"];
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  if (!url || !key) return jsonError("Authentication is not configured", 500);
+
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token || token.split(".").length !== 3) {
@@ -49,7 +53,10 @@ export async function requireApiUser(request: Request): Promise<ApiUser | Respon
   }
 
   // User-scoped client: every query runs as the caller, so RLS applies.
-  const supabase = requestClient(token);
+  const supabase = createClient(url, key, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+  });
   const { data, error } = await supabase.auth.getClaims(token);
   const userId = data?.claims?.sub;
   if (error || !userId) return jsonError("Sign in to use this feature.", 401);

@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/cron/resume-mining")({
 async function runMiningWorker(): Promise<Response> {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { analyzeYoutubeVideo } = await import("@/lib/youtube-mine.server");
-    const { unpackInstructions, miningKeyFailure, miningKeyRetryAfter, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
+    const { unpackInstructions, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
 
     // Global switch: while paused or in global backoff, exit before any Gemini call.
     const { miningGateReason, allKeysResting, GLOBAL_BACKOFF_MS } = await import("@/lib/mining-control");
@@ -74,8 +74,6 @@ async function runMiningWorker(): Promise<Response> {
 
     // Quota belongs to one person's keys: only that person's videos wait.
     const quotaUsers = new Set<string>();
-    // The RPC claims one job per owner. Guard duplicate claims before any provider call.
-    const startedOwners = new Set<string>();
 
     const outcomes = await runMiningBatch(jobs ?? [], async (candidate) => {
       // Hydrate only the atomically claimed row, not the whole queue's payloads.
@@ -98,12 +96,11 @@ async function runMiningWorker(): Promise<Response> {
           .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
         return;
       }
-      if (Date.now() > deadline || quotaUsers.has(job.user_id) || startedOwners.has(job.user_id)) {
+      if (Date.now() > deadline || quotaUsers.has(job.user_id)) {
         await supabaseAdmin.from("mining_jobs").update({ status: "queued" })
           .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
         return;
       }
-      startedOwners.add(job.user_id);
       const chunks = (Array.isArray(job.chunks) ? job.chunks : []) as {
         start: number;
         end: number;
@@ -135,15 +132,13 @@ async function runMiningWorker(): Promise<Response> {
       const { runGeminiRoleWithFallback } = await import("@/lib/user-ai.server");
       const hasMiningKey = await runGeminiRoleWithFallback(job.user_id, "mine", async (_credential, key) => key).catch(() => null);
       if (!hasMiningKey) {
-        quotaUsers.add(job.user_id);
-        paused += 1;
         await supabaseAdmin
           .from("mining_jobs")
           .update({
             status: "paused_quota",
             last_error:
               "Choose and test a Gemini key for Mining videos in API Manager so background mining can continue.",
-            retry_after: miningKeyRetryAfter(),
+            retry_after: quotaRetryAfter("No working key"),
           })
           .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
         return;
@@ -202,12 +197,10 @@ async function runMiningWorker(): Promise<Response> {
           resumed += 1;
           break;
         } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          const quota = isQuotaMessage(message);
           const { httpStatusOf } = await import("@/lib/retry");
           const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
-          const keyFailure = miningKeyFailure(err, providerStatus);
-          const detail = err instanceof Error ? err.message : String(err);
-          const message = keyFailure ? `HTTP ${keyFailure} · ${detail}` : detail;
-          const quota = !!keyFailure || isQuotaMessage(message);
           // An empty AI answer on one part must never strand the whole
           // video: after repeated empty answers, mark that one part as
           // skipped (flagged for later repair) and continue with the next.
@@ -254,10 +247,10 @@ async function runMiningWorker(): Promise<Response> {
           await supabaseAdmin
             .from("mining_jobs")
             .update({
-              status: providerStatus === 422 ? "stopped" : quota ? "paused_quota" : giveUp ? "abandoned" : "error",
+              status: providerStatus === 403 || providerStatus === 422 ? "stopped" : quota ? "paused_quota" : giveUp ? "abandoned" : "error",
               last_error: message.slice(0, 500),
               attempts: tries,
-              retry_after: keyFailure ? miningKeyRetryAfter() : quotaRetryAfter(message),
+              retry_after: quotaRetryAfter(message),
             })
             .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
           paused += 1;

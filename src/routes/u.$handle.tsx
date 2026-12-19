@@ -1,4 +1,4 @@
-import { notFound, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { SocialPageError, SocialPageNotFound, SocialPageView } from "@/components/social/social-page-view";
 import { socialPageDescription, socialPageImage, socialPageQuery, socialPageTitle } from "@/lib/social-page";
@@ -7,11 +7,7 @@ import { accountTabSearch } from "@/lib/social-navigation";
 
 export const Route = createFileRoute("/u/$handle")({
   validateSearch: accountTabSearch,
-  loader: async ({ params, context }) => {
-    const page = await context.queryClient.ensureQueryData(socialPageQuery("account", params.handle));
-    if (page === null) throw notFound();
-    return page;
-  },
+  loader: ({ params, context }) => context.queryClient.ensureQueryData(socialPageQuery("account", params.handle)),
   head: ({ loaderData }) => {
     const title = socialPageTitle(loaderData);
     const description = socialPageDescription(loaderData);
@@ -34,6 +30,5 @@ function AccountProfileRoute() {
   const { tab } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data } = useSuspenseQuery(socialPageQuery("account", handle));
-  if (!data) return <SocialPageNotFound />;
   return <SocialPageView key={handle} page={data} selectedTab={tab} onTabChange={(next) => { void navigate({ search: { tab: next }, replace: true, resetScroll: false }); }} />;
 }

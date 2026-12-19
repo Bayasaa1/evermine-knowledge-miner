@@ -1,11 +1,11 @@
-import tailwindcss from "@tailwindcss/vite";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import react from "@vitejs/plugin-react";
-import { nitro } from "nitro/vite";
-import { defineConfig } from "vite";
-import tsConfigPaths from "vite-tsconfig-paths";
+// @lovable.dev/vite-tanstack-config already includes the following — do NOT add them manually
+// or the app will break with duplicate plugins:
+//   - TanStack devtools (dev-only, first), tanstackStart, viteReact, tailwindcss, tsConfigPaths,
+//     nitro (build-only using cloudflare as a default target), VITE_* env injection, @ path alias,
+//     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
+// You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { mcpPlugin } from "@lovable.dev/mcp-js/stacks/tanstack/vite";
-import { readFileSync } from "node:fs";
 import { normalize } from "node:path";
 
 const mcp = mcpPlugin();
@@ -18,53 +18,22 @@ if (process.platform === "win32" && typeof resolveMcpConfig === "function") {
   };
 }
 
-// Lovable needs a server entry in dist/; independent hosts select their own preset.
-const preset = process.env["NITRO_PRESET"] || "cloudflare-module";
-// Only Pages and Vercel own their layout and backend; any other preset name is Lovable's build.
-const independent = /^(cloudflare[-_]pages|vercel)/.test(preset);
-if (independent) {
-  // Kept out of .env.production so Lovable builds never read another backend's public values.
-  const file = new URL("./hosting/independent.env", import.meta.url);
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const pair = /^(VITE_[A-Z_]+)=(.+)$/.exec(line);
-    if (pair?.[1] && pair[2]) process.env[pair[1]] ??= pair[2];
-  }
-}
-const sha = process.env["CF_PAGES_COMMIT_SHA"] ?? "";
+const independent = ["cloudflare-pages", "vercel"].includes(process.env["NITRO_PRESET"] ?? "");
 
-export default defineConfig(({ command }) => ({
-  define: {
-    __PAGES_SHA__: JSON.stringify(/^[a-f0-9]{40}$/i.test(sha) ? sha : ""),
+export default defineConfig({
+  // Plain Vite builds should emit the same entry and assets as Lovable Publish.
+  ...(!independent && {
+    nitro: { output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" } },
+  }),
+  tanstackStart: {
+    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+    // nitro/vite builds from this
+    server: { entry: "server" },
   },
-  resolve: {
-    dedupe: ["react", "react-dom", "@tanstack/react-query", "@tanstack/query-core"],
+  vite: {
+    define: {
+      __INDEPENDENT_HOST__: JSON.stringify(independent),
+    },
+    plugins: [mcp],
   },
-  plugins: [
-    tailwindcss(),
-    tsConfigPaths({ projects: ["./tsconfig.json"] }),
-    tanstackStart({
-      server: { entry: "server" },
-      importProtection: {
-        behavior: "error",
-        client: { files: ["**/server/**"], specifiers: ["server-only"] },
-      },
-    }),
-    command === "build" &&
-      nitro({
-        preset,
-        ...(independent
-          ? {}
-          : { output: { dir: "dist", serverDir: "dist/server", publicDir: "dist/client" } }),
-        // Nitro guards createRequire(import.meta.url) by name on workerd.
-        minify: false,
-        cloudflare: {
-          nodeCompat: true,
-          // Keep root wrangler.toml authoritative for Pages Git builds.
-          deployConfig: false,
-          pages: { routes: { exclude: ["/assets/*"] } },
-        },
-      }),
-    react(),
-    mcp,
-  ],
-}));
+});

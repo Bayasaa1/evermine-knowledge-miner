@@ -1,4 +1,3 @@
-import { UX } from "@/lib/ux-copy";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { scopedKey } from "@/lib/user-scope";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
@@ -960,8 +959,8 @@ function formatBytes(bytes: number) {
 }
 
 const MODELS = [
-  { value: "gemini-2.5-flash-lite", label: "gemini-2.5-flash-lite (free tier · recommended)" },
-  { value: "gemini-2.5-pro", label: "gemini-2.5-pro (paid)" },
+  { value: "gemini-3.1-flash-lite", label: "gemini-3.1-flash-lite (free tier · recommended)" },
+  { value: "gemini-3.8-flash", label: "gemini-3.8-flash (paid)" },
 ];
 
 /** Thrown when every API key in the rotation pool is out of quota. */
@@ -990,7 +989,7 @@ function Index() {
   }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [provider, setProvider] = useState("gemini");
-  const [model, setModel] = useState("gemini-2.5-flash-lite");
+  const [model, setModel] = useState("gemini-3.1-flash-lite");
   const [apiKey, setApiKey] = useState("");
   const [keyState, setKeyState] = useState<"none" | "checking" | "valid" | "invalid">("none");
   const [status, setStatus] = useState<Status>("ready");
@@ -1825,11 +1824,12 @@ function Index() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-background text-foreground">
       {/* Main workspace */}
-      <main className="mx-auto min-w-0 max-w-5xl h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] overflow-y-auto lg:h-auto lg:min-h-screen lg:overflow-visible pb-28 lg:pb-12">
+      <main className="min-h-screen min-w-0 pb-36">
         {/* Header */}
         <header className="sticky top-0 z-30 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5 lg:px-8 xl:px-10">
           <div className="flex min-w-0 items-center justify-between gap-3">
             <div className="min-w-0">
+              <h2 className="truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t.dashboard}</h2>
               <p className="truncate text-sm text-muted-foreground">{t.tagline}</p>
             </div>
             <div className="flex shrink-0 items-center">
@@ -2428,7 +2428,6 @@ function Index() {
           {/* Results Area */}
           <SubscriptionPanel lang={lang} creatorEmail={ownership.creatorEmail} />
 
-          <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
           <EngineHub lang={lang} />
 
           <EmbodiedAiCard
@@ -2453,7 +2452,6 @@ function Index() {
 </Suspense>
             )}
           </details>
-          </details>
 
           <MindFeedback mindId={ownership.mindId} lang={lang} purchased canEditSpecs />
 
@@ -2477,6 +2475,10 @@ function Index() {
                   { id: "story", label: t.tabStory, icon: BookOpen },
                   { id: "face", label: t.tabFace, icon: ScanFace },
                   { id: "voice", label: t.tabVoice, icon: AudioLines },
+                  { id: "brain", label: t.tabBrain, icon: Brain },
+                  { id: "studio", label: pickCopy(BRAIN_STUDIO_TAB_LABEL, lang), icon: Sparkles },
+                  { id: "cloud", label: pickCopy(CLOUD_HUB_TAB_LABEL, lang), icon: Cloud },
+                  { id: "log", label: t.appLog, icon: Terminal },
                 ] as { id: Tab; label: string; icon: typeof Brain }[]
               ).map((tab) => (
                 <button
@@ -2493,12 +2495,6 @@ function Index() {
                 </button>
               ))}
             </div>
-            <details className="space-y-3 text-sm"><summary className="cursor-pointer py-2 font-medium">{pickCopy(UX, lang).advanced}</summary>
-                  <button type="button" className="p-2" onClick={() => setActiveTab("brain")}>{t.tabBrain}</button>
-                  <button type="button" className="p-2" onClick={() => setActiveTab("studio")}>{pickCopy(BRAIN_STUDIO_TAB_LABEL, lang)}</button>
-                  <button type="button" className="p-2" onClick={() => setActiveTab("cloud")}>{pickCopy(CLOUD_HUB_TAB_LABEL, lang)}</button>
-                  <button type="button" className="p-2" onClick={() => setActiveTab("log")}>{t.appLog}</button>
-            </details>
 
             {focusedPiece !== null && (
               <div className="mb-3 flex items-center justify-between gap-3 rounded-[12px] border border-primary/40 bg-primary/10 px-4 py-2.5 text-xs text-foreground">

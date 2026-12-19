@@ -1,5 +1,3 @@
-import { canClearBacklog } from "@/lib/mining-backlog";
-import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
@@ -32,28 +30,13 @@ import {
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 import { nativePlaybackUrls } from "@/lib/native-mining.functions";
-import {
-  latestMiningError,
-  miningErrorCode,
-  groupMiningFailures,
-  miningErrorLabel,
-} from "@/lib/mining-error-label";
+import { latestMiningError, miningErrorCode, type MiningErrorCode } from "@/lib/mining-error-label";
 import { MINING_LEASE_STALE_MS, miningLeaseState } from "@/lib/mining-jobs";
 import { MiningMasterControls } from "./mining-master-controls";
 import { Button } from "@/components/ui/button";
 
-function ErrorBadge({ code }: { code: string }) {
-  return /^\d+$/.test(code) ? (
-    <span className="rounded bg-muted px-1 font-mono text-[10px] text-muted-foreground">
-      {code}
-    </span>
-  ) : null;
-}
-
 export const MINING_MONITOR_COPY = {
   en: {
-    keys: "Manage keys",
-    reason: (n: number) => `${n} ${n === 1 ? "video" : "videos"} · Reason`,
     title: "Live mining",
     sub: "Mining keeps going by itself, day and night, even when the app is closed. Only videos uploaded from your device need their upload tab open.",
     none: "No mining jobs yet. Start one from the Create wizard.",
@@ -90,8 +73,6 @@ export const MINING_MONITOR_COPY = {
     kept: "Finished runs are only history — clearing them never deletes your mined Minds.",
   },
   mn: {
-    keys: "Түлхүүр удирдах",
-    reason: (n: number) => `${n} видео · Шалтгаан`,
     title: "Шууд майнинг",
     sub: "Аппаа хаасан ч майнинг өдөр шөнөгүй өөрөө үргэлжилнэ. Зөвхөн төхөөрөмжөөсөө хуулсан видеонд хуулах цонх нээлттэй байх хэрэгтэй.",
     none: "Одоогоор ажил алга. Бүтээх хэсгээс эхлүүлнэ үү.",
@@ -128,8 +109,6 @@ export const MINING_MONITOR_COPY = {
     kept: "Дууссан бичлэгүүд зөвхөн түүх — цэвэрлэсэн ч олборлосон Mind устахгүй.",
   },
   ko: {
-    keys: "키 관리",
-    reason: (n: number) => `${n}개 영상 · 사유`,
     title: "실시간 마이닝",
     sub: "앱을 닫아도 마이닝은 밤낮없이 자동으로 계속됩니다. 기기에서 업로드한 영상만 업로드 탭을 열어 두어야 합니다.",
     none: "아직 작업이 없습니다. 만들기에서 시작하세요.",
@@ -188,13 +167,37 @@ const PART_LABEL = {
 
 const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_user"];
 
-export function failedMiningSummary(jobs: MiningJob[], now = Date.now(), lang: Lang = "en") {
+export function failedMiningSummary(
+  jobs: MiningJob[],
+  now = Date.now(),
+): {
+  failedCount: number;
+  stalledCount: number;
+  retryableCount: number;
+  reasons: { id: string; label: string; code: MiningErrorCode; error: string }[];
+} {
   const failed = jobs.filter((j) => j.status === "error" || j.status === "abandoned");
   const stalled = jobs.filter(
     (j) => j.status === "paused_quota" || miningLeaseState(j.status, j.updatedAt, now) === "stale",
   );
   const combined = [...failed, ...stalled];
-  const reasons = groupMiningFailures(combined, lang, now);
+  const reasons = [...failed, ...stalled]
+    .filter((j) => Boolean(j.lastError) || miningLeaseState(j.status, j.updatedAt, now) === "stale")
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 4)
+    .map((j) => {
+      const error =
+        j.lastError?.slice(0, 140) ||
+        (miningLeaseState(j.status, j.updatedAt, now) === "stale"
+          ? "Worker lease stalled"
+          : j.status);
+      return {
+        id: j.id,
+        label: (j.sourceLabel || j.sourceUrl || j.id).slice(0, 80),
+        code: miningErrorCode(error),
+        error,
+      };
+    });
   return {
     failedCount: failed.length,
     stalledCount: stalled.length,
@@ -245,7 +248,7 @@ export function MiningMonitor({
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: async () => (await fetchJobs()) ?? [],
+    queryFn: () => fetchJobs(),
     // Poll only live work in a visible tab; the worker continues independently.
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000),
     refetchIntervalInBackground: false,
@@ -292,9 +295,9 @@ export function MiningMonitor({
   const failedSummary = useMemo(
     () =>
       mounted
-        ? failedMiningSummary(jobs, Date.now(), lang)
+        ? failedMiningSummary(jobs)
         : { failedCount: 0, stalledCount: 0, retryableCount: 0, reasons: [] },
-    [jobs, mounted, lang],
+    [jobs, mounted],
   );
 
   const { live, past } = useMemo(() => {
@@ -334,9 +337,9 @@ export function MiningMonitor({
         : "";
     return (
       <li key={job.id} className="px-2 py-1.5">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <StatusIcon status={job.status} />
-          <p className="min-w-20 flex-1 truncate text-xs font-medium">
+          <p className="min-w-0 flex-1 truncate text-xs font-medium">
             {job.sourceLabel || job.sourceUrl}
           </p>
           {job.status === "paused_quota" ? (
@@ -410,11 +413,11 @@ export function MiningMonitor({
             <summary className="cursor-pointer text-[11px] text-muted-foreground">
               {t.showParts} ({job.chunks.length})
             </summary>
-            <ul className="mt-1 grid max-h-40 grid-cols-1 min-[420px]:grid-cols-2 gap-0.5 overflow-y-auto sm:grid-cols-3">
+            <ul className="mt-1 grid max-h-40 grid-cols-2 gap-0.5 overflow-y-auto sm:grid-cols-3">
               {jobParts(job).map((p) => (
                 <li
                   key={p.index}
-                  className="flex flex-wrap items-center justify-between rounded bg-muted/50 px-1.5 py-0.5 text-[10px]"
+                  className="flex items-center justify-between rounded bg-muted/50 px-1.5 py-0.5 text-[10px]"
                 >
                   <span className="tabular-nums">
                     {p.index + 1} · {formatDuration(p.start)}
@@ -443,12 +446,6 @@ export function MiningMonitor({
             className="mt-1 aspect-video w-full bg-muted"
           />
         ) : null}
-        {job.lastError && (
-          <p className="text-xs text-muted-foreground">
-            <ErrorBadge code={miningErrorCode(job.lastError)} />{" "}
-            {miningErrorLabel(miningErrorCode(job.lastError), lang)}
-          </p>
-        )}
         {playbackError && playbackUrl?.id === job.id ? (
           <p className="text-[11px] text-destructive">{playbackError}</p>
         ) : null}
@@ -457,17 +454,15 @@ export function MiningMonitor({
   };
 
   return (
-    <section className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+    <section className="space-y-3">
       <header>
         {!embedded && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <h2 className="text-xl font-semibold tracking-tight">{t.title}</h2>
-            {live.length > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
-                {t.refreshing}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+              {t.refreshing}
+            </span>
           </div>
         )}
         <p className="mt-1 text-sm text-muted-foreground">{t.sub}</p>
@@ -475,7 +470,7 @@ export function MiningMonitor({
 
       {live.length > 0 ? (
         <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-          <div className="flex flex-wrap items-center justify-between text-sm">
+          <div className="flex items-center justify-between text-sm">
             <span className="font-medium">{t.active}</span>
             <span className="tabular-nums text-muted-foreground">{overall}%</span>
           </div>
@@ -500,7 +495,6 @@ export function MiningMonitor({
         <MiningMasterControls
           lang={lang}
           userId={userId ?? null}
-          canCancel={canClearBacklog(jobs)}
           running={jobs.filter((j) => miningLeaseState(j.status, j.updatedAt) === "held").length}
           waiting={
             jobs.filter(
@@ -535,27 +529,13 @@ export function MiningMonitor({
               )}
               {retryFailed.isPending ? t.retryingFailed : t.retryFailed}
             </Button>
-            <Link className="text-xs font-medium underline" to="/keys">
-              {t.keys}
-            </Link>
           </div>
           {failedSummary.reasons.length > 0 ? (
             <ul className="space-y-1">
               {failedSummary.reasons.map((r) => (
-                <li key={r.code} className="text-xs text-muted-foreground">
-                  <details>
-                    <summary className="cursor-pointer">
-                      <span className="rounded bg-muted px-1 font-medium">{t.reason(r.count)}</span>{" "}
-                      · <ErrorBadge code={r.code} /> {r.error}
-                    </summary>
-                    <ul className="list-disc pl-5">
-                      {r.titles.map((title, i) => (
-                        <li key={i} className="break-words">
-                          {title}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
+                <li key={r.id} className="truncate text-[11px] text-muted-foreground">
+                  <span className="font-mono text-destructive">{r.code}</span> ·{" "}
+                  <span className="font-medium text-foreground">{r.label}</span> — {r.error}
                 </li>
               ))}
             </ul>
@@ -563,7 +543,7 @@ export function MiningMonitor({
         </div>
       ) : null}
       <div className="border-y border-border py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-medium">{t.log}</h3>
           <Button
             variant="ghost"
@@ -584,7 +564,7 @@ export function MiningMonitor({
           >
             {latestError && !jobs.some((job) => job.lastError === latestError.message) ? (
               <p className="break-words text-muted-foreground">
-                <ErrorBadge code={latestError.code} /> {miningErrorLabel(latestError.code, lang)}
+                <span className="font-mono">{latestError.code}</span> · {latestError.message}
               </p>
             ) : null}
             {jobs
@@ -594,8 +574,8 @@ export function MiningMonitor({
                 <div key={job.id} className="space-y-1 border-b border-border pb-2">
                   <p className="break-words font-medium">{job.sourceLabel || job.sourceUrl}</p>
                   <p className="break-words text-muted-foreground">
-                    <ErrorBadge code={miningErrorCode(job.lastError ?? "")} />{" "}
-                    {miningErrorLabel(miningErrorCode(job.lastError ?? ""), lang)}
+                    <span className="font-mono">{miningErrorCode(job.lastError ?? "")}</span> ·{" "}
+                    {job.lastError}
                   </p>
                   <time dateTime={job.updatedAt} className="text-muted-foreground">
                     {job.updatedAt}

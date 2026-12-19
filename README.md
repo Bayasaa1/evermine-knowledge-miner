@@ -28,21 +28,34 @@ DESIGN & LAYOUT REQUIREMENTS:
 
 Keep the UI responsive, spacious, and free of clutter. Focus on getting the layout completely rendered first.
 
-## Deployment
+This project was built with [Lovable](https://lovable.dev).
 
-[Cloudflare Pages setup and cutover](.agents/memory/CLOUDFLARE_MIGRATION.md) covers GitHub deployment from `main`, native Supabase Auth, DNS, scheduled mining and versioned GitHub Releases.
+**Live app**: https://evermine-knowledge-miner.lovable.app
+
+## Build with Lovable
+
+Continue developing this project in the [Lovable editor](https://lovable.dev/projects/38c32737-cd95-407b-9774-cbd43525ae03).
+
+- **Ship faster**: describe what you want to build and Lovable handles the code.
+- **Stay in sync**: every change made in Lovable is committed straight to this repository.
+- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
 ## Development
 
-Use Node 24 and Bun 1.4.5. Copy `.env.example` to `.env` and configure a development Supabase project.
+Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
 
 ```sh
-bun install --frozen-lockfile
-bun run dev
+git clone <this-repository-url>
+cd <repository-name>
+npm i
+npm run dev
 ```
 
-## Cloud development workflow
+## Multi-Agent Workflow & Sync (`ever-mind.dev`)
 
-[ChatGPT Codex Cloud (`gpt-6.3-astra`)](.agents/roles/lead.md) leads planning, implementation, UI, tests and GitHub PRs to `main`. No local PC is required. Antigravity / Hydrogen is optional standby for manually requested local PNG critiques or fallback.
+This repository shares persistent memory, role boundaries, and skill playbooks across **Antigravity**, **OpenAI Codex**, and **Lovable**:
 
-Start with [AGENTS.md](AGENTS.md) and the [session handoff](.agents/memory/HANDOFF.md). Run `bunx tsc --noEmit`, `bun test src/` and `bun run build` before pushing the task branch. Preserve EN/MN/KO translations and independent hosting.
+- **Read first on every session:** `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (plus `ARCHITECTURE.md`, `DECISIONS.md`, and `BUG_LOG.md`).
+- **Roles (`.agents/roles/`):** `lead.md` (`main`), `backend.md` (`agent-db`), `connector.md` (`agent-connector`), and `frontend.md` (`agent-ui`).
+- **Skills (`.agents/skills/`):** `supabase-db.md`, `connector-builder.md`, `fast-ui-ux.md`, `session-handoff.md`, `qa-verifier.md`, and `safe-deploy.md`.
+- **Rules:** Follow `AGENTS.md`, `src/lib/AGENTS.md`, and `GEMINI.md`. Run `bun test src/` and `bunx tsc --noEmit` before pushing to `origin/main` (which syncs to Lovable and deploys to `ever-mind.dev`).

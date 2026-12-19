@@ -1,15 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
-import { createSupabaseFetch, publicKey } from "../../integrations/supabase/transport";
-import { runtimeValue } from "../worker-context.server";
 import type { ToolContext } from "@lovable.dev/mcp-js";
 
 type RuntimeGlobals = typeof globalThis & {
   Deno?: { env?: { get?: (name: string) => string | undefined } };
+  process?: { env?: Record<string, string | undefined> };
 };
 
 function runtimeEnv(name: string): string | undefined {
   const runtime = globalThis as RuntimeGlobals;
-  return runtime.Deno?.env?.get?.(name) ?? runtimeValue(name);
+  return runtime.Deno?.env?.get?.(name) ?? runtime.process?.env?.[name];
 }
 
 function configuredEnv(names: readonly string[]): string | undefined {
@@ -35,7 +34,7 @@ function supabasePublishableKey(): string {
       const parsed: unknown = JSON.parse(keyset);
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const keys = parsed as Record<string, unknown>;
-        const key = [keys["default"], ...Object.values(keys)]
+        const key = [keys['default'], ...Object.values(keys)]
           .find((v): v is string => typeof v === "string" && v.trim().startsWith("sb_publishable_"))
           ?.trim();
         if (key) return key;
@@ -46,18 +45,15 @@ function supabasePublishableKey(): string {
   }
   const legacy = configuredEnv(["SUPABASE_ANON_KEY", "VITE_SUPABASE_ANON_KEY"]);
   if (legacy) return legacy;
-  throw new Error(
-    "SUPABASE_PUBLISHABLE_KEY, SUPABASE_PUBLISHABLE_KEYS, or SUPABASE_ANON_KEY is required",
-  );
+  throw new Error("SUPABASE_PUBLISHABLE_KEY, SUPABASE_PUBLISHABLE_KEYS, or SUPABASE_ANON_KEY is required");
 }
 
 /** Forwards the verified bearer token so RLS runs as the signed-in Evermind user. */
 export function supabaseForUser(ctx: ToolContext) {
   const token = ctx.getToken();
   if (!token) throw new Error("supabaseForUser requires a verified OAuth token");
-  const key = publicKey(supabasePublishableKey());
-  return createClient(supabaseProjectUrl(), key, {
-    global: { fetch: createSupabaseFetch(key), headers: { Authorization: `Bearer ${token}` } },
+  return createClient(supabaseProjectUrl(), supabasePublishableKey(), {
+    global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

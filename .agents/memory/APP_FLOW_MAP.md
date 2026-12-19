@@ -18,10 +18,10 @@
 | `/chats/$roomId` | `src/routes/chats.$roomId.tsx` | Live DM / group chat room with Minds & humans | Back button `aria-label="Back"` / `Chats` text hardcoded English |
 | `/creator` | `src/routes/creator.tsx` | Guided 5-step Studio (`GuidedStudio`) + legacy "Advanced dashboard" (`#analytics`) | **Heavy Overlap + i18n bug:** duplicates mining wizard, API key setup, analytics/earnings, and imports unused `LanguageSelector`; restores stale `prefs.lang` from IDB over global language; `+` BottomNav lands here while Profile `+` goes to `/settings?panel=vault` |
 | `/mining` | `src/routes/mining.tsx` | Dedicated upload/YouTube/camera create wizard + `MiningMonitor` | **Overlaps `/creator`:** both host `ContentCreateWizard` / mining workflows; `<h1 className="sr-only">` hardcoded English |
-| `/vaults` | `src/routes/vaults.tsx` | Legacy redirect only | Preserves Saved and persona creation intent. |
+| `/vaults` | `src/routes/vaults.tsx` | `VaultHub` + `CreatorProfileEditor` + `SavedMinds` | **Overlaps `/settings?panel=vault`:** renders the exact same 3-component stack |
 | `/keys` | `src/routes/keys.tsx` | Dedicated API keys, AI roles, token usage & history | **Overlaps `/settings?panel=api`:** renders the exact same 4-component stack (`AiKeysCard`, `AiRolesCard`, `TokenUsagePanel`, `TokenHistory`) |
-| `/profile` | `src/routes/profile.tsx` | Minds (default), Personas, Saved | Use `?tab=minds`, `?tab=personas`, `?tab=saved` or `?create=persona`. Advanced opens ecosystem inspection. |
-| `/settings` | `src/routes/settings.tsx` | Account settings | Saved opens `/profile?tab=saved`. Legacy vault bookmarks forward to Profile. |
+| `/profile` | `src/routes/profile.tsx` | Signed-in owner social profile (`Personas`, `Projects`, `Saved` tabs) | Displays hardcoded `"Guest"` when signed out; `+` goes to `/settings?panel=vault` (unlike BottomNav `+` -> `/creator`) |
+| `/settings` | `src/routes/settings.tsx` | Settings hub & panels (`vault`, `api`, `connectors`, `people`, `earnings`, `security`, `about`) | **Broken i18n clip:** `overflow-hidden` clips `LanguageSelector` dropdown (`clippedOut: true`); **Duplicate rows:** `Vault` & `Manage personas` both open `?panel=vault`; `Subscriptions` & `Payout Wallets` both open `?panel=earnings`; duplicates `/vaults` & `/keys` |
 | `/community` | `src/routes/community.tsx` | Public community posts + 24h stories | Canonical community feed |
 | `/u/$handle` | `src/routes/u.$handle.tsx` | Public creator account profile (`SocialPageView`) | Canonical account page |
 | `/persona/$id` | `src/routes/persona.$id.tsx` | Public AI Persona profile (`SocialPageView`) | Canonical persona page |
@@ -35,12 +35,12 @@
 
 | Overlap Area | Current Conflicting Doors | Canonical Owner | Safe Consolidation Plan |
 | --- | --- | --- | --- |
-| **Library** | Profile owns Minds, Personas and Saved. | Settings links directly to Saved. |
+| **Vaults & Personas** | `/vaults`, `/settings?panel=vault` (`Vault` row), `/settings?panel=vault` (`Manage personas` row), `/profile` `+` button | `/vaults` (`VaultsPage`) | Keep `/vaults` as the single canonical Vault & Personas home; remove duplicate `Manage personas` row in Settings (`settings.tsx`); link Settings `Vault & Personas` row directly to `/vaults` and preserve `?panel=vault` as a clean redirect to `/vaults` so existing bookmarks never 404 |
 | **API Keys & AI Roles** | `/keys`, `/settings?panel=api`, `/creator` inline key form, `/chats/assistant` (links to both `/keys` and `/settings?panel=api`) | `/keys` (`KeysPage`) | Keep `/keys` as the single canonical API Keys / Roles / Usage manager; link Settings `API keys` row directly to `/keys` (and preserve `?panel=api` as a redirect to `/keys`); standardize `/chats/assistant` & `NotificationCenter` to link to `/keys` |
-| **Create & Mining** | Profile and dock creation shortcuts open Creator. | Create persona stays inside Profile. |
+| **Create & Mining** | BottomNav `+` -> `/creator`, `/profile` `+` -> `/settings?panel=vault`, `/vaults` -> `/mining` & `/creator`, `/settings` -> `/mining` | `/mining` (Create & Live Mining) + `/creator` (Guided Mind Studio) | Keep `/mining` for video/upload creation & live job monitoring (`MiningMonitor` + `ContentCreateWizard`), and `/creator` for the studio workflow; align `/profile` `+` with `/creator` (or Vault/Create clearly labeled) and remove duplicate Settings `API` / `Vault` inlining |
 | **Settings Subscriptions vs Payouts** | `My Subscriptions` & `Payout Wallets` in `settings.tsx` both open the exact same `?panel=earnings` view (`CryptoPaymentSettings`) | `/settings?panel=earnings` (one combined row or tabbed section) | Combine into a single clear row `"Subscriptions & Payout Wallets"` opening `?panel=earnings` |
 | **Legacy `/explore` Route** | `/explore` redirects to `/`, `public/evermind-sw.js` still defaults to `/explore` | `/` | Update `public/evermind-sw.js` to default to `/` and navigate focused client windows cleanly to resolved notification targets |
-| **Desktop & Mobile Navigation** | Shared APP_NAV includes Profile. | Account shortcuts use ACCOUNT_NAV. |
+| **Desktop & Mobile Navigation** | Only floating `BottomNav` (6 icon buttons with zero text labels on desktop, zero language selector outside Settings) | Unified responsive chrome (`Desktop` + `Mobile`) | Expose clean Desktop header/nav bar + Mobile `BottomNav` with identical top-level routes (`/`, `/search`, `/chats`, `/creator`, Alerts, `/profile`), plus localized labels, `/settings` / `/keys` / `/vaults` quick access in `AccountMenu`, and visible global `LanguageSelector` |
 
 ---
 
@@ -74,7 +74,7 @@ Verified in source code and live Playwright Chrome (`1440x900` against `bun run 
    - **Missing Gemini Key (`gemini-key`):** Hardcoded `href: "/keys"`. Works, but uses ad-hoc `<Link to={n.href}>`.
    - **Mining Jobs (`mining_jobs`):**
      - `running`, `queued`, `paused_quota`, `paused_user`, `error` -> currently `"href": "/mining"`.
-     - Completed jobs open their project when available and fall back to Profile.
+     - `done` -> currently `"href": "/vaults"` regardless of `job.projectId`! If `job.projectId` exists, users expect the project hub (`/project/${job.projectId}`) or `/vaults` fallback; if `abandoned` needs retry, should go to `/mining`.
    - **Creator Updates (`creator_updates` via `listUnreadUpdates` in `src/lib/creator-updates.functions.ts`):**
      - **Backend query gap:** `listUnreadUpdates` queries ONLY `mind_purchases` (`lines 64-67`), completely missing `subscriptions` (paid & free subscriptions created via P2P crypto or subscribe flows)!
      - **Wrong target URL:** Sets `href: \`/?mind=${update.mind_id}\`` and passes raw string `to="/?mind=..."` to TanStack Router `<Link to={n.href}>`!
@@ -93,9 +93,9 @@ Verified in source code and live Playwright Chrome (`1440x900` against `bun run 
 - **`Settings` `LanguageSelector` clipping (`settings.tsx:147`):** Dropdown clipped invisibly inside `overflow-hidden`.
 - **`public/evermind-sw.js:22`:** Hardcoded legacy `/explore` fallback.
 - **Inconsistent Create `+` / Keys / Vaults links:**
-  - Profile and dock creation shortcuts now agree.
+  - `profile.tsx:93` `+` -> `/settings?panel=vault` vs `bottom-nav.tsx:16` `+` -> `/creator`.
   - `chats.assistant.tsx:321` -> `/keys` vs `chats.assistant.tsx:503` -> `/settings?panel=api`.
-  - Persona management lives in Profile.
+  - `settings.tsx:104,114` -> two rows (`Vault` and `Manage personas`) pointing to the exact same `?panel=vault`.
   - `settings.tsx:118,119` -> two rows (`My Subscriptions` and `Payout Wallets`) pointing to the exact same `?panel=earnings`.
 
 ---
@@ -107,6 +107,6 @@ Verified in source code and live Playwright Chrome (`1440x900` against `bun run 
   - Added canonical `src/lib/notification-links.ts` (`resolveNotificationHref`), updated `creator-updates.functions.ts` (`subscriptions` + `mind_purchases` + target existence check), wired structured TanStack navigation + immediate cache invalidation in `NotificationCenter`, and fixed `public/evermind-sw.js` + `social.ts`.
 - **Phase 3 (`562e6c40`, `gpt-6.3-astra`):**
   - Unified Desktop & Mobile navigation in `src/lib/app-nav.ts` (`APP_NAV`, `ACCOUNT_NAV`, `ACCOUNT_COPY`), added Desktop labels (`hidden lg:inline`) in `BottomNav` and canonical account shortcuts in `AccountMenu`.
-  - Settings links to Profile for Saved and /keys for API keys.
+  - Consolidated Settings (`Vault & Personas` -> `/vaults`, `API keys` -> `/keys`, single `Subscriptions & Payout Wallets` -> `?panel=earnings`), preserved `/settings?panel=vault|api` bookmark redirects (`vaults.tsx` `?create=persona`), aligned `/profile` `+` -> `/creator`, and unified `/chats/assistant` + `agent-runner.tsx` API key links to `/keys`.
 - **Phase 4 Browser E2E Verification (`Playwright Chrome`):**
   - **Desktop (`1440x900`) & Mobile (`390x844`)** verified against live `vite dev`: 0 `pageerror`s, 0 error boundaries, 0 404s across all 12 core routes + 3 legacy redirects (`/explore` -> `/`, `/settings?panel=vault&create=persona` -> `/vaults`, `/settings?panel=api` -> `/keys`), unclipped Settings & global dock `EN -> MN -> KO -> EN` live switching, `/creator` MN persistence, dock SPA routing, consolidated Settings labels, and `NotificationCenter` dialog open.
