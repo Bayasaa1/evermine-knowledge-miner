@@ -31,6 +31,8 @@ test("the backup covers every mined-data table and filters each by its owner", (
 test("the backup never includes stored keys or connection secrets", () => {
   for (const name of BACKUP_EXCLUDED) assert.equal(backupTable(name), undefined);
   assert.deepEqual(backupTable("robot_packages")?.omit, ["deploy_token"]);
+  assert.deepEqual(backupTable("mining_jobs")?.omit, ["ai_credential"]);
+  assert.deepEqual(backupTable("agent_runs")?.omit, ["lease_token"]);
   assert.equal(backupTable("anything_else"), undefined);
 });
 

@@ -101,10 +101,12 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** GET with retries; a failed request is retried before the export gives up. */
 async function call(path: string, signal: AbortSignal): Promise<Response> {
   let lastError = "Request failed";
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
     if (signal.aborted) throw new DOMException("Cancelled", "AbortError");
     try {
-      const res = await apiFetch(path, { signal });
+      const res = await apiFetch(path, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
+      });
       if (res.ok) return res;
       lastError = `${res.status}`;
       if (res.status === 400 || res.status === 401 || res.status === 403) break;
@@ -112,7 +114,7 @@ async function call(path: string, signal: AbortSignal): Promise<Response> {
       if (signal.aborted) throw err;
       lastError = err instanceof Error ? err.message : lastError;
     }
-    await wait(1500 * (attempt + 1));
+    await wait(Math.min(15_000, 1500 * (attempt + 1)));
   }
   throw new Error(lastError);
 }
@@ -227,7 +229,7 @@ function ExportBackupPage() {
         }
         push("]");
 
-        const afterCount = exported === before ? before : await count(name);
+        const afterCount = await count(name);
         const complete = tableComplete(exported, before, afterCount);
         if (!complete) warnings.push(name);
         summary[name] = { count_before: before, exported, count_after: afterCount, complete };
@@ -236,6 +238,8 @@ function ExportBackupPage() {
           [name]: { expected: afterCount, exported, state: complete ? "ok" : "warn" },
         }));
       }
+
+      if (warnings.length > 0) throw new Error(`${t.mismatch} ${warnings.join(", ")}`);
 
       push(`},"storage_files":[`);
       let files = 0;
