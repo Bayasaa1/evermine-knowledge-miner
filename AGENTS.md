@@ -1,7 +1,17 @@
+# Super-Lovable operating rules
+
+These rules take precedence over historical notes in this repository.
+
+1. Start every task by reading docs/PROJECT_MEMORY.md and docs/VERSION_LOG.md. Check the working tree, current branch, upstream SHA and any user edits. Work exclusively on cloudflare-live. Stop on another branch and use a separate cloudflare-live checkout. Never modify main or ever-mind.dev. Only anonymous public read-only reference checks are permitted there when requested. The sole writable services are Pages evermind and Supabase mkkrcfiyckjgxqfuexqu. Never print, log, persist or commit credentials. Use injected variables in memory.
+2. Before finishing every task update docs/PROJECT_MEMORY.md with decisions, architecture, variable names, known limitations and preferences. Update docs/VERSION_LOG.md for each release. For an inspection without a release record the observation without inventing a deployment. Never claim unverified success.
+3. For each meaningful change stage only reviewed files, create a clean commit and annotated UTC tag v-YYYYMMDD-HHMM-short-slug. Push only cloudflare-live:cloudflare-live and the explicit release tag. Never force push. Use the release process in PROJECT_MEMORY. A documentation receipt for a tagged release belongs to that release and needs no recursive tag. Restore with npm run version:rollback -- <tag> on a clean branch. Review, test and publish the restore like any other release.
+4. Run npm run typecheck, bun test src/, node --test scripts/*.test.*, and npm run build with the Pages preset. Fix failures and repeat. Keep both Safari and Android views, touch controls, seek, mute, captions, private signed media and single-active-player behavior covered when editing UI. Test real playback with authorized media as well as layout fixtures. Never weaken access checks or silently skip failing tests.
+5. Verify the Pages production deployment, canonical SHA and npm run verify:live -- <full-release-sha>. Diagnose and repair failures within scope. Report blockers and actual coverage until all gates pass. Private flows need authorized fixtures. A successful public health check alone does not establish parity.
+
 ## Cloudflare production isolation
 
 Work exclusively on `cloudflare-live`. Before any commit or push, verify the current branch.
-The only allowed push target here is `origin cloudflare-live:cloudflare-live`. Never modify
+The only allowed branch push target here is `origin cloudflare-live:cloudflare-live`. Never modify
 `main`, deploy to the Lovable site, change its DNS, or use its database credentials.
 Historical instructions for other branches do not apply here. See README.md for setup.
 

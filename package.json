@@ -9,7 +9,12 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit && tsc -p scripts --noEmit",
+    "version:log": "node scripts/version.mjs log",
+    "version:list": "node scripts/version.mjs list",
+    "version:rollback": "node scripts/version.mjs rollback",
+    "verify:live": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -100,6 +105,7 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
     "nitro": "3.0.260603-beta",
+    "playwright-core": "1.56.1",
     "postgres": "^3.4.9",
     "prettier": "^3.7.3",
     "stream-json": "1.9.1",

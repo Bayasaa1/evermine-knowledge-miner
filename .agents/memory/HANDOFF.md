@@ -1,5 +1,10 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-20 · Super-Lovable baseline
+
+Start with docs/PROJECT_MEMORY.md and docs/VERSION_LOG.md. The release tools are local until explicitly pushed. Verify the tagged SHA on Pages. Keep live credentials out of the checkout.
+
+
 ## 2026-12-20 · Independent Cloudflare branch
 
 Only push cloudflare-live to the same remote branch. Base bc07b075 includes the v1 exporter. See README.md for the independent project setup, Pages cutover, SQL order, owner provisioning, quota and CLI usage. Do not apply historical Lovable release instructions here. Safari and Android use distinct views and CSS modules under src/components/feed. The Safari frame geometry comes from 5d1f7833. Landscape video uses a muted backdrop behind the centered frame.

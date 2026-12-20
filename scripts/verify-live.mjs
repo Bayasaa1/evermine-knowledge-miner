@@ -1,0 +1,135 @@
+import { chromium, devices } from "playwright-core";
+import { existsSync } from "node:fs";
+const site = "https://evermind.pages.dev";
+const db = "https://mkkrcfiyckjgxqfuexqu.supabase.co";
+const failures = new Set();
+const expected = process.argv[2];
+const check = (ok, label) => {
+  if (!ok) failures.add(label);
+};
+async function request(url, options = {}) {
+  return fetch(url, { ...options, redirect: "manual", signal: AbortSignal.timeout(25000) });
+}
+async function api(path, status, method = "GET") {
+  try {
+    const r = await request(site + path, { method, headers: { Origin: site } });
+    check(r.status === status, path + " HTTP " + r.status);
+    if (path === "/api/public/health") {
+      const json = await r.json();
+      check(json.dbReachable === true && json.status === "ok", "database");
+      check(
+        /^[a-f0-9]{40}$/.test(json.commitSha) && (!expected || json.commitSha === expected),
+        "deployment SHA",
+      );
+    } else await r.body?.cancel();
+  } catch {
+    failures.add(path);
+  }
+}
+async function view(browser, device, platform) {
+  const ctx = await browser.newContext({ ...devices[device], serviceWorkers: "block" });
+  const page = await ctx.newPage();
+  let scripts = 0,
+    styles = 0;
+  page.on("pageerror", () => failures.add(platform + " runtime error"));
+  // Anonymous GETs only. Keep proxy TLS verification and avoid third-party writes or tracking.
+  await ctx.route("**/*", async (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (![site, db].includes(url.origin) || !["GET", "HEAD", "OPTIONS"].includes(req.method()))
+      return route.abort();
+    try {
+      const headers = {};
+      for (const [k, v] of Object.entries(req.headers()))
+        if (
+          [
+            "accept",
+            "user-agent",
+            "origin",
+            "access-control-request-headers",
+            "access-control-request-method",
+            "range",
+            "prefer",
+            "accept-profile",
+          ].includes(k) ||
+          (url.origin === db && k === "apikey")
+        )
+          headers[k] = v;
+      const r = await request(url, { headers, method: req.method() });
+      if (r.status >= 400) failures.add(platform + " " + req.resourceType() + " HTTP " + r.status);
+      const h = Object.fromEntries(r.headers);
+      for (const k of [
+        "content-length",
+        "content-encoding",
+        "transfer-encoding",
+        "set-cookie",
+        "connection",
+      ])
+        delete h[k];
+      const body = Buffer.from(await r.arrayBuffer());
+      if (body.length && r.ok && url.origin === site) {
+        if (req.resourceType() === "script" && h["content-type"]?.includes("javascript")) scripts++;
+        if (req.resourceType() === "stylesheet" && h["content-type"]?.includes("text/css"))
+          styles++;
+      }
+      await route.fulfill({ status: r.status, headers: h, body });
+    } catch {
+      if (!page.isClosed()) {
+        failures.add(platform + " network");
+        await route.abort().catch(() => {});
+      }
+    }
+  });
+  for (const [path, selector] of [
+    ["/", '[data-feed-platform="' + platform + '"]'],
+    ["/auth", "input[type=email]"],
+  ]) {
+    try {
+      const response = await page.goto(site + path, {
+        waitUntil: "domcontentloaded",
+        timeout: 45000,
+      });
+      check(response?.status() === 200, platform + path);
+      await page.locator(selector).first().waitFor({ state: "visible", timeout: 35000 });
+      if (path === "/") check(scripts > 0 && styles > 0, platform + " JS/CSS");
+    } catch {
+      failures.add(platform + " rendering " + path);
+    }
+  }
+  await ctx.close();
+}
+async function main() {
+  if (expected && !/^[a-f0-9]{40}$/.test(expected)) throw Error();
+  await Promise.all([
+    api("/api/public/health", 200),
+    api("/api/public/ping", 204),
+    api("/api/mind-level", 200),
+    api("/api/mind-face", 200),
+    api("/api/agent-run", 401),
+    api("/api/connectors", 401),
+    api("/api/assistant-chat", 401),
+    api("/api/mind-chat", 401, "POST"),
+  ]);
+  const executablePath =
+    process.env.CHROMIUM_PATH || ["/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
+  const browser = await chromium.launch({ executablePath });
+  try {
+    for (const [device, platform] of [
+      ["iPhone 13", "safari"],
+      ["Pixel 7", "android"],
+    ])
+      await view(browser, device, platform);
+  } finally {
+    await browser.close();
+  }
+}
+try {
+  await main();
+} catch {
+  failures.add("Browser or verifier setup (check Chromium and optional SHA)");
+}
+if (failures.size) {
+  console.error([...failures].join("\n"));
+  process.exitCode = 1;
+} else
+  console.log("PASS: Pages health, APIs, JS/CSS, Safari and Android feed layouts, email forms");
