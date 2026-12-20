@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { targetUrl } from "./supabase-project";
-import { normalizeForwarding } from "./hosting";
+import { invalidConsentRequest, normalizeForwarding } from "./hosting";
 
 const read = (name: string) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
 
@@ -82,4 +82,18 @@ test("discovery falls back to request URL and rejects invalid explicit origins",
   ]) {
     assert.throws(() => normalizeForwarding(request, value));
   }
+});
+
+test("consent requires exactly one nonblank authorization ID before routing", () => {
+  const invalid = (path: string) => invalidConsentRequest(new URL(path, "https://example.org"));
+  for (const query of [
+    "",
+    "?authorization_id=",
+    "?authorization_id=%20",
+    "?authorization_id=a&authorization_id=b",
+  ]) {
+    assert.equal(invalid("/oauth/consent" + query), true);
+  }
+  assert.equal(invalid("/oauth/consent?authorization_id=example"), false);
+  assert.equal(invalid("/auth"), false);
 });

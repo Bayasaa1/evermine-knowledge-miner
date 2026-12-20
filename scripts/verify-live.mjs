@@ -132,6 +132,9 @@ async function main() {
     await Promise.all([
       api("/api/public/health", 200),
       api("/api/public/ping", 204),
+      api("/oauth/consent", 404),
+      api("/oauth/consent?authorization_id=", 404),
+      api("/api/public/cron/resume-mining", 401, "POST"),
       api("/api/mind-level", 200),
       api("/api/mind-face", 200),
       api("/api/agent-run", 401),

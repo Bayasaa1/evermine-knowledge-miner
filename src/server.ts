@@ -4,7 +4,7 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { ipRateLimit } from "./lib/api-guard.server";
 import { requestContext, workerContext } from "./lib/worker-context.server";
-import { normalizeForwarding } from "./hosting";
+import { invalidConsentRequest, normalizeForwarding } from "./hosting";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -55,6 +55,12 @@ export default {
         request,
         (context.env?.["PUBLIC_ORIGIN"] as string | undefined) || process.env["PUBLIC_ORIGIN"],
       );
+      if (invalidConsentRequest(new URL(request.url))) {
+        return new Response(request.method === "HEAD" ? null : "Not Found", {
+          status: 404,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
       // The /mcp route file is plugin-generated, so its per-IP limit lives here.
       if (new URL(request.url).pathname === "/mcp") {
         const limited = ipRateLimit(request, "mcp", 60);

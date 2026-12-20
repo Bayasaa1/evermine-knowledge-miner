@@ -13,3 +13,11 @@ export function normalizeForwarding(request: Request, configuredOrigin?: string)
   headers.set("x-forwarded-proto", origin.protocol.slice(0, -1));
   return new Request(request, { headers });
 }
+
+// The consent page is client-only. Reject ambiguous requests before the router
+// can canonicalize a missing search field into an empty authorization ID.
+export function invalidConsentRequest(url: URL): boolean {
+  if (url.pathname !== "/oauth/consent") return false;
+  const ids = url.searchParams.getAll("authorization_id");
+  return ids.length !== 1 || !ids[0]?.trim();
+}

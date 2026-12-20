@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/oauth/consent")({
     authorization_id: typeof s['authorization_id'] === "string" ? s['authorization_id'] : "",
   }),
   beforeLoad: async ({ search, location }) => {
-    if (!search.authorization_id) throw new Error("Missing authorization_id");
+    if (!search.authorization_id.trim()) throw notFound();
     const { data } = await supabase.auth.getSession();
     const next = location.pathname + location.searchStr;
     if (!data.session) throw redirect({ to: "/auth", search: { next } });
