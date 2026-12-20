@@ -44,10 +44,10 @@ import { Route as ApiVoiceCloneRouteImport } from './routes/api/voice-clone'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsRoomIdRouteImport } from './routes/chats.$roomId'
 import { Route as ChatsAssistantRouteImport } from './routes/chats.assistant'
+import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
 import { Route as PersonaIdRouteImport } from './routes/persona.$id'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
 import { Route as UHandleRouteImport } from './routes/u.$handle'
-import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as ApiConnectorsTestRouteImport } from './routes/api/connectors/test'
 import { Route as ApiMiningRetryFailedRouteImport } from './routes/api/mining/retry-failed'
 import { Route as ApiPublicHealthRouteImport } from './routes/api/public/health'
@@ -232,6 +232,11 @@ const ChatsAssistantRoute = ChatsAssistantRouteImport.update({
   path: '/chats/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PersonaIdRoute = PersonaIdRouteImport.update({
   id: '/persona/$id',
   path: '/persona/$id',
@@ -245,11 +250,6 @@ const ProjectIdRoute = ProjectIdRouteImport.update({
 const UHandleRoute = UHandleRouteImport.update({
   id: '/u/$handle',
   path: '/u/$handle',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
-  id: '/.lovable/oauth/consent',
-  path: '/.lovable/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiConnectorsTestRoute = ApiConnectorsTestRouteImport.update({
@@ -326,11 +326,11 @@ export interface FileRoutesByFullPath {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -374,11 +374,11 @@ export interface FileRoutesByTo {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
   '/chats': typeof ChatsIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -423,11 +423,11 @@ export interface FileRoutesById {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
   '/u/$handle': typeof UHandleRoute
   '/chats/': typeof ChatsIndexRoute
-  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/connectors/test': typeof ApiConnectorsTestRoute
   '/api/mining/retry-failed': typeof ApiMiningRetryFailedRoute
   '/api/public/health': typeof ApiPublicHealthRoute
@@ -473,11 +473,11 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
     | '/chats/'
-    | '/.lovable/oauth/consent'
     | '/api/connectors/test'
     | '/api/mining/retry-failed'
     | '/api/public/health'
@@ -521,11 +521,11 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
     | '/chats'
-    | '/.lovable/oauth/consent'
     | '/api/connectors/test'
     | '/api/mining/retry-failed'
     | '/api/public/health'
@@ -569,11 +569,11 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
     | '/u/$handle'
     | '/chats/'
-    | '/.lovable/oauth/consent'
     | '/api/connectors/test'
     | '/api/mining/retry-failed'
     | '/api/public/health'
@@ -618,11 +618,11 @@ export interface RootRouteChildren {
   ApiVoiceCloneRoute: typeof ApiVoiceCloneRoute
   ChatsRoomIdRoute: typeof ChatsRoomIdRoute
   ChatsAssistantRoute: typeof ChatsAssistantRoute
+  OauthConsentRoute: typeof OauthConsentRoute
   PersonaIdRoute: typeof PersonaIdRoute
   ProjectIdRoute: typeof ProjectIdRoute
   UHandleRoute: typeof UHandleRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
-  DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   ApiMiningRetryFailedRoute: typeof ApiMiningRetryFailedRoute
   ApiPublicHealthRoute: typeof ApiPublicHealthRoute
   ApiPublicPingRoute: typeof ApiPublicPingRoute
@@ -878,6 +878,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatsAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/oauth/consent': {
+      id: '/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof OauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/persona/$id': {
       id: '/persona/$id'
       path: '/persona/$id'
@@ -897,13 +904,6 @@ declare module '@tanstack/react-router' {
       path: '/u/$handle'
       fullPath: '/u/$handle'
       preLoaderRoute: typeof UHandleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/.lovable/oauth/consent': {
-      id: '/.lovable/oauth/consent'
-      path: '/.lovable/oauth/consent'
-      fullPath: '/.lovable/oauth/consent'
-      preLoaderRoute: typeof DotlovableOauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/connectors/test': {
@@ -1006,11 +1006,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVoiceCloneRoute: ApiVoiceCloneRoute,
   ChatsRoomIdRoute: ChatsRoomIdRoute,
   ChatsAssistantRoute: ChatsAssistantRoute,
+  OauthConsentRoute: OauthConsentRoute,
   PersonaIdRoute: PersonaIdRoute,
   ProjectIdRoute: ProjectIdRoute,
   UHandleRoute: UHandleRoute,
   ChatsIndexRoute: ChatsIndexRoute,
-  DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   ApiMiningRetryFailedRoute: ApiMiningRetryFailedRoute,
   ApiPublicHealthRoute: ApiPublicHealthRoute,
   ApiPublicPingRoute: ApiPublicPingRoute,

@@ -18,7 +18,11 @@ import {
 import { toast } from "sonner";
 
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
-import { BookmarkButton } from "@/components/social/social-bookmarks";
+import { useFeedPlatform } from "@/hooks/use-feed-platform";
+import { FeedSafari, SafariViewport } from "@/components/feed/FeedSafari";
+import { FeedAndroid, AndroidViewport } from "@/components/feed/FeedAndroid";
+import { FeedDesktop, DesktopViewport } from "@/components/feed/FeedDesktop";
+import type { FeedAction, FeedViewProps } from "@/components/feed/feed-view";
 import { EntityImage } from "@/components/entity-image";
 import { ShareSheet } from "@/components/share-sheet";
 import { matchesSharedVideo } from "@/lib/share-content";
@@ -30,6 +34,7 @@ import { selectProjectEpisode } from "@/lib/episode-navigation";
 import { loadFeed, loadFeedTracks, loadProjectEpisodes, rankFeedForViewer, type FeedItem } from "@/lib/feed";
 import { readLocalInterests, readLocalSignals, writeLocalInterests, recordWatch, type FeedInterests } from "@/lib/feed-interests";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
+import { HomeFeedStatus } from "@/components/home-feed-status";
 import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -51,7 +56,7 @@ import { formatMoney, type PlanLength } from "@/lib/subscription";
 import { useAuth } from "@/hooks/use-auth";
 import { setChromeVisible, useChromeVisible } from "@/hooks/use-chrome-visible";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PopoverContent } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 
 /** Plain wording for the subtitle / voice controls, in the viewer's language. */
@@ -91,12 +96,6 @@ function readPref<T extends string>(key: string, fallback: T): T {
 function writePref(key: string, value: string) {
   if (typeof window !== "undefined") window.localStorage.setItem(key, value);
 }
-
-/** Shorts-style rail: bare white outline icon with a small label under it. */
-const railBtn = "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-none bg-transparent p-0 pt-1 text-feed-ink hover:bg-transparent hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
-const railIcon = "h-6 w-6 stroke-[2.2]";
-const railLabel = "block w-max whitespace-nowrap text-center text-[9px] font-medium leading-3 text-feed-muted";
-
 
 /** mm:ss stamp for mined timeline marks. */
 function stamp(sec: number): string {
@@ -428,19 +427,35 @@ export const Route = createFileRoute("/")({
 
 const mindKey = (item: FeedItem) => item.mindId ?? item.id;
 
+const feedViews = {
+  safari: { Card: FeedSafari, Viewport: SafariViewport },
+  android: { Card: FeedAndroid, Viewport: AndroidViewport },
+  desktop: { Card: FeedDesktop, Viewport: DesktopViewport },
+};
+
 function HomeFeed() {
+  const { Card, Viewport } = feedViews[useFeedPlatform()];
   const navigate = useNavigate();
   const selectedVideo = Route.useSearch();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { lang } = useLang();
   const c = pickCopy(FEED_COPY, lang);
-  const { data: allItems = [], isLoading, isError, refetch } = useQuery({
+  const {
+    data: allItems = [],
+    isLoading,
+    isFetching,
+    isError,
+    error: feedError,
+    refetch,
+  } = useQuery({
     queryKey: ["home-feed"],
-    queryFn: loadFeed,
+    queryFn: ({ signal }) => loadFeed(signal),
     refetchOnWindowFocus: false,
     staleTime: 60_000,
-    retry: 2,
+    // The feed bounds each source. Avoid stacking retries or pausing forever offline.
+    networkMode: "always",
+    retry: false,
   });
   const { data: selectedEpisodes = [] } = useQuery({
     queryKey: ["search-selected-project", selectedVideo.project],
@@ -661,11 +676,11 @@ function HomeFeed() {
     const action = primaryActionFor(item.category);
     if (action.capability === "robot") setRobot(item);
     else if (action.capability === "voice") setTalk(item);
-    else void navigate({ to: "/vaults" });
+    else void navigate({ to: "/profile" });
   };
 
   return (
-    <div className="dark min-h-screen bg-black pb-28 text-white">
+    <div className="dark bg-black text-white">
       {/* No app label over the video — the feed stays clean. */}
       {showInterests && (
         <InterestOnboardingModal
@@ -677,53 +692,65 @@ function HomeFeed() {
         />
       )}
 
-      <main className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll">
-        {isLoading && <div className="flex h-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}
-        {isError && <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-sm text-muted-foreground">Creator feed could not load.</p><button type="button" onClick={() => void refetch()} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Retry</button></div>}
-        {items.map((base, i) => { const item = swapped[base.id] ?? base; return (
-          <FeedCard
-            key={`${base.id}:${item.id}`}
-            item={item}
-            muted={muted}
-            onMute={() => setMuted((m) => !m)}
-            index={i}
-            onVisible={setActive}
-            // The Mind chat can play its own source clips, so the feed pauses while it is open.
-            isActive={active === i && !talk && !linkedMind}
-            // Only the current clip and its immediate neighbours load a player;
-            // mounting every video at once is what made the feed stutter.
-            near={Math.abs(active - i) <= 1}
-            liked={!!liked[item.id]}
-            purchased={!!owned[mindKey(item)]}
-            buying={buying === mindKey(item)}
-            onLike={() => setLiked((s) => ({ ...s, [item.id]: !s[item.id] }))}
-            onBuy={() => onSubscribe(item)}
-            onPrimary={() => runPrimary(item)}
-            onCancel={() => void unsubscribe(item)}
-            onTalk={() => setTalk(item)}
-            onShare={() => setSharing(item)}
-            onRobot={() => setRobot(item)}
-            onBlocked={() => setUnplayable((s) => ({ ...s, [item.id]: true }))}
-            onFeedback={() => setFeedback(item)}
-            onCreator={() => openCreator(item)}
-            onProjectSwipe={(direction) => void swipeProject(item, direction)}
-            onSelectEpisode={(targetIndex) => {
-              const list = item.projectId ? episodes[item.projectId] : undefined;
-              const target = selectProjectEpisode(list ?? [], item.projectId, targetIndex);
-              if (!target || target.id === item.id) return;
-              // Use the stable vertical slot, including after repeated episode jumps.
-              setSwapped((state) => ({ ...state, [base.id]: target }));
+      <Viewport>
+        {items.length === 0 && (
+          <HomeFeedStatus
+            error={feedError}
+            state={isFetching ? "loading" : isError ? "error" : "empty"}
+            onRetry={() => {
+              setUnplayable({});
+              void refetch();
             }}
-            episode={(() => {
-              const list = item.projectId ? episodes[item.projectId] : undefined;
-              const at = list ? list.findIndex((v) => v.id === item.id) : -1;
-              return list && at >= 0 && list.length > 1 ? { index: at + 1, total: list.length } : undefined;
-            })()}
           />
-        ); })}
-
-      </main>
-
+        )}
+        {items.map((base, i) => {
+          const item = swapped[base.id] ?? base;
+          return (
+            <FeedCard
+              View={Card}
+              key={`${base.id}:${item.id}`}
+              item={item}
+              muted={muted}
+              onMute={() => setMuted((m) => !m)}
+              index={i}
+              onVisible={setActive}
+              // The Mind chat can play its own source clips, so the feed pauses while it is open.
+              isActive={active === i && !talk && !linkedMind}
+              // Only the current clip and its immediate neighbours load a player;
+              // mounting every video at once is what made the feed stutter.
+              near={Math.abs(active - i) <= 1}
+              liked={!!liked[item.id]}
+              purchased={!!owned[mindKey(item)]}
+              buying={buying === mindKey(item)}
+              onLike={() => setLiked((s) => ({ ...s, [item.id]: !s[item.id] }))}
+              onBuy={() => onSubscribe(item)}
+              onPrimary={() => runPrimary(item)}
+              onCancel={() => void unsubscribe(item)}
+              onTalk={() => setTalk(item)}
+              onShare={() => setSharing(item)}
+              onRobot={() => setRobot(item)}
+              onBlocked={() => setUnplayable((s) => ({ ...s, [item.id]: true }))}
+              onFeedback={() => setFeedback(item)}
+              onCreator={() => openCreator(item)}
+              onProjectSwipe={(direction) => void swipeProject(item, direction)}
+              onSelectEpisode={(targetIndex) => {
+                const list = item.projectId ? episodes[item.projectId] : undefined;
+                const target = selectProjectEpisode(list ?? [], item.projectId, targetIndex);
+                if (!target || target.id === item.id) return;
+                // Use the stable vertical slot, including after repeated episode jumps.
+                setSwapped((state) => ({ ...state, [base.id]: target }));
+              }}
+              episode={(() => {
+                const list = item.projectId ? episodes[item.projectId] : undefined;
+                const at = list ? list.findIndex((v) => v.id === item.id) : -1;
+                return list && at >= 0 && list.length > 1
+                  ? { index: at + 1, total: list.length }
+                  : undefined;
+              })()}
+            />
+          );
+        })}
+      </Viewport>
 
       <ShareSheet
         open={!!sharing}
@@ -742,7 +769,7 @@ function HomeFeed() {
         onReview={talk ? () => { const t = talk; setTalk(null); setFeedback(t); } : undefined}
       />
       {planPicker && (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
+        <div className="fixed inset-0 lg:left-60 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{c.chooseLength}</h2>
@@ -782,7 +809,7 @@ function HomeFeed() {
 
       <RobotSyncModal open={!!robot} onClose={() => setRobot(null)} item={robot} />
       {feedback && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
+        <div className="fixed inset-0 lg:left-60 z-[80] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{feedback.title}</h2>
@@ -802,31 +829,7 @@ function HomeFeed() {
   );
 }
 
-function FeedCard({
-  item,
-  muted,
-  index,
-  isActive,
-  near,
-  onVisible,
-  liked,
-  purchased,
-  buying,
-  onLike,
-  onBuy,
-  onPrimary,
-  onCancel,
-  onMute,
-  onTalk,
-  onShare,
-  onRobot,
-  onBlocked,
-  onFeedback,
-  onCreator,
-  onProjectSwipe,
-  onSelectEpisode,
-  episode,
-}: {
+type FeedCardProps = {
   item: FeedItem;
   muted: boolean;
   index: number;
@@ -851,8 +854,42 @@ function FeedCard({
   onSelectEpisode: (index: number) => void;
   /** Position inside the project series, e.g. 2 of 12. */
   episode?: { index: number; total: number } | undefined;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
+};
+
+function FeedCard({
+  View,
+  ...props
+}: FeedCardProps & { View: React.ComponentType<FeedViewProps> }) {
+  const view = useFeedCard(props);
+  return <View {...view} />;
+}
+
+function useFeedCard({
+  item,
+  muted,
+  index,
+  isActive,
+  near,
+  onVisible,
+  liked,
+  purchased,
+  buying,
+  onLike,
+  onBuy,
+  onPrimary,
+  onCancel,
+  onMute,
+  onTalk,
+  onShare,
+  onRobot,
+  onBlocked,
+  onFeedback,
+  onCreator,
+  onProjectSwipe,
+  onSelectEpisode,
+  episode,
+}: FeedCardProps): FeedViewProps {
+  const ref = useRef<HTMLElement>(null);
   const infoRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   /** The player frame itself — used for rotate-to-fullscreen on wide videos. */
@@ -1059,7 +1096,6 @@ function FeedCard({
       if (hideTimer.current) clearTimeout(hideTimer.current);
     };
   }, [isActive, showChrome]);
-  const chromeCls = chrome ? "opacity-100" : "pointer-events-none opacity-0";
 
   // Caption expansion and long creator names must also move subtitles clear.
   useEffect(() => {
@@ -1092,27 +1128,200 @@ function FeedCard({
     onProjectSwipe(dx > 0 ? "newer" : "older");
   };
 
-  return (
-    <section
-      ref={ref}
-      id={`feed-card-${index}`}
-      onPointerDown={beginSwipe}
-      onPointerUp={finishSwipe}
-      onPointerCancel={() => { swipeStart.current = null; }}
-      className="relative flex h-[100dvh] w-full snap-start items-center justify-center overflow-hidden bg-feed-canvas text-feed-ink"
-    >
+  const actions: FeedAction[] = [
+    {
+      id: "mute",
+      icon: muted ? VolumeX : Volume2,
+      name: muted ? "Unmute" : "Mute",
+      onClick: onMute,
+    },
+  ];
+  if (transcript?.length) {
+    actions.push({
+      id: "captions",
+      icon: Captions,
+      name: "Subtitles",
+      label: "CC",
+      pressed: captions,
+      settings: (
+        <PopoverContent side="left" align="start" className="w-64 space-y-4">
+          <label className="flex items-center justify-between text-xs">
+            <span>Subtitles</span>
+            <Switch
+              checked={captions}
+              onCheckedChange={setCaptions}
+              aria-label="Subtitles on or off"
+            />
+          </label>
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span>Subtitle size</span>
+              <span>{subtitleSize}px</span>
+            </div>
+            <Slider
+              min={14}
+              max={30}
+              step={1}
+              value={[subtitleSize]}
+              onValueChange={(value) => setSubtitleSize(value[0] ?? 18)}
+              aria-label="Subtitle size"
+            />
+          </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span>Vertical position</span>
+              <span>{subtitlePosition}%</span>
+            </div>
+            <Slider
+              min={18}
+              max={72}
+              step={1}
+              value={[subtitlePosition]}
+              onValueChange={(value) => setSubtitlePosition(value[0] ?? 38)}
+              aria-label="Subtitle vertical position"
+            />
+          </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span>{lang === "mn" ? "Хугацаа" : lang === "ko" ? "타이밍" : "Timing"}</span>
+              <span>
+                {subtitleOffset > 0 ? "+" : ""}
+                {subtitleOffset.toFixed(1)}s
+              </span>
+            </div>
+            <Slider
+              min={-10}
+              max={10}
+              step={0.5}
+              value={[subtitleOffset]}
+              onValueChange={(value) => setSubtitleOffset(value[0] ?? 0)}
+              aria-label="Subtitle timing"
+            />
+          </div>
+          <div className="space-y-2 border-t pt-3">
+            <span className="text-xs">{vc.subtitleLang}</span>
+            <Select
+              value={subtitleLang}
+              onValueChange={(value) => {
+                setSubtitleLang(value as LangCode | "source" | "app");
+                writePref("evermind:subtitle-lang2", value);
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-64">
+                <SelectItem value="app">
+                  {lang === "mn"
+                    ? "Апп-ын хэлээр"
+                    : lang === "ko"
+                      ? "앱 언어 따르기"
+                      : "Follow app language"}
+                </SelectItem>
+                <SelectItem value="source">{vc.original}</SelectItem>
+                {Object.entries(LANGUAGES).map(([code, meta]) => (
+                  <SelectItem key={code} value={code}>
+                    {meta.native}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2 border-t pt-3">
+            <span className="text-xs">{vc.voiceLang}</span>
+            <Select
+              value={voiceLang}
+              onValueChange={(value) => {
+                setVoiceLang(value as LangCode);
+                writePref("evermind:voice-lang", value);
+                setVoiceBlocked(null);
+              }}
+            >
+              <SelectTrigger className="h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-64">
+                {Object.entries(LANGUAGES).map(([code, meta]) => (
+                  <SelectItem key={code} value={code}>
+                    {meta.native}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs">{vc.speak}</span>
+              <Switch
+                checked={speakOn}
+                disabled={!item.mindId}
+                onCheckedChange={(on) => {
+                  setVoiceBlocked(null);
+                  setSpeakOn(on);
+                }}
+                aria-label={vc.speak}
+              />
+            </div>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              {voiceBlocked ?? (item.mindId ? vc.speakNote : vc.noVoice)}
+            </p>
+          </div>
+        </PopoverContent>
+      ),
+    });
+  }
+  const comment = lang === "mn" ? "Сэтгэгдэл" : lang === "ko" ? "댓글" : "Comment";
+  const share = lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share";
+  actions.push(
+    { id: "like", icon: Heart, name: c.like, label: c.like, pressed: liked, onClick: onLike },
+    { id: "comment", icon: MessageSquare, name: comment, label: comment, onClick: onFeedback },
+  );
+  if (has("chat")) {
+    actions.push({
+      id: "chat",
+      icon: MessageCircle,
+      name: purchased ? c.textChat : c.previewChat,
+      label: lang === "mn" ? "Чат" : lang === "ko" ? "채팅" : "Chat",
+      onClick: onTalk,
+    });
+  }
+  actions.push({ id: "share", icon: Share2, name: share, label: share, onClick: onShare });
+  if (isActive && item.contentId) {
+    actions.push({
+      id: "save",
+      item: {
+        kind: "video",
+        id: item.contentId,
+        title: item.title,
+        image: item.poster,
+        ...(item.projectId ? { projectId: item.projectId } : {}),
+      },
+    });
+  }
+  if (has("robot") && purchased) {
+    actions.push({ id: "robot", icon: Bot, name: c.robot, onClick: onRobot });
+  }
 
-      {/* Player frame: wide clips keep a true 16:9 band centred on the phone,
-          vertical clips stay full-bleed. Never stretched to the full height —
-          that is what pushed YouTube's own title bar into the status bar. */}
-      <div
-        ref={stageRef}
-        className={
-          item.youtubeId || item.embedUrl
-            ? "relative w-full shrink-0 overflow-hidden rounded-xl [aspect-ratio:16/9] @container md:h-auto md:w-[min(calc((100dvh-2rem)*16/9),94vw)] md:rounded-lg md:border md:border-white/10 md:shadow-2xl"
-            : "relative h-[100dvh] w-full overflow-hidden @container md:h-auto md:w-[min(calc((100dvh-2rem)*9/16),92vw)] md:shrink-0 md:rounded-lg md:border md:border-white/10 md:shadow-2xl md:[aspect-ratio:9/16] 2xl:w-[min(calc((100dvh-3rem)*9/16),92vw)]"
-        }
-      >
+  return {
+    card: {
+      ref,
+      id: `feed-card-${index}`,
+      onPointerDown: beginSwipe,
+      onPointerUp: finishSwipe,
+      onPointerCancel: () => {
+        swipeStart.current = null;
+      },
+    },
+    wide: isLandscape,
+    ...(isLandscape && near && item.poster ? { backdrop: item.poster } : {}),
+    series: !!episode,
+    chrome,
+    stageRef,
+    infoRef,
+    actions,
+    subtitle: captions && activeSubtitle ? shownSubtitle || activeSubtitle.speech : null,
+    subtitleSize,
+    subtitlePosition,
+    media: (
+      <>
         {item.embedUrl && !item.youtubeId ? (
           near ? (
             <iframe
@@ -1123,7 +1332,12 @@ function FeedCard({
               className="absolute inset-0 h-full w-full border-0 bg-black"
             />
           ) : (
-            <EntityImage kind="video" src={item.poster} name={item.title} imageClassName="md:object-contain" />
+            <EntityImage
+              kind="video"
+              src={item.poster}
+              name={item.title}
+              imageClassName="md:object-contain"
+            />
           )
         ) : item.youtubeId && isActive && inView ? (
           <YouTubeStage
@@ -1144,7 +1358,8 @@ function FeedCard({
           />
         ) : item.youtubeId ? (
           <div className="relative h-full w-full bg-black">
-            <EntityImage kind="video"
+            <EntityImage
+              kind="video"
               src={`https://i.ytimg.com/vi/${item.youtubeId}/hqdefault.jpg`}
               name={item.title}
               imageClassName="md:object-contain"
@@ -1156,7 +1371,6 @@ function FeedCard({
             </div>
           </div>
         ) : item.src && near ? (
-
           <video
             ref={videoRef}
             src={item.src}
@@ -1167,10 +1381,15 @@ function FeedCard({
             onClick={toggle}
             onTimeUpdate={(event) => setNow(event.currentTarget.currentTime)}
             onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
-            className="h-full w-full object-cover md:object-contain md:bg-black"
+            data-feed-video
           />
         ) : (
-          <EntityImage kind="video" src={item.poster} name={item.title} imageClassName="md:object-contain" />
+          <EntityImage
+            kind="video"
+            src={item.poster}
+            name={item.title}
+            imageClassName="md:object-contain"
+          />
         )}
 
         {/* YouTube adds share/recommendation controls whenever its iframe is
@@ -1186,222 +1405,68 @@ function FeedCard({
             <Play className="h-14 w-14 opacity-80" />
           </button>
         )}
-      </div>
-
-        {/* Subtitles live under a wide video, in the free space, so they never
-            sit on top of the picture. Vertical videos keep them over the clip. */}
-        {captions && activeSubtitle && (
-          <p
-            data-feed-subtitle
-            className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
-            style={{
-              bottom: `max(calc(env(safe-area-inset-bottom) + ${episode ? "9.5rem" : "7.5rem"} + var(--feed-info-height, 8rem) + 1rem), ${isLandscape ? "calc(50% - 31vw)" : `${subtitlePosition}%`})`,
-              fontSize: `${subtitleSize}px`,
-            }}
-          >
-            {shownSubtitle || activeSubtitle.speech}
-          </p>
-        )}
-
-        {/* Live mined knowledge + emotion tags, aligned to what is playing.
-            Kept to a single compact chip so it never collides with the caption or header. */}
-        {(activeMark || activeEmotion) && (
-          <div
-            className={`pointer-events-none absolute left-3 z-20 flex max-w-[58%] items-center gap-1.5 transition-opacity duration-500 ${chromeCls}`}
-            style={{ top: `calc(env(safe-area-inset-top) + ${isLandscape ? "10rem" : "4rem"})` }}
-          >
-            {activeMark && (
-              <p className="line-clamp-2 rounded-xl bg-black/55 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur">
-                <span className="mr-1.5 font-mono text-primary">{stamp(activeMark.t)}</span>
-                {shownMarks[(timeline ?? []).indexOf(activeMark)] || activeMark.label}
-              </p>
-            )}
-            {activeEmotion && (
-              <span className="inline-flex shrink-0 items-center rounded-full bg-primary/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary backdrop-blur">
-                {shownEmotions[(emotionTimeline ?? []).indexOf(activeEmotion)] ||
-
-                  activeEmotion.emotion ||
-                  activeEmotion.label}
-              </span>
-            )}
-          </div>
-        )}
-
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 h-[45%] feed-bottom-scrim transition-opacity duration-500 ${chromeCls}`}
-          />
-
-      {/* Right action rail — floating icon buttons that fade with everything else */}
-      <div
-        data-feed-rail
-        className={`absolute right-2 z-30 flex w-12 flex-col items-center gap-4 transition-opacity duration-500 ${chromeCls}`}
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 10rem)" }}
-      >
-        <Button variant="ghost" type="button" onClick={onMute} title={muted ? "Unmute" : "Mute"} aria-label={muted ? "Unmute" : "Mute"} className={railBtn}>
-          {muted ? <VolumeX className={railIcon} /> : <Volume2 className={railIcon} />}
-        </Button>
-        {!!transcript?.length && (
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost"
-                  type="button"
-                  aria-label="Subtitles"
-                  className={`${railBtn} ${captions ? "" : "opacity-50"}`}
-                >
-                  <Captions className={railIcon} />
-                  <span className={railLabel}>CC</span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent side="left" align="start" className="w-64 space-y-4">
-                <label className="flex items-center justify-between text-xs">
-                  <span>Subtitles</span>
-                  <Switch checked={captions} onCheckedChange={setCaptions} aria-label="Subtitles on or off" />
-                </label>
-                <div>
-                  <div className="mb-2 flex items-center justify-between text-xs"><span>Subtitle size</span><span>{subtitleSize}px</span></div>
-                  <Slider min={14} max={30} step={1} value={[subtitleSize]} onValueChange={(value) => setSubtitleSize(value[0] ?? 18)} aria-label="Subtitle size" />
-                </div>
-                <div>
-                  <div className="mb-2 flex items-center justify-between text-xs"><span>Vertical position</span><span>{subtitlePosition}%</span></div>
-                  <Slider min={18} max={72} step={1} value={[subtitlePosition]} onValueChange={(value) => setSubtitlePosition(value[0] ?? 38)} aria-label="Subtitle vertical position" />
-                </div>
-                <div>
-                <div className="mb-2 flex items-center justify-between text-xs">
-                  <span>{lang === "mn" ? "Хугацаа" : lang === "ko" ? "타이밍" : "Timing"}</span>
-                  <span>
-                    {subtitleOffset > 0 ? "+" : ""}
-                    {subtitleOffset.toFixed(1)}s
-                  </span>
-                </div>
-                  <Slider min={-10} max={10} step={0.5} value={[subtitleOffset]} onValueChange={(value) => setSubtitleOffset(value[0] ?? 0)} aria-label="Subtitle timing" />
-                </div>
-                <div className="space-y-2 border-t pt-3">
-                  <span className="text-xs">{vc.subtitleLang}</span>
-                  <Select
-                    value={subtitleLang}
-                    onValueChange={(value) => {
-                      setSubtitleLang(value as LangCode | "source" | "app");
-                      writePref("evermind:subtitle-lang2", value);
-                    }}
-                  >
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent className="max-h-64">
-                      <SelectItem value="app">{lang === "mn" ? "Апп-ын хэлээр" : lang === "ko" ? "앱 언어 따르기" : "Follow app language"}</SelectItem>
-                      <SelectItem value="source">{vc.original}</SelectItem>
-                      {Object.entries(LANGUAGES).map(([code, meta]) => (
-                        <SelectItem key={code} value={code}>{meta.native}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2 border-t pt-3">
-                  <span className="text-xs">{vc.voiceLang}</span>
-                  <Select
-                    value={voiceLang}
-                    onValueChange={(value) => {
-                      setVoiceLang(value as LangCode);
-                      writePref("evermind:voice-lang", value);
-                      setVoiceBlocked(null);
-                    }}
-                  >
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent className="max-h-64">
-                      {Object.entries(LANGUAGES).map(([code, meta]) => (
-                        <SelectItem key={code} value={code}>{meta.native}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs">{vc.speak}</span>
-                    <Switch
-                      checked={speakOn}
-                      disabled={!item.mindId}
-                      onCheckedChange={(on) => {
-                        setVoiceBlocked(null);
-                        setSpeakOn(on);
-                      }}
-                      aria-label={vc.speak}
-                    />
-                  </div>
-                  <p className="text-[11px] leading-snug text-muted-foreground">
-                    {voiceBlocked ?? (item.mindId ? vc.speakNote : vc.noVoice)}
-                  </p>
-                </div>
-              </PopoverContent>
-            </Popover>
-        )}
-        <Button variant="ghost" type="button" onClick={onLike} title={c.like} aria-label={c.like} className={railBtn}>
-          <Heart className={`${railIcon} ${liked ? "fill-current" : ""}`} />
-          <span className={railLabel}>{c.like}</span>
-        </Button>
-        <Button variant="ghost"
-          type="button"
-          onClick={onFeedback}
-          aria-label={lang === "mn" ? "Сэтгэгдэл" : lang === "ko" ? "댓글" : "Comment"}
-          className={railBtn}
-        >
-          <MessageSquare className={railIcon} />
-          <span className={railLabel}>{lang === "mn" ? "Сэтгэгдэл" : lang === "ko" ? "댓글" : "Comment"}</span>
-        </Button>
-        {has("chat") && (
-          <Button variant="ghost" type="button" onClick={onTalk} title={purchased ? c.textChat : c.previewChat} aria-label={purchased ? c.textChat : c.previewChat} className={railBtn}>
-            <MessageCircle className={railIcon} />
-            <span className={railLabel}>
-              {lang === "mn" ? "Чат" : lang === "ko" ? "채팅" : "Chat"}
+      </>
+    ),
+    markers:
+      activeMark || activeEmotion ? (
+        <>
+          {activeMark && (
+            <p className="line-clamp-2 rounded-xl bg-black/55 px-2.5 py-1.5 text-[11px] leading-snug backdrop-blur">
+              <span className="mr-1.5 font-mono text-primary">{stamp(activeMark.t)}</span>
+              {shownMarks[(timeline ?? []).indexOf(activeMark)] || activeMark.label}
+            </p>
+          )}
+          {activeEmotion && (
+            <span className="inline-flex shrink-0 items-center rounded-full bg-primary/25 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary backdrop-blur">
+              {shownEmotions[(emotionTimeline ?? []).indexOf(activeEmotion)] ||
+                activeEmotion.emotion ||
+                activeEmotion.label}
             </span>
-          </Button>
+          )}
+        </>
+      ) : null,
+    info: (
+      <div className="feed-text-contrast">
+        {item.projectId && item.projectTitle && (
+          <Link
+            to="/project/$id"
+            params={{ id: item.projectId }}
+            className="pointer-events-auto mb-2 inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/35 px-2.5 py-1 text-[11px] font-semibold text-feed-ink"
+          >
+            #{item.projectTitle}
+          </Link>
         )}
-        <Button
-          variant="ghost"
-          type="button"
-          onClick={onShare}
-          title={lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
-          aria-label={lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
-          className={railBtn}
-        >
-          <Share2 className={railIcon} />
-          <span className={railLabel}>
-            {lang === "mn" ? "Хуваалцах" : lang === "ko" ? "공유" : "Share"}
-          </span>
-        </Button>
-        {isActive && item.contentId && <BookmarkButton rail className={railBtn} item={{ kind: "video", id: item.contentId, title: item.title, image: item.poster, ...(item.projectId ? { projectId: item.projectId } : {}) }} />}
-        {has("robot") && purchased && (
-          <Button variant="ghost" type="button" onClick={onRobot} title={c.robot} aria-label={c.robot} className={railBtn}>
-            <Bot className={railIcon} />
-          </Button>
-        )}
-      </div>
-
-      {/* Creator and caption stay in one reserved bottom-left stack. */}
-      <div
-        ref={infoRef}
-        data-feed-info
-        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-16 transition-opacity duration-500 ${chromeCls}`}
-        style={{ bottom: episode ? "calc(env(safe-area-inset-bottom) + 9.5rem)" : "calc(env(safe-area-inset-bottom) + 7.5rem)" }}
-      >
-        <div className="feed-text-contrast">
-        {item.projectId && item.projectTitle && <Link to="/project/$id" params={{ id: item.projectId }} className="pointer-events-auto mb-2 inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/35 px-2.5 py-1 text-[11px] font-semibold text-feed-ink">#{item.projectTitle}</Link>}
         <div className="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
-          <Button variant="ghost"
+          <Button
+            variant="ghost"
             type="button"
             onClick={onCreator}
             className="pointer-events-auto h-auto min-w-0 justify-start gap-2 p-0 text-left hover:bg-transparent hover:text-feed-ink"
             aria-label={item.creator}
           >
-            <EntityImage kind={item.personaId ? "persona" : "user"} entityId={item.personaId || item.ownerId} src={item.avatarUrl} name={item.creator} className="h-9 w-9 rounded-full text-xs font-semibold" />
+            <EntityImage
+              kind={item.personaId ? "persona" : "user"}
+              entityId={item.personaId || item.ownerId}
+              src={item.avatarUrl}
+              name={item.creator}
+              className="h-9 w-9 rounded-full text-xs font-semibold"
+            />
 
             <span className="min-w-0 text-feed-ink">
               <span className="block truncate text-sm font-semibold">{item.creator}</span>
               <span className="block truncate text-[11px] text-feed-muted">{item.handle}</span>
             </span>
           </Button>
-          <Button variant="ghost"
+          <Button
+            variant="ghost"
             type="button"
             onClick={purchased ? onCancel : onBuy}
             title={purchased ? c.cancelSub : undefined}
             disabled={buying}
             className={`pointer-events-auto col-span-2 h-8 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-60 sm:col-span-1 ${
-              purchased ? "border border-feed-ink/40 bg-feed-shade/30 text-feed-ink hover:bg-feed-shade/50 hover:text-feed-ink" : "bg-feed-ink text-feed-canvas hover:bg-feed-ink/90 hover:text-feed-canvas [text-shadow:none]"
+              purchased
+                ? "border border-feed-ink/40 bg-feed-shade/30 text-feed-ink hover:bg-feed-shade/50 hover:text-feed-ink"
+                : "bg-feed-ink text-feed-canvas hover:bg-feed-ink/90 hover:text-feed-canvas [text-shadow:none]"
             }`}
           >
             {buying && <Loader2 className="h-3 w-3 animate-spin" />}
@@ -1412,7 +1477,8 @@ function FeedCard({
                 : c.free}
           </Button>
         </div>
-        <Button variant="ghost"
+        <Button
+          variant="ghost"
           type="button"
           onClick={() => setExpanded((v) => !v)}
           className="pointer-events-auto block h-auto max-h-[25dvh] w-full overflow-y-auto whitespace-normal p-0 text-left hover:bg-transparent hover:text-feed-ink"
@@ -1428,10 +1494,15 @@ function FeedCard({
           </p>
           {expanded && (
             <>
-              <p className="mt-1 line-clamp-3 break-words text-xs text-feed-muted">{shownDescription}</p>
+              <p className="mt-1 line-clamp-3 break-words text-xs text-feed-muted">
+                {shownDescription}
+              </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {item.tags.slice(0, 3).map((tag, ti) => (
-                  <span key={tag} className="max-w-full truncate rounded-full bg-feed-ink/10 px-2 py-0.5 text-[10px] text-feed-muted">
+                  <span
+                    key={tag}
+                    className="max-w-full truncate rounded-full bg-feed-ink/10 px-2 py-0.5 text-[10px] text-feed-muted"
+                  >
                     #{shownTags[ti] || tag}
                   </span>
                 ))}
@@ -1439,40 +1510,36 @@ function FeedCard({
             </>
           )}
           {!expanded && (shownDescription || item.tags.length > 0) && (
-              <span className="mt-0.5 inline-block text-[11px] font-medium text-feed-muted">
-                {lang === "mn" ? "Дэлгэрэнгүй" : lang === "ko" ? "더 보기" : "More"}
-              </span>
+            <span className="mt-0.5 inline-block text-[11px] font-medium text-feed-muted">
+              {lang === "mn" ? "Дэлгэрэнгүй" : lang === "ko" ? "더 보기" : "More"}
+            </span>
           )}
         </Button>
-        </div>
       </div>
-
-      {isActive && episode && (
-        <EpisodeIndicatorDots current={episode.index} total={episode.total} lang={lang} onSelect={onSelectEpisode} />
-      )}
-
-      {/* Seek bar: always at the very bottom, under the picture, never on it. */}
-      {duration > 1 && (
-        <div
-          className={`pointer-events-none absolute inset-x-0 z-30 px-4 transition-opacity duration-500 ${chromeCls}`}
-          style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
-        >
-          <input
-            type="range"
-            min={0}
-            max={Math.round(duration)}
-            step={1}
-            value={Math.min(Math.round(now), Math.round(duration))}
-            onChange={(e) => seekTo(Number(e.target.value))}
-            aria-label={
-              lang === "mn" ? "Бичлэгийн байрлал" : lang === "ko" ? "영상 위치" : "Video position"
-            }
-            className="pointer-events-auto h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/25 accent-primary"
-          />
-        </div>
-      )}
-
-
-    </section>
-  );
+    ),
+    episodes:
+      isActive && episode ? (
+        <EpisodeIndicatorDots
+          current={episode.index}
+          total={episode.total}
+          lang={lang}
+          onSelect={onSelectEpisode}
+        />
+      ) : null,
+    seek:
+      duration > 1 ? (
+        <input
+          type="range"
+          min={0}
+          max={Math.round(duration)}
+          step={1}
+          value={Math.min(Math.round(now), Math.round(duration))}
+          onChange={(e) => seekTo(Number(e.target.value))}
+          aria-label={
+            lang === "mn" ? "Бичлэгийн байрлал" : lang === "ko" ? "영상 위치" : "Video position"
+          }
+          className="pointer-events-auto h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/25 accent-primary"
+        />
+      ) : null,
+  };
 }

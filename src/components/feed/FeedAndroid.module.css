@@ -1,0 +1,182 @@
+.viewport {
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+  scroll-snap-type: y mandatory;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.card {
+  /* The floating nav is 58px tall and sits 12px above the system inset. */
+  --dock: calc(72px + env(safe-area-inset-bottom, 0px));
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --info-bottom: calc(var(--dock) + 3rem);
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  scroll-snap-align: start;
+  background: var(--color-feed-canvas);
+  color: var(--color-feed-ink);
+}
+/* Fill the space behind landscape video without moving or cropping the player. */
+.card[data-wide="true"] {
+  background: linear-gradient(155deg, #283042, #151b24 56%, #101114);
+}
+.backdrop {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(28px);
+  opacity: 0.36;
+}
+.card[data-series="true"] {
+  --info-bottom: calc(var(--dock) + 5.5rem);
+}
+.card :global(.episode-dots) {
+  bottom: calc(var(--dock) + 2.25rem);
+}
+.cinema,
+.portrait {
+  position: absolute;
+  inset: 0;
+}
+.cinema {
+  top: var(--top);
+  bottom: var(--dock);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stage {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.portrait .stage {
+  height: 100%;
+}
+.cinema .stage {
+  aspect-ratio: 16/9;
+  max-width: calc((100dvh - var(--top) - var(--dock)) * 16 / 9);
+  border-radius: 0.75rem;
+}
+.rail,
+.info,
+.seek,
+.shade {
+  position: absolute;
+  transition: opacity 0.5s;
+}
+.card[data-chrome="false"] :is(.rail, .info, .seek, .markers, .shade) {
+  opacity: 0;
+  pointer-events: none;
+}
+.rail {
+  --base: calc(var(--dock) + 5.5rem);
+  z-index: 30;
+  right: calc(var(--right) + 0.25rem);
+  bottom: var(--base);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0px, calc(5dvh - 1.75rem), 0.75rem);
+  width: 3.75rem;
+  max-height: calc(100% - var(--base) - var(--top) - 0.5rem);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rail > button {
+  flex: none;
+  width: 100%;
+  height: 3rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-feed-ink);
+  filter: drop-shadow(var(--shadow-feed-text));
+}
+.rail > button svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  stroke-width: 2.2;
+}
+.rail [data-action="like"][aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.rail [data-action="captions"][aria-pressed="false"] {
+  opacity: 0.5;
+}
+.rail > button span {
+  width: max-content;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 9px;
+  line-height: 0.75rem;
+  font-weight: 500;
+  color: var(--color-feed-muted);
+}
+.info,
+.seek {
+  z-index: 30;
+  inset-inline: env(safe-area-inset-left, 0px) var(--right);
+  pointer-events: none;
+}
+.info {
+  bottom: var(--info-bottom);
+  padding-inline: 0.75rem 4.5rem;
+}
+.seek {
+  bottom: calc(var(--dock) + 0.75rem);
+  padding-inline: 1rem;
+}
+.shade {
+  inset: auto 0 0;
+  height: 45%;
+  pointer-events: none;
+}
+
+.card [data-feed-video] {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.markers {
+  pointer-events: none;
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  z-index: 20;
+  max-width: 58%;
+  left: 0.75rem;
+  top: calc(env(safe-area-inset-top, 0px) + 4rem);
+  transition: opacity 0.5s;
+}
+
+.card[data-wide="true"] .markers {
+  top: calc(var(--top) + min(10rem, 12dvh));
+}
+@media (orientation: landscape) {
+  .card [data-feed-video] {
+    object-fit: contain;
+  }
+}
+
+/* The saved-state label can be two words in Mongolian. */
+.rail > button:not([data-action]) span {
+  max-width: 3.5rem;
+  white-space: normal;
+}

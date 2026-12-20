@@ -22,6 +22,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { THEME_BOOT_SCRIPT } from "@/hooks/use-theme";
 import { supabase } from "@/integrations/supabase/client";
+import { supabaseErrorMessage } from "@/integrations/supabase/display-error";
 import {
   setLocalScope,
   markScopeResolved,
@@ -34,7 +35,6 @@ import { clearTranslationCache } from "@/lib/dynamic-translate";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { installGlobalErrorInterceptors } from "@/lib/error-capture";
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 
 
 const ROOT_COPY = {
@@ -93,9 +93,6 @@ const ErrorComponent: ErrorRouteComponent = ({ error, reset }) => {
   const router = useRouter();
   const { lang } = useLang();
   const c = pickCopy(ROOT_COPY, lang);
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -196,6 +193,7 @@ function RootComponent() {
   const { lang } = useLang();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const shellHeight = pathname === "/" ? "min-h-dvh" : "min-h-screen";
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api");
   const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
@@ -212,7 +210,14 @@ function RootComponent() {
     // Remove the pre-isolation shared key vault that used to be visible to every
     // account on this device.
     void purgeLegacyKeyVaults();
-    void supabase.auth.getSession().then(({ data }) => {
+    // A rejected session read is not evidence of sign-out. Leave local data untouched.
+    const sessionFailed = (error: unknown) => {
+      console.warn("Supabase session", supabaseErrorMessage(error));
+      setImageAccount({ userId: null, ready: true });
+      markScopeResolved();
+    };
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) return sessionFailed(error);
       setImageAccount({ userId: data.session?.user.id ?? null, ready: true });
       // No valid session on boot → wipe any leftover session state immediately.
       if (!data.session?.user) {
@@ -226,7 +231,7 @@ function RootComponent() {
       }
       setLocalScope(data.session.user.id);
       markScopeResolved();
-    });
+    }, sessionFailed);
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       const nextId = session?.user.id ?? null;
@@ -256,12 +261,14 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <ImageAccountContext.Provider value={imageAccount}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-      {showNav && !/^\/chats\/[^/]+\/?$/.test(pathname) && <BottomNav lang={lang} />}
-      <DiagnosticChatHost />
-      <CheckoutHost />
-      <ChatHeads />
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <div className={`${shellHeight} w-full ${showNav ? "lg:pl-60" : ""}`}>
+          <Outlet />
+        </div>
+        {showNav && <BottomNav lang={lang} />}
+        <DiagnosticChatHost />
+        <CheckoutHost />
+        <ChatHeads />
       </ImageAccountContext.Provider>
     </QueryClientProvider>
   );

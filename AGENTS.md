@@ -1,13 +1,9 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
+## Cloudflare production isolation
+
+Work exclusively on `cloudflare-live`. Before any commit or push, verify the current branch.
+The only allowed push target here is `origin cloudflare-live:cloudflare-live`. Never modify
+`main`, deploy to the Lovable site, change its DNS, or use its database credentials.
+Historical instructions for other branches do not apply here. See README.md for setup.
 
 ## Multi-Agent & Cross-Tool Handoff (Antigravity, OpenAI Codex, Lovable)
 - Before taking any action, read `.agents/memory/HANDOFF.md` and `.agents/memory/CURRENT_SPRINT.md` (along with `ARCHITECTURE.md`, `DECISIONS.md`, `BUG_LOG.md`).
@@ -16,20 +12,20 @@
 
 ## `/auto` Continuous Orchestrator Loop (triggered by `/auto` or `ажлаа хий`)
 When the user types `/auto` (or `ажлаа хий`), loop continuously through all unchecked `[astra]` and `[hydrogen]` tasks in `.agents/memory/TASK_QUEUE.md` without artificial batch limits:
-1. Run `git pull origin main`.
+1. Run `git pull --ff-only origin cloudflare-live`.
 2. Read `.agents/memory/TASK_QUEUE.md` and pick the next unchecked `- [ ]` task.
 3. If tagged `[human]`: do **NOT** halt the whole pipeline — skip it and continue executing any downstream `[astra]`/`[hydrogen]` tasks that do not strictly depend on it.
 4. If tagged `[astra]`: delegate implementation to `codex exec --approve-for-me` (do NOT write the code yourself).
 5. If tagged `[hydrogen]`: execute directly (UI/i18n/docs/Supabase MCP/QA/git).
 6. Run QA (`bunx tsc --noEmit`, `bun test src/`, `bun run build`). If QA fails **3 consecutive times** on the same task, log the failure in `.agents/memory/BUG_LOG.md` and **STOP**.
-7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin main`.
+7. If QA passes: mark the task `- [x]` in `.agents/memory/TASK_QUEUE.md`, update `.agents/memory/HANDOFF.md`, commit, and `git push origin cloudflare-live:cloudflare-live`.
 8. Only valid stop conditions: (a) all remaining unchecked items in the queue are `[human]`-only (or everything is `[x]`), (b) `codex exec` returns a usage/rate-limit error, or (c) 3 consecutive QA failures on the same task. Report a concise summary in Mongolian when done.
 
 ## `/audit` Continuous Deep Audit, Debate & Auto-Fix Loop (triggered by `/audit` or `шалгаад зас`)
 When the user writes `/audit` (or `шалгаад зас`), loop automatically through **every unchecked `- [ ]` domain** in `.agents/memory/AUDIT_QUEUE.md` back-to-back without stopping between domains:
-1. Run `git pull origin main`.
+1. Run `git pull --ff-only origin cloudflare-live`.
 2. Pick the next unchecked `- [ ]` domain in `.agents/memory/AUDIT_QUEUE.md`.
-3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that domain (Phase 1 independent scan & experiment by Hydrogen + Astra `codex exec` -> Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus -> Phase 3 surgical fixes & proof tests -> Phase 4 `bunx tsc --noEmit`, `bun test src/`, `bun run build` verification -> `AUDIT_REPORT.md`, `BUG_LOG.md`, `AUDIT_QUEUE.md`, `HANDOFF.md` updates -> commit & `git push origin main`).
+3. Execute `.agents/skills/deep-audit-debate.md` end-to-end for that domain (Phase 1 independent scan & experiment by Hydrogen + Astra `codex exec` -> Phase 2 debate & `P0`/`P1`/`P2`/`REJECTED` consensus -> Phase 3 surgical fixes & proof tests -> Phase 4 `bunx tsc --noEmit`, `bun test src/`, `bun run build` verification -> `AUDIT_REPORT.md`, `BUG_LOG.md`, `AUDIT_QUEUE.md`, `HANDOFF.md` updates -> commit & `git push origin cloudflare-live:cloudflare-live`).
 4. Immediately continue to the next unchecked domain until all domains are `[x]` (or a valid stop condition above is reached), then give a concise Mongolian summary of what both models debated, fixed, and proved.
 
 - AI receives complete structured history to address the right message.

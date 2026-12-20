@@ -1,6 +1,5 @@
-import { defineTool } from "@lovable.dev/mcp-js";
+import { defineTool } from "../tool";
 import { z } from "zod";
-import { supabaseForUser } from "../supabase";
 
 export default defineTool({
   name: "search_feed",
@@ -11,10 +10,7 @@ export default defineTool({
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ query }, ctx) => {
-    if (!ctx.isAuthenticated()) {
-      return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    }
-    const supabase = supabaseForUser(ctx);
+    const supabase = ctx;
     const term = query.replace(/[%,()]/g, " ").trim();
     let request = supabase
       .from("projects")

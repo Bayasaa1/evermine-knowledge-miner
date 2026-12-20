@@ -1,6 +1,5 @@
-import { defineTool, ToolError } from "@lovable.dev/mcp-js";
+import { defineTool } from "../tool";
 import { z } from "zod";
-import { supabaseForUser } from "../supabase";
 
 const MAX_CHARS = 60_000;
 
@@ -14,17 +13,14 @@ export default defineTool({
   },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ mind_id }, ctx) => {
-    if (!ctx.isAuthenticated()) {
-      return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    }
-    const supabase = supabaseForUser(ctx);
+    const supabase = ctx;
     const { data, error } = await supabase
       .from("mind_vaults")
       .select("id,title,kind,persona_id,project_id,payload,created_at,updated_at")
       .eq("id", mind_id)
       .maybeSingle();
     if (error) return { content: [{ type: "text", text: error.message }], isError: true };
-    if (!data) throw new ToolError(`No Mind Vault found with id ${mind_id}`);
+    if (!data) throw new Error(`No Mind Vault found with id ${mind_id}`);
 
     let text = JSON.stringify(data, null, 2);
     if (text.length > MAX_CHARS) {

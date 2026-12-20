@@ -37,3 +37,9 @@ dist-ssr
 .env.*
 !.env.example
 .dev.vars.*
+!.env.production
+*.backup.json
+evermind-backup-*.json
+backups/
+*.import.sqlite*
+.evermind-import-*/

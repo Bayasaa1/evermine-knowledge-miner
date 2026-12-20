@@ -10,6 +10,7 @@ import { currentOwnerId, NOT_SIGNED_IN } from "@/lib/owner";
 import type { Json } from "@/integrations/supabase/types";
 import type { CreationCategory } from "@/lib/creation-category";
 import { loadAccountHandles } from "@/lib/account-handles";
+import { readFeedRows, withFeedDeadline, type FeedOrder } from "@/lib/feed-request";
 
 export type ContentKind = "VISUAL_CONTENT" | "TRAINING_ONLY";
 export type SubtitleCue = { timestamp: string; speech: string; speaker: string; role: string };
@@ -283,57 +284,83 @@ export async function listPublicVisualContent(limit = 60): Promise<
  * hundreds of lines per video, so the scroll list stays light and each card
  * pulls its own subtitles/timeline only when it is the one being watched.
  */
-const CONTENT_LIGHT_COLS =
-  "id,project_id,user_id,kind,category,youtube_id,source_url,title,description,tags,mind_id,view_count,sequence_index,thumbnail_url,created_at,updated_at";
+const BASE_CONTENT =
+  "id,project_id,user_id,kind,youtube_id,source_url,title,description,tags,mind_id,view_count,created_at,updated_at";
+const BASE_PROJECT =
+  "id,user_id,title,creator_name,creator_avatar_url,price,currency,published,persona_id";
 
 export type PublicFeedRow = Omit<ProjectContent, "timeline" | "emotion_timeline" | "transcript"> & {
   project: (Pick<Project, "id" | "title" | "creator_name" | "creator_avatar_url" | "price" | "currency" | "plan_tiers" | "persona_id"> & { user_id?: string; account_handle?: string }) | null;
 };
 
-export async function listPublicVisualContentLight(limit = 200): Promise<PublicFeedRow[]> {
-  // Newest + most-watched, so strong older videos can still surface.
-  const [fresh, popular] = await Promise.all([fetchFeedRows("created_at", limit), fetchFeedRows("view_count", limit)]);
-  const seen = new Set<string>();
-  const rows = [...fresh, ...popular].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
-  const handles = await loadAccountHandles(rows.map((row) => row.project?.user_id ?? row.user_id)).catch(() => new Map<string, string>());
-  return rows.map((row) => ({
-    ...row,
-    project: row.project ? { ...row.project, ...(handles.get(row.project.user_id ?? row.user_id) ? { account_handle: handles.get(row.project.user_id ?? row.user_id)! } : {}) } : null,
-  }));
-}
-
-async function fetchFeedRows(orderBy: "created_at" | "view_count", limit: number): Promise<PublicFeedRow[]> {
-  const { data, error } = await supabase
-    .from("project_content")
-    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`)
-    .eq("kind", "VISUAL_CONTENT")
-    .eq("projects.published", true)
-    .order(orderBy, { ascending: false, nullsFirst: false })
-    .limit(limit);
-  if (error) throw error;
-  const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
-  return rows.map((row) => ({
-    ...(row as unknown as PublicFeedRow),
-    tags: Array.isArray(row["tags"]) ? (row["tags"] as string[]) : [],
-    project: (row["projects"] as Project | null) ?? null,
-  }));
+export async function listPublicVisualContentLight(
+  limit = 200,
+  signal?: AbortSignal,
+): Promise<PublicFeedRow[]> {
+  const rows = await readFeedRows(
+    (orderBy, request) => publicClips({ orderBy, limit, signal: request }),
+    signal,
+  );
+  if (!rows.length) return [];
+  // Handles are optional. A slow or missing RPC must not block playable clips.
+  const owners = rows.map((row) => row.project?.user_id ?? row.user_id);
+  const handles = await withFeedDeadline(
+    (request) => loadAccountHandles(owners, request),
+    1200,
+    signal,
+  ).catch(() => new Map<string, string>());
+  if (signal?.aborted) throw signal.reason;
+  return rows.map((row) => {
+    const handle = handles.get(row.project?.user_id ?? row.user_id);
+    if (!row.project || !handle) return row;
+    return { ...row, project: { ...row.project, account_handle: handle } };
+  });
 }
 
 /** Every published episode of one project, in the creator's sequence order. */
 export async function listProjectEpisodesLight(projectId: string): Promise<PublicFeedRow[]> {
-  const { data, error } = await supabase
-    .from("project_content")
-    .select(`${CONTENT_LIGHT_COLS},projects!inner(id,user_id,title,creator_name,creator_avatar_url,price,currency,published,plan_tiers,persona_id)`)
-    .eq("kind", "VISUAL_CONTENT")
-    .eq("project_id", projectId)
-    .eq("projects.published", true)
-    .order("sequence_index", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: true })
-    .limit(1000);
-  if (error) throw error;
+  return publicClips({ projectId });
+}
+
+type ClipQuery = { orderBy: FeedOrder; limit: number; signal: AbortSignal } | { projectId: string };
+
+async function publicClips(input: ClipQuery): Promise<PublicFeedRow[]> {
+  // The Supabase migration set predates Drizzle's category, sequence, thumbnail and tier columns.
+  const read = (base: boolean) => {
+    const fields = base
+      ? `${BASE_CONTENT},projects!inner(${BASE_PROJECT})`
+      : `${BASE_CONTENT},category,sequence_index,thumbnail_url,projects!inner(${BASE_PROJECT},plan_tiers)`;
+    const query = supabase
+      .from("project_content")
+      .select(fields)
+      .eq("kind", "VISUAL_CONTENT")
+      .eq("projects.published", true);
+    if ("projectId" in input) {
+      query.eq("project_id", input.projectId);
+      if (!base) query.order("sequence_index", { ascending: true, nullsFirst: false });
+      return query.order("created_at", { ascending: true }).limit(1000);
+    }
+    return query
+      .order(input.orderBy, { ascending: false, nullsFirst: false })
+      .limit(input.limit)
+      .abortSignal(input.signal)
+      .retry(false);
+  };
+  let response = await read(false);
+  if (
+    response.error &&
+    ["42703", "PGRST204"].includes(response.error.code) &&
+    /\b(category|sequence_index|thumbnail_url|plan_tiers)\b/i.test(response.error.message)
+  ) {
+    response = await read(true);
+  }
+  const { data, error, status } = response;
+  if (error) throw Object.assign(new Error(error.message), { status, code: error.code });
   const rows = (data as unknown as Array<Record<string, unknown>> | null) ?? [];
   return rows.map((row) => ({
     ...(row as unknown as PublicFeedRow),
+    category: (row["category"] ?? "knowledge") as CreationCategory,
+    sequence_index: Number(row["sequence_index"] ?? 0),
     tags: Array.isArray(row["tags"]) ? (row["tags"] as string[]) : [],
     project: (row["projects"] as Project | null) ?? null,
   }));

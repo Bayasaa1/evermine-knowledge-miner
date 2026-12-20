@@ -13,4 +13,4 @@ Allow: /
 User-agent: *
 Allow: /
 
-Sitemap: https://ever-mind.dev/sitemap.xml
+Sitemap: https://evermind.pages.dev/sitemap.xml

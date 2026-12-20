@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-20 · Cloudflare production isolation and account restore
+
+A Git branch cannot change the Pages project's production selection on its own. Verify cutover and health SHA as described in README.md. The previous generated Wrangler redirect can point to a missing Workers config in reused worktrees. The two SQL histories must precede supabase/cloudflare/after-drizzle.sql. The v1 account backup has no Auth identities or external owner rows. Missing parents halt restore by default. Import before creating a different owner UUID and before signed links expire.
+
 ## 2026-12-19 · Lovable Home stopped before the first public video read
 
 3e00fc41 removed the original public .env. Commit 06d9f41e introduced another project's .env.production and config identity. f08785bf moved those defaults out of the Lovable build, and 5aa7d961 restored config.toml alone. The project identifier in config.toml does not populate Vite variables. A clean build of 5aa7d961 without host overrides reproduced the missing Supabase URL and publishable key error, zero video requests and the persistent loading state. No live deployment logs were available.

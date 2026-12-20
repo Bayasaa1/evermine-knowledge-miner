@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-20 · Independent Cloudflare branch
+
+Only push cloudflare-live to the same remote branch. Base bc07b075 includes the v1 exporter. See README.md for the independent project setup, Pages cutover, SQL order, owner provisioning, quota and CLI usage. Do not apply historical Lovable release instructions here. Safari and Android use distinct views and CSS modules under src/components/feed. The Safari frame geometry comes from 5d1f7833. Landscape video uses a muted backdrop behind the centered frame.
+
+Local verification covered Pages SSR, the public feed with local anon SQL results via a test transport, an interrupted and repeated import and a synthetic 1,499,309,875-byte file with 11,004 vaults on PostgreSQL. Storage and Pages API tests use fixtures. No user backup was accessed. Live Cloudflare settings, managed Supabase migrations, actual OAuth and transfer remain unverified without credentials and network access.
+
 ## 2026-12-20 · Custom AI addresses limited to active admins (security finding)
 
 Deep scan flagged that any signed-in account could save a `custom` provider row in `user_ai_keys` and make the server send the saved key and prompt to any public HTTPS host (via `testAllAiRoles` → `testRoleKey` → `generateRoleTextOnce`). The owner had no question tool answer path, so the same decision as external connectors was applied: `canUseCustomAiEndpoint` (active, non-banned admin; fails closed) now gates save/update (`user-ai-keys.functions.ts`), listing, both `resolveUserAiKey` branches and `assignedUserAiKey`, and `generateRoleTextOnce` refuses a custom key unless the resolver set `customEndpointAllowed`. This also covers rows inserted directly through the Data API. Live data had zero `custom` keys (19 Gemini keys only), so nobody loses a working key. The "Custom" add option in the keys UI is unchanged; a non-admin gets the server message. If ordinary users must use custom addresses later, switch to a server-chosen host list instead. QA: `bunx tsc --noEmit` clean, 644 tests pass (new proof test in `byok-providers.test.ts`).

@@ -1,5 +1,4 @@
-import { defineTool } from "@lovable.dev/mcp-js";
-import { supabaseForUser } from "../supabase";
+import { defineTool } from "../tool";
 
 export default defineTool({
   name: "list_personas",
@@ -8,10 +7,7 @@ export default defineTool({
   inputSchema: {},
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async (_input, ctx) => {
-    if (!ctx.isAuthenticated()) {
-      return { content: [{ type: "text", text: "Not authenticated" }], isError: true };
-    }
-    const supabase = supabaseForUser(ctx);
+    const supabase = ctx;
     const { data, error } = await supabase
       .from("creator_personas")
       .select("id,name,handle,bio,is_active,created_at")

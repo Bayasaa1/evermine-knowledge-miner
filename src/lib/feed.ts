@@ -115,8 +115,8 @@ export async function removeFromFeed(id: string): Promise<FeedItem[]> {
 }
 
 /** Playable YouTube clips published inside public Projects. */
-export async function projectFeed(): Promise<FeedItem[]> {
-  return rowsToFeedItems(await listPublicVisualContentLight());
+export async function projectFeed(signal?: AbortSignal): Promise<FeedItem[]> {
+  return rowsToFeedItems(await listPublicVisualContentLight(undefined, signal));
 }
 
 /** All episodes of one project, sorted by the creator's sequence — not limited by the feed size. */
@@ -177,8 +177,8 @@ export async function loadFeedTracks(contentId: string) {
  * project videos that still exist are shown. Deleting a video removes it from
  * the feed immediately — no device-local copies, no demo filler.
  */
-export async function loadFeed(): Promise<FeedItem[]> {
-  const rows = await projectFeed();
+export async function loadFeed(signal?: AbortSignal): Promise<FeedItem[]> {
+  const rows = await projectFeed(signal);
   // One card per video: repeated minings of the same source collapse into the
   // newest one instead of stacking duplicates in the feed.
   const seen = new Set<string>();

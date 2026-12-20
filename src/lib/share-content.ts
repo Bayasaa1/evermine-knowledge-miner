@@ -15,7 +15,7 @@ export type ShareContent = {
 
 export function shareUrl(raw: string): string {
   try {
-    const url = new URL(raw, "https://ever-mind.dev");
+    const url = new URL(raw, "https://evermind.pages.dev");
     return ["http:", "https:"].includes(url.protocol) ? url.href : "";
   } catch { return ""; }
 }

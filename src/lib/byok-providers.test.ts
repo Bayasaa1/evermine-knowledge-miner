@@ -90,7 +90,7 @@ for (const [provider, modelOverride, target] of [
             assert.equal(headers.get("Authorization"), "Bearer " + apiKey);
         }
         if (provider === "openrouter") {
-          assert.equal(headers.get("HTTP-Referer"), "https://ever-mind.dev");
+          assert.equal(headers.get("HTTP-Referer"), "https://evermind.pages.dev");
           assert.equal(headers.get("X-Title"), "Evermind");
         }
         return Response.json({

@@ -96,7 +96,7 @@ async function loadIndex(offset: number, query: string, filter: Filter, signal: 
       if (row.kind !== "personas" && row.kind !== "projects" && row.kind !== "videos" && row.kind !== "topics") continue;
       hits.push({ id: row.id, kind: row.kind, title: row.title, subtitle: row.subtitle, tags: row.tags,
         avatar: row.avatar, youtubeId: row.youtube_id, projectId: row.project_id, views: row.views,
-        url: row.url || (row.youtube_id ? `https://www.youtube.com/watch?v=${row.youtube_id}` : `https://ever-mind.dev/search?q=${encodeURIComponent(row.title)}`) });
+        url: row.url || (row.youtube_id ? `https://www.youtube.com/watch?v=${row.youtube_id}` : `https://evermind.pages.dev/search?q=${encodeURIComponent(row.title)}`) });
     }
     return { hits, more: rows.length > 24 };
   }

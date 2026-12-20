@@ -39,12 +39,12 @@ export function ShareModal({ open, onClose, content, targetRoomId, onTuneFeed }:
   const targets = shareTargets(content);
   const selected = targets.find((target) => target.kind === targetKind) || content;
   const mindId = participantId(selected);
-  const url = evermindShareUrl(selected, typeof window === "undefined" ? "https://ever-mind.dev" : window.location.origin);
+  const url = evermindShareUrl(selected, typeof window === "undefined" ? "https://evermind.pages.dev" : window.location.origin);
   useEffect(() => { setNativeShare(typeof navigator.share === "function"); }, []);
   useEffect(() => {
     if (!open) return;
     setTargetKind(content.kind); setTab(targetRoomId ? "add" : "direct"); setSent([]); setNote(""); setQuery(""); setConfirm(null); setUndoInvite(null);
-  }, [open, content.id, targetRoomId]);
+  }, [open, content.id, content.kind, targetRoomId]);
   useEffect(() => {
     let live = true; setRooms([]); setFriends([]); setNames(new Map()); setPartners(new Map());
     if (!open || !isAuthenticated || !userId) return;

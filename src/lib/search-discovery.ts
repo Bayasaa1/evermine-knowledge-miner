@@ -100,7 +100,7 @@ export async function loadDiscoveryIndex(
         c.source_url ||
         (c.youtube_id
           ? `https://www.youtube.com/watch?v=${c.youtube_id}`
-          : `https://ever-mind.dev/search?q=${encodeURIComponent(c.title)}`),
+          : `https://evermind.pages.dev/search?q=${encodeURIComponent(c.title)}`),
     });
     for (const tag of new Set([...c.tags, ...(videoKeys.get(c.id) ?? [])])) {
       if (tag.trim()) topics.set(tag, (topics.get(tag) ?? 0) + 1);

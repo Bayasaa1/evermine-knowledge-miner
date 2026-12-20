@@ -32,6 +32,8 @@ function kindOf(file: File): "image" | "audio" | "video" | "pdf" | "word" | "exc
 }
 
 export async function readAttachment(file: File): Promise<string> {
+  // The document readers run on the device and must stay out of the Pages Worker.
+  if (import.meta.env.SSR) throw new Error("Attachments require a browser");
   const kind = kindOf(file);
   if (!kind) throw new Error("This file type is not supported.");
   if (file.size > 15 * 1024 * 1024) throw new Error("File is larger than 15 MB.");
@@ -79,7 +81,7 @@ export function splitAttachments(text: string): { body: string; files: { name: s
 /** At most this many pasted links are fetched per message. */
 export const MAX_LINKS = 2;
 
-const URL_RE = /https?:\/\/[^\s<>"'()\[\]]+/gi;
+const URL_RE = /https?:\/\/[^\s<>"'()[\]]+/gi;
 
 /** External http(s) links pasted into a chat message, deduped and capped. */
 export function extractUrls(text: string, max = MAX_LINKS): string[] {

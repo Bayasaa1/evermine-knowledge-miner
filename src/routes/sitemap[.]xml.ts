@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
 
-const BASE_URL = "https://ever-mind.dev";
+const BASE_URL = "https://evermind.pages.dev";
 
 interface SitemapEntry {
   path: string;

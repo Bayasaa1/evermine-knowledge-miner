@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { targetUrl } from "./supabase-project";
 import { normalizeForwarding } from "./hosting";
 
 const read = (name: string) => readFileSync(new URL("../" + name, import.meta.url), "utf8");
@@ -15,9 +16,8 @@ test("independent environment documents only blank values and public browser key
     [
       ...publicKeys,
       ...publicKeys.map((key) => "VITE_" + key),
-      "VITE_DIRECT_SUPABASE_AUTH",
       "SUPABASE_SERVICE_ROLE_KEY",
-      "MINING_CRON_SECRET",
+      "CRON_SECRET",
       "DATABASE_URL",
       "NITRO_PRESET",
       "PUBLIC_ORIGIN",
@@ -27,16 +27,31 @@ test("independent environment documents only blank values and public browser key
   );
 });
 
-test("host builds opt into Nitro without changing the default worker entry", () => {
-  const vercel = JSON.parse(read("vercel.json"));
-  assert.equal(vercel.build.env.NITRO_PRESET, "vercel");
-  assert.equal(vercel.buildCommand, "bun run build");
-  assert.equal(vercel.outputDirectory, undefined);
+test("production ships only the public Supabase URL and publishable key", () => {
+  const lines = read(".env.production").trim().split(/\r?\n/);
+  const project = /^project_id = "([a-z0-9]+)"/m.exec(read("supabase/config.toml"))?.[1];
+  assert.ok(project);
+  assert.equal(lines.length, 2);
+  assert.ok(lines.includes(`VITE_SUPABASE_URL=https://${project}.supabase.co`));
+  assert.ok(
+    lines.some((line) => /^VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_[\w-]+$/.test(line)),
+  );
+  assert.doesNotMatch(read("wrangler.toml"), /^\s*(VITE_)?SUPABASE_\w+\s*=/m);
+});
+
+test("the application rejects stale project overrides", () => {
+  assert.equal(targetUrl(), "https://mkkrcfiyckjgxqfuexqu.supabase.co");
+  assert.throws(() => targetUrl("https://example.supabase.co"), /Unexpected Supabase/);
+});
+
+test("Pages builds only the dedicated branch", () => {
+  assert.match(read("vite.config.ts"), /branch !== "cloudflare-live"/);
   const worker = read("wrangler.toml");
   assert.match(worker, /NITRO_PRESET=cloudflare-pages bun run build/);
-  assert.match(worker, /wrangler pages deploy dist/);
+  assert.match(worker, /pages_build_output_dir = "\.\/dist"/);
   assert.match(worker, /compatibility_flags = \["nodejs_compat"\]/);
-  assert.doesNotMatch(worker, /^\s*(main|pages_build_output_dir|name|route)\s*=/m);
+  assert.doesNotMatch(worker, /^\s*(main|route)\s*=/m);
+  assert.match(read("vite.config.ts"), /NITRO_PRESET.*"cloudflare-pages"/);
   assert.match(read("vite.config.ts"), /server: \{ entry: "server" \}/);
 });
 

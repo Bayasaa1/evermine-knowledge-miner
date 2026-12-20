@@ -5,7 +5,7 @@ import { findMind } from "@/lib/minds";
 import { LANGUAGES, isLangCode, type LangCode } from "@/lib/languages";
 import { getPublicProjectMind } from "@/lib/project-mind.server";
 import { getLiveClone } from "@/lib/persona-clone.server";
-import { createClient } from "@supabase/supabase-js";
+import { requestClient } from "@/integrations/supabase/request.server";
 import { canChatWithMind } from "@/lib/mind-chat-access.server";
 
 
@@ -51,8 +51,7 @@ export const Route = createFileRoute("/api/mind-voice")({
         if (!text) return new Response(JSON.stringify({ error: "No text" }), { status: 400 });
         // Speaking in a creator's voice needs the same paid access as chatting with the Mind.
         const token = (request.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
-        const url = process.env["SUPABASE_URL"], key = process.env["SUPABASE_PUBLISHABLE_KEY"];
-        const userDb = url && key && token ? createClient(url, key, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } }) : null;
+        const userDb = token ? requestClient(token) : null;
         if (!userDb || !body.mindId || !await canChatWithMind(userDb, auth.userId, body.mindId)) {
           return new Response(JSON.stringify({ error: "Subscribe to hear this Mind." }), { status: 403 });
         }

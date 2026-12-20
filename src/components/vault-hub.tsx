@@ -326,7 +326,7 @@ export function VaultHub({
               toast.success(t("saved"));
             }}
             onDelete={() => setDeleting({ id: p.id, name: p.name })}
-            shareAction={<ShareTrigger content={{ kind: "mind", id: p.id, mindId: `persona:${p.id}`, title: p.name, creator: p.name, handle: p.handle, image: p.avatar_url, url: `https://ever-mind.dev/search?q=${encodeURIComponent(p.name)}` }} />}
+            shareAction={<ShareTrigger content={{ kind: "mind", id: p.id, mindId: `persona:${p.id}`, title: p.name, creator: p.name, handle: p.handle, image: p.avatar_url, url: `https://evermind.pages.dev/search?q=${encodeURIComponent(p.name)}` }} />}
           />
           </div>
         ))}
@@ -824,7 +824,7 @@ function ProjectListItem({
         {p.published ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
         {p.published ? t("published") : t("hidden")}
       </button>
-      <ShareTrigger content={{ kind: "project", id: p.id, title: p.title, creator: p.creator_name, image: p.cover_url, mindId: `project:${p.id}`, url: `https://ever-mind.dev/search?q=${encodeURIComponent(p.title)}` }} />
+      <ShareTrigger content={{ kind: "project", id: p.id, title: p.title, creator: p.creator_name, image: p.cover_url, mindId: `project:${p.id}`, url: `https://evermind.pages.dev/search?q=${encodeURIComponent(p.title)}` }} />
       {siblings.length > 0 ? (
         <select
           defaultValue=""
@@ -916,7 +916,7 @@ function ProjectWorkspace({ lang, project, onChanged }: { lang: Lang; project: P
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap gap-2">
-        <ShareTrigger content={{ kind: "project", id: project.id, title: project.title, creator: project.creator_name, image: project.cover_url, mindId: `project:${project.id}`, url: `https://ever-mind.dev/search?q=${encodeURIComponent(project.title)}` }} />
+        <ShareTrigger content={{ kind: "project", id: project.id, title: project.title, creator: project.creator_name, image: project.cover_url, mindId: `project:${project.id}`, url: `https://evermind.pages.dev/search?q=${encodeURIComponent(project.title)}` }} />
         {tabs.map(({ key, label, icon: Icon }) => (
           <button
             key={key}

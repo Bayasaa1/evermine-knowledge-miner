@@ -24,6 +24,7 @@
     "exactOptionalPropertyTypes": true,
     "noUncheckedSideEffectImports": true,
     "paths": {
+      "@lovable.dev/mcp-js/stacks/tanstack": ["./src/lib/mcp/adapter.ts"],
       "@/*": ["./src/*"]
     }
   }

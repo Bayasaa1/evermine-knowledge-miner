@@ -125,10 +125,11 @@ test("retry rejects excess requests and invalid identifiers before writes", asyn
   await assert.rejects(retry(owner, { jobIds: ["bad"] }), status(400));
 });
 
-test("healthy database reports the configured auth mode", async () => {
-  for (const flag of ["true", "false"]) {
+test("health reports native auth and only a validated Pages commit", async () => {
+  const sha = "0123456789abcdef".repeat(2) + "01234567";
+  for (const commitSha of [sha, "", "sb_secret_LEAKED_12345", sha + "x"]) {
     const { payload, httpStatus } = await checkPublicHealth({
-      directAuthFlag: flag,
+      commitSha,
       probeDb: async () => true,
     });
     assert.equal(httpStatus, 200);
@@ -136,7 +137,9 @@ test("healthy database reports the configured auth mode", async () => {
       status: "ok",
       dbReachable: true,
       timestamp: new Date(payload.timestamp).toISOString(),
-      authMode: flag === "true" ? "direct" : "lovable",
+      authMode: "direct",
+      version: commitSha === sha ? sha.slice(0, 12) : "unknown",
+      commitSha: commitSha === sha ? sha : null,
     });
   }
 });
