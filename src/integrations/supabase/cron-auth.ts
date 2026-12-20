@@ -15,14 +15,14 @@ export async function authenticateCronRequest(
         : []
       : [currentSecret, previousSecret].filter((value): value is string => !!value);
 
-  if (!secrets.length) {
-    return new Response("Server configuration error", { status: 500 });
-  }
-
   const match = /^Bearer ([^\s,]+)$/.exec(request.headers.get("authorization") ?? "");
   const token = match?.[1];
   if (!token) {
     return new Response("Unauthorized", { status: 401 });
+  }
+
+  if (!secrets.length) {
+    return new Response("Server configuration error", { status: 500 });
   }
 
   const { createHash, timingSafeEqual } = await import("node:crypto");

@@ -17,6 +17,9 @@ test("mining can run independently without granting access to other cron jobs", 
     );
   try {
     for (const key of keys) delete process.env[key];
+    // Missing credentials should not reveal which schedules have been configured.
+    assert.equal((await check(""))?.status, 401);
+    assert.equal((await check("", "mining"))?.status, 401);
     assert.equal((await check("Bearer mine", "mining"))?.status, 500);
     process.env["MINING_CRON_SECRET"] = "mine";
     assert.equal(await check("Bearer mine", "mining"), null);
