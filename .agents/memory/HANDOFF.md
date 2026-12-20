@@ -201,3 +201,7 @@ bunx tsc --noEmit and bun run build passed. bun test src/ passed 513, skipped 6,
 
 ## Phase 3 navigation and settings (2026-12-17)
 Shared responsive dock and account links in src/lib/app-nav.ts. Settings redirects legacy vault/api URLs, preserves persona creation and combines earnings. Profile + opens Studio. Assistant and Agent Runner use /keys. Proof in src/lib/app-coherence.test.ts. TSC and build passed, bun test src/ 630 pass, 6 skipped with Supabase network access. Generated CRLF changes restored. ESLint still reports Prettier formatting in agent-runner, profile and settings (1169 errors) and 7 existing Fast Refresh warnings. Avoid mass reformatting these files. No browser QA.
+
+## 2026-12-20 · Super-Lovable v2
+
+Read the leading v2 section in AGENTS.md and docs/LESSONS_LEARNED.md first. Release 81ae93d3 passed SHA-pinned live QA and both mobile profiles. Use npm run version:status for the canonical version. The receipt commit skips deployment.

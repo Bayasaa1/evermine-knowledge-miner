@@ -31,3 +31,15 @@ Work on cloudflare-live only. Never modify main, ever-mind.dev, DNS, Lovable or 
 ## Baseline verification on 2026-12-20 UTC
 
 Production 3667284f passed typecheck, build and the SHA-pinned live check after propagation. A first check saw a different SHA. Recheck the canonical deployment and wait for propagation before diagnosing a failed release. PUBLIC_ORIGIN persisted alongside all five Supabase bindings. The 29 unauthenticated method checks across 23 API routes yielded six successes, 22 authentication denials and one invalid package identifier response. No server errors were observed. Of 32 public GET route comparisons, only bare /oauth/consent differed (reference 404, Pages 307). Preserve the authorization flow. Dummy IDs test routing, not access to real records. Native playback, personal data parity and provider calls remain unverified. Public Auth settings confirmed email enabled and Google and Apple disabled. No Supabase changes were made in this release.
+
+## Super-Lovable v2 — 2026-12-20 UTC
+
+Release v-20261220-1321-super-lovable-v2, commit 81ae93d33a0f12f520fc13f7128ed38d7d7f4980, deployed at https://db6268fe.evermind.pages.dev and verified on the canonical production origin.
+
+Read docs/LESSONS_LEARNED.md with the memory and release log before work. [CHAT] and [PLAN] are read-only, including memory files. [PLAN] requires approval. [BUILD] is the default. [GOAL] iterates to verified acceptance or a genuine blocker. Preserve both mobile UIs and expose typed agent actions with the same authorization and consent boundaries as the UI.
+
+- npm run security:scan checks credentials by pattern, route guard structure per method, including the assistant handler factory and cron, and RLS enablement in Supabase migrations. CI runs it too. Static checks do not prove live policy behavior. Add tests for new guard shapes and review all warnings.
+- npm run verify:browser uses the existing Playwright Chromium dependency and two mobile profiles. It checks the home feed stage and controls, email form, JS/CSS and page/network errors. No screenshots or storage state are retained. Third-party traffic and writes are blocked. Keep .qa-artifacts local. Run npm run verify:live with the SHA too.
+- npm run version:status prints branch, annotated tag, last five receipts and live database health. Use Node 24 with Chromium available. No new credentials are required.
+
+Typecheck, production build, 660 Bun tests, scoped lint, security scan and both live commands passed. Node scripts reported eight passes and one optional local database integration skip because TEST_LOCAL_POSTGRES was unset. No production schema or user data changes.
