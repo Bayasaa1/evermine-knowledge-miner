@@ -22,7 +22,10 @@ const resolved = {
   model: "saved",
   endpoint,
   autoFallback: false,
+  customEndpointAllowed: true,
 };
+const owner = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const foreign = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const args = { system: "system", prompt: "hello" };
 test("custom addresses are checked before network access", async () => {
   for (const url of [endpoint, "https://openrouter.ai/api/v1"])
@@ -101,12 +104,14 @@ for (const [provider, modelOverride, target] of [
     assert.equal(run.text, "ok");
     assert.equal(run.model, modelOverride);
   });
-test("owner-scoped selection, masked metadata and no foreign fallback", async () => {
-  const db = createClient<Database>("https://db.example.com", "fake", {
+function keyDatabase(admin: boolean) {
+  return createClient<Database>("https://db.example.com", "fake", {
     global: {
       fetch: async (url) => {
         const u = new URL(String(url)),
           p = u.searchParams;
+        if (u.pathname.endsWith("rpc/has_role")) return Response.json(admin);
+        if (u.pathname.endsWith("rpc/is_banned")) return Response.json(false);
         if (u.pathname.endsWith("chat_messages")) return Response.json([]);
         assert.equal(p.get("enabled"), "eq.true");
         const row = {
@@ -116,20 +121,38 @@ test("owner-scoped selection, masked metadata and no foreign fallback", async ()
           endpoint: endpoint + "?secret=hidden",
           model: "saved",
         };
-        if (p.get("user_id") !== "eq.owner") return Response.json([]);
+        if (p.get("user_id") !== "eq." + owner) return Response.json([]);
         return Response.json(p.has("id") ? row : [row]);
       },
     },
   });
-  const providers = await listUserAssistantProviders("owner", () => db);
+}
+test("custom AI addresses are never called for a non-administrator", async () => {
+  let calls = 0;
+  const fetchImpl = async () => (calls++, Response.json({}));
+  const { customEndpointAllowed: _allowed, ...unchecked } = resolved;
+  await assert.rejects(generateRoleTextOnce({ ...args, resolved: unchecked, fetchImpl }), {
+    httpStatus: 403,
+  });
+  const db = keyDatabase(false);
+  assert.deepEqual(await listUserAssistantProviders(owner, () => db), []);
+  const opts = { providerId, supabaseAdmin: db, fetchImpl };
+  await assert.rejects(resolveUserAiKey(owner, "assistant", [], opts), { httpStatus: 403 });
+  assert.equal(calls, 0);
+});
+test("owner-scoped selection, masked metadata and no foreign fallback", async () => {
+  const db = keyDatabase(true);
+  const providers = await listUserAssistantProviders(owner, () => db);
   assert.equal(providers[0]?.endpointHost, "llm.example.com");
   assert.doesNotMatch(JSON.stringify(providers), /private-token|hidden|api_key/);
   const opts = { providerId, supabaseAdmin: db };
-  assert.equal((await resolveUserAiKey("owner", "assistant", [], opts)).autoFallback, false);
-  await assert.rejects(resolveUserAiKey("foreign", "assistant", [], opts), { httpStatus: 403 });
+  const picked = await resolveUserAiKey(owner, "assistant", [], opts);
+  assert.equal(picked.autoFallback, false);
+  assert.equal(picked.customEndpointAllowed, true);
+  await assert.rejects(resolveUserAiKey(foreign, "assistant", [], opts), { httpStatus: 403 });
   await assert.rejects(
     sendAssistantMessage(
-      "foreign",
+      foreign,
       { message: "hello", providerId },
       { db, generateRoleText: (o) => generateRoleText({ ...o, supabaseAdmin: db }) },
     ),

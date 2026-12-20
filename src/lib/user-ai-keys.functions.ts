@@ -10,8 +10,16 @@ import { isAllowedAiEndpoint, isSafeCustomAiEndpoint } from "@/lib/safe-endpoint
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const KEY_RE = /^[A-Za-z0-9_\-:.+/=@]{8,400}$/;
-async function validateSettings(provider: string, model?: string | null, endpoint?: string | null) {
-  const { sanitizeModelId } = await import("./user-ai.server");
+async function validateSettings(
+  userId: string,
+  provider: string,
+  model?: string | null,
+  endpoint?: string | null,
+) {
+  const { sanitizeModelId, canUseCustomAiEndpoint, CUSTOM_AI_ADMIN_ONLY } =
+    await import("./user-ai.server");
+  if (provider === "custom" && !(await canUseCustomAiEndpoint(userId)))
+    throw new Error(CUSTOM_AI_ADMIN_ONLY);
   const id = sanitizeModelId(model);
   if ((model && !id) || (provider === "custom" && !id)) throw new Error("Invalid model ID.");
   if (provider === "custom" ? !isSafeCustomAiEndpoint(endpoint) : !isAllowedAiEndpoint(endpoint))
@@ -86,7 +94,7 @@ export const saveUserAiKey = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const model = await validateSettings(data.provider, data.model, data.endpoint);
+    const model = await validateSettings(context.userId, data.provider, data.model, data.endpoint);
     const apiKey = data.apiKey.trim();
     if (!KEY_RE.test(apiKey)) throw new Error("That does not look like an API key.");
     // Gemini is verified on save. Other engines are proved through the real
@@ -190,6 +198,7 @@ export const updateUserAiKey = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!row) throw new Error("Key unavailable.");
     const model = await validateSettings(
+      context.userId,
       row.provider,
       data.model === undefined ? row.model : data.model,
       data.endpoint === undefined ? row.endpoint : data.endpoint,

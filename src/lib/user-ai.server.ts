@@ -131,6 +131,8 @@ export type ResolvedUserKey = {
   model: string | null;
   endpoint: string | null;
   autoFallback: boolean;
+  /** True only after the owner passed the active-admin check for a custom address. */
+  customEndpointAllowed?: boolean;
   /** Set when this is NOT the key the user picked for the job. */
   skippedAssigned?: SkippedAssigned;
 };
@@ -163,6 +165,21 @@ export function parseAiSelection(providerId: unknown, model: unknown): AiSelecti
     ...(modelOverride ? { modelOverride } : {}),
   };
 }
+export const CUSTOM_AI_ADMIN_ONLY = "Custom AI addresses are limited to administrators.";
+
+/**
+ * A custom AI address is a host the account holder chose, and the server sends
+ * the saved key and prompt there. Only an active administrator may use one, so
+ * a signed-in account cannot make the app call hosts the owner never selected.
+ * Fails closed.
+ */
+export async function canUseCustomAiEndpoint(userId: string, admin?: Admin): Promise<boolean> {
+  const { canUseExternalConnectors } = await import("./connectors-db.server");
+  return admin
+    ? canUseExternalConnectors(userId, async () => admin)
+    : canUseExternalConnectors(userId);
+}
+
 type Routing = AiSelection & {
   supabaseAdmin?: Admin | undefined;
   fetchImpl?: typeof fetch | undefined;
@@ -199,16 +216,20 @@ export async function listUserAssistantProviders(
     .order("rank", { ascending: true })
     .order("updated_at", { ascending: false });
   if (error) throw new Error("Cannot load AI providers.");
-  return (data ?? []).map((r) => ({
-    id: r.id,
-    provider: r.provider,
-    label: r.label ?? "",
-    tail: r.api_key.slice(-4),
-    model: sanitizeModelId(r.model),
-    endpointHost: r.endpoint && URL.canParse(r.endpoint) ? new URL(r.endpoint).hostname : null,
-    costKind: r.cost_kind,
-    status: r.status,
-  }));
+  const customOk =
+    (data ?? []).some((r) => r.provider === "custom") && (await canUseCustomAiEndpoint(userId, db));
+  return (data ?? [])
+    .filter((r) => r.provider !== "custom" || customOk)
+    .map((r) => ({
+      id: r.id,
+      provider: r.provider,
+      label: r.label ?? "",
+      tail: r.api_key.slice(-4),
+      model: sanitizeModelId(r.model),
+      endpointHost: r.endpoint && URL.canParse(r.endpoint) ? new URL(r.endpoint).hostname : null,
+      costKind: r.cost_kind,
+      status: r.status,
+    }));
 }
 export async function resolveUserAiKey(
   userId: string,
@@ -234,6 +255,9 @@ export async function resolveUserAiKey(
         "Selected AI key is unavailable or not accessible.",
         403,
       );
+    const custom = r.provider === "custom";
+    if (custom && !(await canUseCustomAiEndpoint(userId, supabaseAdmin)))
+      throw new UserAiError("no_credential", CUSTOM_AI_ADMIN_ONLY, 403);
     return {
       id: r.id,
       provider: r.provider,
@@ -242,6 +266,7 @@ export async function resolveUserAiKey(
       model: r.model,
       endpoint: r.endpoint,
       autoFallback: false,
+      ...(custom ? { customEndpointAllowed: true } : {}),
     };
   }
   const choice = await roleChoice(userId, role);
@@ -273,9 +298,12 @@ export async function resolveUserAiKey(
       .update({ status: "ok", cooldown_until: null })
       .in("id", healIds);
   }
-  const rows = (data ?? []).map((r) =>
-    healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r,
-  );
+  const customOk =
+    (data ?? []).some((r) => r.provider === "custom") &&
+    (await canUseCustomAiEndpoint(userId, supabaseAdmin));
+  const rows = (data ?? [])
+    .filter((r) => r.provider !== "custom" || customOk)
+    .map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r));
   const unusableReason = (row: (typeof rows)[number]): SkippedAssigned["reason"] | null => {
     if (row.cooldown_until && row.cooldown_until > now)
       return row.status === "invalid" ? "rejected" : "resting";
@@ -373,6 +401,7 @@ export async function resolveUserAiKey(
     model: selected.model,
     endpoint: selected.endpoint,
     autoFallback: team.length > 1 || (choice?.autoFallback ?? true),
+    ...(selected.provider === "custom" ? { customEndpointAllowed: true } : {}),
     ...(skippedAssigned ? { skippedAssigned } : {}),
   };
 }
@@ -512,6 +541,8 @@ async function assignedUserAiKey(userId: string, role: AiRole): Promise<Resolved
     .eq("id", choice.keyId)
     .maybeSingle();
   if (!data?.enabled || !ROLE_PROVIDERS[role].includes(data.provider)) return null;
+  const custom = data.provider === "custom";
+  if (custom && !(await canUseCustomAiEndpoint(userId))) return null;
   return {
     id: data.id,
     provider: data.provider,
@@ -520,6 +551,7 @@ async function assignedUserAiKey(userId: string, role: AiRole): Promise<Resolved
     model: data.model,
     endpoint: data.endpoint,
     autoFallback: choice.autoFallback,
+    ...(custom ? { customEndpointAllowed: true } : {}),
   };
 }
 
@@ -719,6 +751,8 @@ export async function generateRoleTextOnce(
   }
   const config = OPENAI_COMPATIBLE[resolved.provider];
   const custom = resolved.provider === "custom";
+  if (custom && resolved.customEndpointAllowed !== true)
+    throw new UserAiError("no_credential", CUSTOM_AI_ADMIN_ONLY, 403);
   if (custom ? !isSafeCustomAiEndpoint(resolved.endpoint) : !isAllowedAiEndpoint(resolved.endpoint))
     throw new GeminiHttpError(400, "Invalid AI endpoint.");
   const address = router ? config?.base : resolved.endpoint || config?.base;
