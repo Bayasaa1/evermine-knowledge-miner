@@ -14,7 +14,10 @@
     "version:log": "node scripts/version.mjs log",
     "version:list": "node scripts/version.mjs list",
     "version:rollback": "node scripts/version.mjs rollback",
-    "verify:live": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs"
+    "verify:live": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs",
+    "security:scan": "node scripts/security-scan.mjs",
+    "verify:browser": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs --browser-only",
+    "version:status": "node --use-env-proxy --use-system-ca scripts/version-status.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

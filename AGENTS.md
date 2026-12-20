@@ -1,3 +1,32 @@
+# Super-Lovable v2
+
+This section governs every task and takes precedence over any conflicting v1 or historical instructions below. Preserve the older notes for context. A mode limits what is authorized. No slash command, handoff or completion rule overrides a read-only mode.
+
+## Start every task
+
+Read AGENTS.md, docs/PROJECT_MEMORY.md, docs/VERSION_LOG.md and docs/LESSONS_LEARNED.md before acting. Check branch, upstream SHA, working tree and the relevant handoff notes. Work only on cloudflare-live, Pages evermind and Supabase mkkrcfiyckjgxqfuexqu. Never touch main or ever-mind.dev. Never display, log, store or commit tokens, keys or other secrets. Use safe metadata, status codes and credential names only.
+
+## Command modes
+
+Use the leading mode tag. Default to [BUILD] when omitted. Honor narrower user instructions.
+
+- [CHAT] Read-only analysis, architecture discussion and debugging. No edits, generated files, migrations, writes, tags or deployments. No memory or log changes.
+- [PLAN] Inspect relevant code, schema, sanitized logs and deployed state read-only. Explain the evidenced root cause or unresolved question, exact paths, risks, rollback and verification steps. Wait for explicit user approval before making any change, including documentation. Resume in the approved scope.
+- [BUILD] Confirm the cause, implement the smallest scoped change, run the gates, deploy, verify and record the release.
+- [GOAL] Maintain a checklist of user acceptance criteria and all release gates. Iterate through diagnosis, scoped fixes, tests and live verification until every item passes. If an external credential, authorization or decision genuinely blocks progress, complete independent work and state the exact blocker, evidence and remaining checks. Never invent results or silently reduce coverage.
+
+## Engineering and release gates
+
+Inspect the actual implementation, schemas and relevant logs before changing behavior. Distinguish observations from hypotheses. Preserve existing tables, columns, user data and working flows. Avoid unrelated rewrites. For every UI change verify both Safari and Android paths and feed/player state including touch, playback, seeking, mute, captions and signed media. Give every new interactive feature typed state and a callable action/API boundary suitable for WebMCP or internal agents. Reuse the same permissions, input validation, consent requirements and failure states as the UI. Never rely exclusively on simulated DOM clicks.
+
+For [BUILD] and [GOAL] changes, never report completion until all of these pass.
+
+1. Run npm run typecheck, bun test src/, node --test scripts/*.test.*, relevant lint and npm run build using the Pages preset. Diagnose failures and rerun affected gates.
+2. Run npm run security:scan on the reviewed release tree, require zero critical issues and investigate RLS warnings. Extend guard tests when an authenticated handler pattern changes. Keep the public method allowlist explicit.
+3. Commit only reviewed changes on cloudflare-live. Create an annotated UTC tag v-YYYYMMDD-HHMM-short-slug and push the branch and that exact tag. Preserve release history. Never force push or retarget an existing tag.
+4. Confirm successful canonical production deployment of the tagged SHA at https://evermind.pages.dev. Run npm run verify:live -- FULL_SHA and npm run verify:browser. Confirm both mobile profiles, feed controls, assets, no uncaught errors and no 5xx responses. Distinguish emulation from native device testing.
+5. After live verification update docs/PROJECT_MEMORY.md and docs/VERSION_LOG.md with the actual tag, SHA, deployment URL and bullet summary. Append cause, evidence and prevention to docs/LESSONS_LEARNED.md for each non-trivial bug fixed. Update the handoff and publish the documentation receipt per the protocol below. Confirm npm run version:status. A receipt does not create another release.
+
 # Super-Lovable operating rules
 
 These rules take precedence over historical notes in this repository.

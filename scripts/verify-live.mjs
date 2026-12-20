@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 const site = "https://evermind.pages.dev";
 const db = "https://mkkrcfiyckjgxqfuexqu.supabase.co";
 const failures = new Set();
-const expected = process.argv[2];
+const browserOnly = process.argv[2] === "--browser-only";
+const expected = browserOnly ? undefined : process.argv[2];
 const check = (ok, label) => {
   if (!ok) failures.add(label);
 };
@@ -29,9 +30,20 @@ async function api(path, status, method = "GET") {
 async function view(browser, device, platform) {
   const ctx = await browser.newContext({ ...devices[device], serviceWorkers: "block" });
   const page = await ctx.newPage();
+  let errors = 0,
+    serverErrors = 0;
+  page.on("response", (r) => {
+    if (r.status() >= 500) {
+      serverErrors++;
+      failures.add(platform + " HTTP 5xx");
+    }
+  });
   let scripts = 0,
     styles = 0;
-  page.on("pageerror", () => failures.add(platform + " runtime error"));
+  page.on("pageerror", () => {
+    errors++;
+    failures.add(platform + " runtime error");
+  });
   // Anonymous GETs only. Keep proxy TLS verification and avoid third-party writes or tracking.
   await ctx.route("**/*", async (route) => {
     const req = route.request(),
@@ -67,7 +79,16 @@ async function view(browser, device, platform) {
       ])
         delete h[k];
       const body = Buffer.from(await r.arrayBuffer());
-      if (body.length && r.ok && url.origin === site) {
+      if (r.ok && url.origin === site) {
+        if (
+          ["script", "stylesheet"].includes(req.resourceType()) &&
+          (!body.length ||
+            !h["content-type"]?.includes(
+              req.resourceType() === "script" ? "javascript" : "text/css",
+            ))
+        ) {
+          failures.add(platform + " invalid static asset");
+        }
         if (req.resourceType() === "script" && h["content-type"]?.includes("javascript")) scripts++;
         if (req.resourceType() === "stylesheet" && h["content-type"]?.includes("text/css"))
           styles++;
@@ -91,25 +112,33 @@ async function view(browser, device, platform) {
       });
       check(response?.status() === 200, platform + path);
       await page.locator(selector).first().waitFor({ state: "visible", timeout: 35000 });
-      if (path === "/") check(scripts > 0 && styles > 0, platform + " JS/CSS");
+      if (path === "/") {
+        const card = page.locator(selector).first();
+        await card.locator("[data-feed-stage]").waitFor({ state: "visible" });
+        await card.locator("[data-feed-rail]").waitFor({ state: "attached" });
+      }
+      await page.waitForLoadState("load", { timeout: 25000 });
+      check(scripts > 0 && styles > 0, platform + " JS/CSS");
     } catch {
       failures.add(platform + " rendering " + path);
     }
   }
   await ctx.close();
+  console.log(platform, { scripts, styles, errors, serverErrors });
 }
 async function main() {
   if (expected && !/^[a-f0-9]{40}$/.test(expected)) throw Error();
-  await Promise.all([
-    api("/api/public/health", 200),
-    api("/api/public/ping", 204),
-    api("/api/mind-level", 200),
-    api("/api/mind-face", 200),
-    api("/api/agent-run", 401),
-    api("/api/connectors", 401),
-    api("/api/assistant-chat", 401),
-    api("/api/mind-chat", 401, "POST"),
-  ]);
+  if (!browserOnly)
+    await Promise.all([
+      api("/api/public/health", 200),
+      api("/api/public/ping", 204),
+      api("/api/mind-level", 200),
+      api("/api/mind-face", 200),
+      api("/api/agent-run", 401),
+      api("/api/connectors", 401),
+      api("/api/assistant-chat", 401),
+      api("/api/mind-chat", 401, "POST"),
+    ]);
   const executablePath =
     process.env.CHROMIUM_PATH || ["/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
   const browser = await chromium.launch({ executablePath });
@@ -132,4 +161,8 @@ if (failures.size) {
   console.error([...failures].join("\n"));
   process.exitCode = 1;
 } else
-  console.log("PASS: Pages health, APIs, JS/CSS, Safari and Android feed layouts, email forms");
+  console.log(
+    browserOnly
+      ? "PASS: mobile feed, controls, email forms and static assets"
+      : "PASS: Pages health, APIs, JS/CSS, Safari and Android feed layouts, email forms",
+  );

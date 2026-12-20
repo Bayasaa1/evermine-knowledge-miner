@@ -1,0 +1,22 @@
+# Evermind engineering lessons
+
+Append dated evidence, root cause and prevention after non-trivial fixes. Never record credential values or private records.
+
+## 2026-12-20 — Deployment isolation
+
+- The initial Pages production branch targeted the wrong source. Only deploy cloudflare-live. Verify the project, domains, branch, preview setting and deployed SHA before marking a release healthy. Never change main, ever-mind.dev or DNS.
+- The first build failed in targetUrl() because a stale VITE_SUPABASE_URL overrode the intended project. Keep the guard intact. Verify the target project and matching VITE_SUPABASE_PUBLISHABLE_KEY before building.
+- The home page returned 200 while /api/public/health returned 503. The browser and Functions use separate bindings. Check SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY against the same target. Redeploy after changing bindings and verify dbReachable and the commit SHA. A successful static page proves little about server connectivity.
+- PUBLIC_ORIGIN disappeared after deployment when set only in the dashboard. Keep that non-secret variable in wrangler.toml and check it after deployment. Keep private bindings outside source control.
+- The canonical deployment changed before all health responses agreed on the SHA. Retry a fresh request after propagation and require an exact SHA match. Do not weaken the check.
+
+## 2026-12-20 — Access and data
+
+- Legacy owner videos use user_media with an underscore. The other user-media bucket cannot satisfy those references. Create the legacy bucket privately with project defaults, preserve owner paths and verify storage.objects policies plus signed reads. Bucket presence alone does not prove files exist.
+- The migration ledger did not fully cover Drizzle and storage.objects lacked policies. Compare catalog definitions and grants against both histories, then review after-drizzle.sql. Apply only missing changes in transactions. Do not replay an entire history against live data.
+- Anonymous cron requests returned 500 because configuration was evaluated first. Reject absent or malformed credentials with 401 before reporting schedule configuration errors. Keep mining and payout credentials independent.
+
+## 2026-12-20 — QA
+
+- A first scanner treated short synthetic provider and JWT examples as credentials. Check format and decoded JWT role in memory, retain coverage for realistic synthetic inputs and never echo matched content. Test files stay in scope.
+- The assistant chat route shares an authenticated handler factory across three methods. Check each method and its enforced early return. A file-level search for an auth import cannot protect an additional unguarded method.

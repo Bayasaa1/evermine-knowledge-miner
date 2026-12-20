@@ -22,6 +22,7 @@ jobs:
         with:
           node-version: 24
       - run: bunx tsc -p scripts --noEmit
+      - run: npm run security:scan
       - run: node --test scripts/*.test.*
       - run: NITRO_PRESET=cloudflare-pages bun run build
       - name: Configure the evermind Pages Git project if Cloudflare credentials are available

@@ -43,3 +43,5 @@ evermind-backup-*.json
 backups/
 *.import.sqlite*
 .evermind-import-*/
+
+.qa-artifacts/
