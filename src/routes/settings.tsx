@@ -1,10 +1,11 @@
+import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronRight, Info, KeyRound, LogOut, PenSquare, Pickaxe, Plug, Search, Target, UserCog, Users, Wallet } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Archive, Languages, ChevronRight, Info, KeyRound, LogOut, PenSquare, Pickaxe, Plug, Search, Target, UserCog, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { ThemeSwitcher } from "@/components/theme-switcher";
@@ -25,17 +26,17 @@ const APP_VERSION = "1.0";
 const COPY = {
   en: { security: "Account & security", about: "About Evermind", sInfo: "More info & support", sLogin: "Login", email: "Email", newPw: "New password", pwSave: "Change password", pwShort: "Use at least 8 characters.", pwDone: "Password changed", pwFail: "Could not change the password. Sign in again and retry.", version: "Version", aboutText: "Evermind turns videos into Minds you can talk to. All AI runs on your own keys.", signoutQ: "Log out of Evermind?", signoutD: "You can sign back in anytime. Your Minds and keys stay saved.", cancel: "Cancel", title: "Settings & activity", back: "Back", search: "Search settings", none: "No settings match.",
     sAccount: "Your account", sEvermind: "Your Evermind", sAi: "AI & tools", sMore: "Subscriptions & Payments",
-    account: "Account details & security", language: "Language", vault: "Vault & Personas", mining: "Live mining progress", archive: "Story archive", saved: "Saved", interests: "Feed interests", posts: "Posts & stories",
+    account: "Account details & security", language: "Language", mining: "Live mining progress", archive: "Story archive", interests: "Feed interests", posts: "Posts & stories",
     api: "API keys", connectors: "Connectors & Agents", people: "People", earnings: "Subscriptions & Payout Wallets", signout: "Sign out", saveInterests: "Feed interests saved",
     priceRows: [["Gemini (free)", "Light daily use, no card"], ["Gemini (paid)", "60–70 hours of video mining"], ["DeepSeek", "Chat + translation for months"], ["OpenAI", "Most reliable, slightly pricier"], ["Claude", "Best writing, runs out fastest"], ["ElevenLabs", "About 60–70 minutes of cloned voice"]] },
   mn: { security: "Бүртгэл ба аюулгүй байдал", about: "Evermind-ийн тухай", sInfo: "Мэдээлэл ба тусламж", sLogin: "Нэвтрэлт", email: "Имэйл", newPw: "Шинэ нууц үг", pwSave: "Нууц үг солих", pwShort: "Дор хаяж 8 тэмдэгт.", pwDone: "Нууц үг солигдлоо", pwFail: "Нууц үг солигдсонгүй. Дахин нэвтрээд оролдоно уу.", version: "Хувилбар", aboutText: "Evermind бичлэгүүдийг ярилцах боломжтой Mind болгоно. Бүх AI таны өөрийн түлхүүрээр ажиллана.", signoutQ: "Evermind-аас гарах уу?", signoutD: "Хүссэн үедээ буцаж нэвтэрч болно. Mind, түлхүүрүүд тань хадгалагдана.", cancel: "Болих", title: "Тохиргоо ба үйл ажиллагаа", back: "Буцах", search: "Тохиргоо хайх", none: "Тохирох тохиргоо алга.",
     sAccount: "Таны бүртгэл", sEvermind: "Таны Evermind", sAi: "AI ба хэрэгслүүд", sMore: "Захиалга ба төлбөр",
-    account: "Бүртгэлийн мэдээлэл ба аюулгүй байдал", language: "Хэл", vault: "Vault ба Персонууд", mining: "Шууд майнингийн явц", archive: "Стори архив", saved: "Хадгалсан", interests: "Фийдийн сонирхол", posts: "Пост & стори",
+    account: "Бүртгэлийн мэдээлэл ба аюулгүй байдал", language: "Хэл", mining: "Шууд майнингийн явц", archive: "Стори архив", interests: "Фийдийн сонирхол", posts: "Пост & стори",
     api: "API түлхүүрүүд", connectors: "Холбогч ба Агент", people: "Хүмүүс", earnings: "Захиалгууд ба төлбөр авах хэтэвчүүд", signout: "Гарах", saveInterests: "Сонирхол хадгалагдлаа",
     priceRows: [["Gemini (үнэгүй)", "Өдөр тутмын хөнгөн хэрэглээ, карт хэрэггүй"], ["Gemini (төлбөртэй)", "60–70 цагийн видео олборлолт"], ["DeepSeek", "Чат + орчуулга хэдэн сар"], ["OpenAI", "Хамгийн найдвартай, бага зэрэг үнэтэй"], ["Claude", "Хамгийн сайн бичвэр, хурдан дуусна"], ["ElevenLabs", "Ойролцоогоор 60–70 минут дуу"]] },
   ko: { security: "계정 및 보안", about: "Evermind 정보", sInfo: "정보 및 지원", sLogin: "로그인", email: "이메일", newPw: "새 비밀번호", pwSave: "비밀번호 변경", pwShort: "8자 이상 입력하세요.", pwDone: "비밀번호가 변경되었습니다", pwFail: "비밀번호를 변경하지 못했습니다. 다시 로그인 후 시도하세요.", version: "버전", aboutText: "Evermind는 영상을 대화할 수 있는 마인드로 바꿉니다. 모든 AI는 내 키로 실행됩니다.", signoutQ: "Evermind에서 로그아웃할까요?", signoutD: "언제든 다시 로그인할 수 있습니다. 마인드와 키는 저장됩니다.", cancel: "취소", title: "설정 및 활동", back: "뒤로", search: "설정 검색", none: "일치하는 설정이 없습니다.",
     sAccount: "내 계정", sEvermind: "내 Evermind", sAi: "AI 및 도구", sMore: "구독 및 결제",
-    account: "계정 정보 및 보안", language: "언어", vault: "볼트 및 페르소나", mining: "실시간 마이닝 진행", archive: "스토리 보관함", saved: "저장됨", interests: "피드 관심사", posts: "게시물 & 스토리",
+    account: "계정 정보 및 보안", language: "언어", mining: "실시간 마이닝 진행", archive: "스토리 보관함", interests: "피드 관심사", posts: "게시물 & 스토리",
     api: "API 키", connectors: "커넥터 및 에이전트", people: "사람들", earnings: "구독 및 정산 지갑", signout: "로그아웃", saveInterests: "관심사가 저장되었습니다",
     priceRows: [["Gemini (무료)", "가벼운 일상 사용, 카드 불필요"], ["Gemini (유료)", "60–70시간 영상 마이닝"], ["DeepSeek", "채팅 + 번역 몇 달"], ["OpenAI", "가장 안정적, 약간 비쌈"], ["Claude", "최고의 글, 가장 빨리 소진"], ["ElevenLabs", "약 60–70분 음성"]] },
 } as const;
@@ -47,16 +48,16 @@ export const Route = createFileRoute("/settings")({
   }),
   head: () => ({ meta: [
     { title: "Settings & activity — Evermind" },
-    { name: "description", content: "Manage your Evermind account, vault, AI keys, personas and activity." },
+    { name: "description", content: "Manage your Evermind account, language, AI keys and activity." },
     { property: "og:title", content: "Settings & activity — Evermind" },
-    { property: "og:description", content: "Account, vault, API keys and personas in one place." },
+    { property: "og:description", content: "Account, language and API keys in one place." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
   ] }),
   component: SettingsPage,
 });
 
-type Row = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; to?: "/keys" | "/mining" | "/vaults" | "/community"; trailing?: ReactNode; kw?: string };
+type Row = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; to?: "/keys" | "/mining" | "/community"; custom?: ReactNode; kw?: string };
 
 function SettingsPage() {
   const { lang } = useLang();
@@ -93,14 +94,13 @@ function SettingsPage() {
 
   const sections: { title: string; rows: Row[] }[] = [
     { title: t.sAccount, rows: [
+      { key: "language", label: t.language, icon: Languages, kw: "language хэл 언어", custom: <LanguageSelector label={t.language} /> },
       { key: "account", label: t.account, icon: UserCog, run: openAccount, kw: "profile name bio photo профайл нэр 프로필" },
       ...(isAuthenticated ? [{ key: "security", label: t.security, icon: ShieldCheck, run: () => open("security"), kw: "password email нууц үг имэйл 비밀번호 이메일" }] : []),
     ] },
     { title: t.sEvermind, rows: [
-      { key: "vault", label: t.vault, icon: Boxes, to: "/vaults" },
       { key: "mining", label: t.mining, icon: Pickaxe, to: "/mining" },
       { key: "archive", label: t.archive, icon: Archive, run: () => setArchiveOpen(true) },
-      { key: "saved", label: t.saved, icon: Bookmark, to: "/vaults" },
       { key: "interests", label: t.interests, icon: Target, run: openInterests },
       { key: "posts", label: t.posts, icon: PenSquare, to: "/community" },
     ] },
@@ -140,7 +140,8 @@ function SettingsPage() {
             <h2 className="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.title}</h2>
                 <div className="divide-y divide-border overflow-visible rounded-xl border border-border/60 bg-card">
               {s.rows.map((r) => {
-                const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span>{r.trailing ?? <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}</>;
+                if (r.custom) return <div key={r.key}>{r.custom}</div>;
+                const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></>;
                 const cls = (r.key === "signout" ? "text-destructive " : "") + "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";
                 if (r.to) return <Link key={r.key} to={r.to} className={cls}>{inner}</Link>;
                 if (!r.run) return <div key={r.key} className={cls}>{inner}</div>;

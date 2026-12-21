@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tan
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Folder, Menu, Play, Plus } from "lucide-react";
-import { LanguageSelector } from "@/components/language-selector";
 import { Button } from "@/components/ui/button";
 import { useSocialMore } from "@/components/social/use-social-more";
 import { SocialSavedGrid } from "@/components/social/social-bookmarks";
@@ -97,10 +96,7 @@ function ProfilePage() {
       <header className="sticky top-0 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-background/95 px-2 py-1.5 backdrop-blur">
         <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
         <h1 className="truncate text-center text-base font-semibold">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
-        <div className="flex items-center">
-          <LanguageSelector variant="inline" compact />
-          <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
-        </div>
+        <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
       </header>
       <div className="mx-auto max-w-2xl">
         {!isAuthenticated ? <p className="px-4 py-16 text-center text-sm text-muted-foreground">{t.guest}</p> : <>

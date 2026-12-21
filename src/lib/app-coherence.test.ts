@@ -13,7 +13,7 @@ test("the responsive dock and account shortcuts use unique registered routes and
   );
   assert.deepEqual(
     ACCOUNT_NAV.map((item) => item.to),
-    ["/profile", "/vaults", "/keys", "/creator", "/settings"],
+    ["/profile", "/keys", "/creator", "/settings"],
   );
   for (const nav of [APP_NAV, ACCOUNT_NAV]) {
     assert.equal(new Set(nav.map((item) => item.to)).size, nav.length);
@@ -38,9 +38,10 @@ test("the responsive dock and account shortcuts use unique registered routes and
   assert.match(source("components/account-menu.tsx"), /ACCOUNT_NAV.map/);
 });
 
-test("settings delegates vault and keys, retains old bookmarks and offers one earnings row", () => {
+test("settings removes duplicate vault links, retains old bookmarks and offers one earnings row", () => {
   const page = source("routes/settings.tsx");
-  assert.match(page, /key: "vault".*to: "\/vaults"/);
+  assert.doesNotMatch(page, /key: "(vault|saved)"|Vault & Personas/);
+  assert.match(page, /key: "language".*<LanguageSelector/);
   assert.match(page, /key: "api".*to: "\/keys"/);
   assert.equal(page.match(/open\("earnings"\)/g)?.length, 1);
   assert.doesNotMatch(

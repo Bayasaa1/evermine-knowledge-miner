@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, Bot, Copy, DollarSign, ExternalLink, Flag, MessageCircle, MoreHorizontal, Play, Plus, Settings, Share2, Star, UserCheck, UserPlus } from "lucide-react";
+import { ArrowLeft, Bookmark, Bot, Copy, DollarSign, ExternalLink, Flag, MessageCircle, MoreHorizontal, Play, Plus, Settings, Share2, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -264,13 +264,6 @@ function VideoGrid({ videos, empty, views }: { videos: SocialVideo[]; empty: str
     <EntityImage kind="video" src={videoThumbnail(video.youtubeId, video.thumbnailUrl)} name={video.title} className="aspect-[3/4] w-full" />
     <span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-background/90 to-transparent px-2 pb-2 pt-8 text-[10px] font-medium text-foreground"><Play className="size-3 fill-current" />{video.viewCount} <span className="hidden min-[380px]:inline">{views}</span></span>
   </Link>)}</div>;
-}
-
-function OwnerSavedPanel({ savedMinds, savedDesc, reviews, reviewsDesc }: { savedMinds: string; savedDesc: string; reviews: string; reviewsDesc: string }) {
-  return <div className="grid gap-3 sm:grid-cols-2">
-    <Link to="/vaults" className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Bookmark className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{savedMinds}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{savedDesc}</p></Link>
-    <Link to="/vaults" className="rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/60"><Star className="size-5 text-muted-foreground" /><h3 className="mt-3 text-sm font-semibold">{reviews}</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">{reviewsDesc}</p></Link>
-  </div>;
 }
 
 export function SocialPageNotFound() {

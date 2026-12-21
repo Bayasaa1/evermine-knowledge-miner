@@ -74,3 +74,7 @@ Idle timers, inert attributes and CSS all affected rail access. Test the seconda
 Independent dock events, card state and player timers diverged. Keep one external visibility store and move YouTube transport outside the picture. Verify a second tap restores controls without replacing the player. Optional username lookup previously delayed public clips by up to 1200ms. Hydrate handles after first render. Display OAuth actions only after positive provider discovery.
 
 The old 44px episode targets overlapped the scrubber by 22px. Reserve 46px above the dock for the range input before placing the 24px dot row. Test selection with a known playback duration.
+
+## 2026-12-21 — Navigation and feed signals
+
+Two Settings rows opened the same Vault route. Keep one owner for language changes and test both the profile header and the Settings action. When auditing personalization, trace the caller and selected database columns before attributing an effect to a scorer weight.

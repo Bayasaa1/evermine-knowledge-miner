@@ -8,4 +8,4 @@ Safari uses dynamic height, a 3.75rem rail and safe bottom plus 7.75rem or 10.75
 
 Skeleton shimmer uses 1.4s ease-in-out. Prefer opacity and transform, respect reduced motion, reserve image geometry and pause offscreen video. Verify the two Chromium mobile profiles, then use real devices for platform-specific playback changes.
 
-A tap toggles all feed controls together. Keep captions and playback visible. Use a metadata header, unobstructed 16:9 frame and captions below, followed by transport controls. Center up to seven 6px episode dots with 5px gaps and scale continuation edges. Keep rail glyphs transparent. Profile owns language selection.
+A tap toggles all feed controls together. Keep captions and playback visible. Use a metadata header, unobstructed 16:9 frame and captions below, followed by transport controls. Center up to seven 6px episode dots with 5px gaps and scale continuation edges. Keep rail glyphs transparent. Settings & activity owns the full-width language row. Show the current language in its native spelling. Profile keeps the creation and menu actions.

@@ -113,3 +113,14 @@ Released v-20261221-1311-astra-master-nvidia-ux at https://evermind.pages.dev wi
 This supersedes the always-visible rail and disabled-provider message. The dock and cards share useChromeVisible. Mobile wide cards order metadata, stage, subtitles and player controls. Episode windows preserve absolute selection. Public feed loading is independent of optional usernames. Supabase must explicitly enable Google for the sign-in button to appear.
 
 Released v-20261221-1337-feed-layout-dots-controls at https://evermind.pages.dev with commit 99df9e18c8da7f12f43312befb8c023b0ecbab8c. Live mobile checks confirmed public entry, synchronized rail and dock visibility, and no Google button while external.google=false.
+
+## 2026-12-21 — Settings navigation and feed audit
+
+Settings owns language selection. Profile owns Personas, Projects and Saved. Creator Studio now links to the Projects tab. Preserve legacy Vault bookmarks and persona creation routes. No database or ranking changes.
+
+### Feed ordering as shipped
+
+- src/lib/feed-request.ts and projects.ts combine up to 200 recent and 200 popular public rows and deduplicate IDs. src/lib/feed.ts collapses repeat YouTube IDs. Initial order uses log views, upload recency, tags, description and a stable ID offset, then interleaves owners.
+- src/routes/index.tsx calls rankFeedForViewer with interests and a local snapshot of watch signals. Initial order breaks ties and an explicit requested video can take first place. Prefer a different Mind after two consecutive items when possible.
+- Interest match contributes up to 0.40 from topic keywords and category. A local dwell and skip score contributes up to 0.20. Novelty contributes up to 0.15. The nominal 0.25 engagement component normally scores zero because lightweight rows omit timelines and transcripts and the feed does not pass its Like state. The non-YouTube bonus also lacks source_type on this query.
+- src/lib/feed-interests.ts records card dwell, including non-playing time, grouped by Mind (usually project). A dwell below three seconds adds a skip. Changes to the item list can also end a dwell interval. Watch history affects the next feed mount. Signed-in interests synchronize with viewer_brains. Saves, purchases and subscriptions are absent from ranking. No trained recommender or AI inference is used.

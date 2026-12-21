@@ -195,7 +195,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
       return;
     }
     toast.success(pickCopy({ en: "Setup complete", mn: "Тохиргоо дууслаа", ko: "설정 완료" }, lang));
-    void navigate({ to: "/vaults" });
+    void navigate({ to: "/profile", search: { tab: "projects" } });
   }, [hasGeminiKey, isAuthenticated, lang, loadAccountKeys, navigate, step]);
 
   return (
@@ -548,7 +548,7 @@ function StepUpload({
       lang,
     ),
     selected: pickCopy({ en: "Selected", mn: "Сонгосон", ko: "선택됨" }, lang),
-    viewVault: pickCopy({ en: "Open My Vaults", mn: "Миний сан нээх", ko: "내 보관함 열기" }, lang),
+    viewProjects: pickCopy({ en: "My projects", mn: "Миний төслүүд", ko: "내 프로젝트" }, lang),
     saveHint: pickCopy(
       {
         en: "Paste a video or a whole playlist — every video is stored with its title, description, thumbnail and playtime. Mining starts automatically.",
@@ -1627,10 +1627,10 @@ function StepUpload({
             {justSaved.length > 0 && (
               <button
                 type="button"
-                onClick={() => void navigate({ to: "/vaults" })}
+                onClick={() => void navigate({ to: "/profile", search: { tab: "projects" } })}
                 className="rounded-xl border border-border px-4 py-2 text-sm text-foreground transition-colors hover:bg-accent"
               >
-                {lib.viewVault}
+                {lib.viewProjects}
               </button>
             )}
           </div>
@@ -1794,10 +1794,10 @@ function StepUpload({
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void navigate({ to: "/vaults" })}
+                onClick={() => void navigate({ to: "/profile", search: { tab: "projects" } })}
                 className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
-                {pickCopy({ en: "View in My Vaults", mn: "Миний сангаас харах", ko: "내 보관함에서 보기" }, lang)}
+                {pickCopy({ en: "View my projects", mn: "Миний төслүүд", ko: "내 프로젝트 보기" }, lang)}
               </button>
               <button
                 type="button"

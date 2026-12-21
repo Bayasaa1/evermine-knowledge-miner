@@ -60,7 +60,7 @@ for (const [platform, Viewport, Card] of [
   });
 }
 
-test("mobile dock leaves language selection to profile", () => {
+test("mobile dock leaves language selection to settings", () => {
   const dock = readFileSync(new URL("../bottom-nav.tsx", import.meta.url), "utf8");
   const navMatch = dock.match(/<nav[\s\S]*?<\/nav>/);
   assert.ok(navMatch);
