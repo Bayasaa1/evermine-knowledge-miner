@@ -1,4 +1,3 @@
-import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -261,7 +260,6 @@ function AssistantHubPage() {
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <LanguageSelector variant="inline" compact className="hidden sm:flex" />
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <Sparkles className="h-4 w-4" />
           </div>

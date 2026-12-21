@@ -31,7 +31,7 @@ export function safe(s) {
     if (/TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY/.test(k) && v && v.length >= 8 && s.includes(v))
       throw Error();
   if (
-    /(?:sbp_|sb_secret_|sb_publishable_|cfut_|sk-|gh[pousr]_|github_pat_|AIza|eyJ)[\w.-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|(?:password|api_key|token|secret)\s*[:=]\s*["']?[\w+/.=-]{10,}|Bearer\s+[\w.-]{10,}/i.test(
+    /(?:nvapi-|sbp_|sb_secret_|sb_publishable_|cfut_|sk-|gh[pousr]_|github_pat_|AIza|eyJ)[\w.-]{10,}|BEGIN [A-Z ]*PRIVATE KEY|(?:password|api_key|token|secret)\s*[:=]\s*["']?[\w+/.=-]{10,}|Bearer\s+[\w.-]{10,}/i.test(
       s,
     )
   )
@@ -98,7 +98,7 @@ function context(review, base, files, claude) {
   ].join("\n");
 }
 async function gemini(key, prompt) {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = "helium";
   if (!/^[\w.-]+$/.test(model)) throw Error();
   const res = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
@@ -135,7 +135,7 @@ function local(bin, prompt) {
             "--max-budget-usd",
             "1",
           ]
-        : ["-p", prompt];
+        : ["--model", "helium", "-p", prompt];
     const env = {
       PATH: process.env.PATH,
       HOME: cwd,

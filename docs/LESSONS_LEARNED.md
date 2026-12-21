@@ -64,3 +64,7 @@ The shared source inventory alone exceeded the compact review budget. Include on
 
 - Vertical-centering a 16:9 video inside a full-height phone card (`align-items: center`) while floating `position: absolute` subtitles/info via viewport height guesses leaves ~30%+ dead space at the top and collides captions with wide frames on iPhone (`390x664`–`844`). Stack wide (`data-wide="true"`) cards top-down (`stage` -> `belowVideo` containing `subtitle` + `info` with `4.75rem` right gutter), reserving `right: 4.5rem` on `episode-dots` so dots and captions never cross into the right action rail.
 - In `FeedSafari`/`FeedAndroid` CSS modules, `feed-view.test.tsx` enforces zero Tailwind `truncate|rounded-full|bg-black` strings on rail markup and `verify-live.mjs` checks `[data-feed-rail] > button` (`>= 44px` bounds) and `span` font-size (`>= 12px`); style translucent icon circles (`rgba(0,0,0,0.45)` + blur) on `[data-rail-glyph]` inside the CSS modules and keep `bottom` clearance above `.seek` on short `max-height: 45rem` viewports.
+
+## 2026-12-21 — Feed visibility and authentication
+
+Idle timers, inert attributes and CSS all affected rail access. Test the secondary controls hidden state on both platforms. Asymmetric episode margins shifted the dot strip off center. Check equal insets on narrow displays. Supabase settings returned external.google=false, so show an email alternative when the Google button cannot start OAuth.

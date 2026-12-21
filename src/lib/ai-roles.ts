@@ -27,8 +27,8 @@ export const ROLE_PROVIDERS: Record<AiRole, string[]> = {
   mine: ["gemini"],
   mine_write: ["gemini", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
   core_brain: ["gemini", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
-  chat: ["gemini", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
-  assistant: ["gemini", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
+  chat: ["gemini", "nvidia", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
+  assistant: ["gemini", "nvidia", "groq", "mistral", "cerebras", "together", "github", "openrouter", "openai", "anthropic", "moonshot", "deepseek", "xai", "perplexity", "cohere", "custom"],
   voice_clone: ["elevenlabs"],
   face_clone: ["gemini"],
 };
@@ -74,6 +74,7 @@ export const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Claude",
   deepseek: "DeepSeek",
   elevenlabs: "ElevenLabs",
+  nvidia: "NVIDIA NIM",
   groq: "Groq",
   mistral: "Mistral",
   cerebras: "Cerebras",

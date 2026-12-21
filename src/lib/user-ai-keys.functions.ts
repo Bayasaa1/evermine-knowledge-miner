@@ -20,6 +20,7 @@ async function validateSettings(
     await import("./user-ai.server");
   if (provider === "custom" && !(await canUseCustomAiEndpoint(userId)))
     throw new Error(CUSTOM_AI_ADMIN_ONLY);
+  if (provider === "nvidia" && endpoint) throw new Error("NVIDIA uses a fixed endpoint.");
   const id = sanitizeModelId(model);
   if ((model && !id) || (provider === "custom" && !id)) throw new Error("Invalid model ID.");
   if (provider === "custom" ? !isSafeCustomAiEndpoint(endpoint) : !isAllowedAiEndpoint(endpoint))
@@ -29,6 +30,7 @@ async function validateSettings(
 
 const PROVIDER = z.enum([
   "gemini",
+  "nvidia",
   "groq",
   "mistral",
   "cerebras",
@@ -96,10 +98,21 @@ export const saveUserAiKey = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const model = await validateSettings(context.userId, data.provider, data.model, data.endpoint);
     const apiKey = data.apiKey.trim();
+    if (data.provider === "nvidia" && !/^nvapi-[A-Za-z0-9_-]{10,}$/.test(apiKey))
+      throw new Error("Invalid NVIDIA key.");
     if (!KEY_RE.test(apiKey)) throw new Error("That does not look like an API key.");
     // Gemini is verified on save. Other engines are proved through the real
     // role test, which uses the same request and parser as the actual job.
     if (data.provider === "gemini") await verifyGeminiKey(apiKey);
+    if (data.provider === "nvidia") {
+      const response = await fetch("https://integrate.api.nvidia.com/v1/models", {
+        headers: { Authorization: "Bearer " + apiKey },
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      await response.body?.cancel();
+      if (!response.ok) throw new Error("NVIDIA key check failed.");
+    }
     const { error } = await context.supabase.from("user_ai_keys").upsert(
       {
         user_id: context.userId,
@@ -127,6 +140,7 @@ export const getUserAiKeyStatus = createServerFn({ method: "GET" })
       .select(
         "id, provider, api_key, label, rank, enabled, model, endpoint, cost_kind, monthly_limit_usd, spend_usd, status, cooldown_until, created_at, updated_at",
       )
+      .eq("user_id", context.userId)
       .order("rank", { ascending: true })
       .order("updated_at", { ascending: false });
     const now = new Date().toISOString();
@@ -142,6 +156,7 @@ export const getUserAiKeyStatus = createServerFn({ method: "GET" })
       await context.supabase
         .from("user_ai_keys")
         .update({ status: "ok", cooldown_until: null })
+        .eq("user_id", context.userId)
         .in("id", healIds);
     }
     return (data ?? [])
@@ -236,7 +251,11 @@ export const deleteUserAiKey = createServerFn({ method: "POST" })
         .eq("provider", data.provider);
       const match = (rows ?? []).find((r) => (r.api_key ?? "").endsWith(data.tail!));
       if (match) {
-        const { error } = await context.supabase.from("user_ai_keys").delete().eq("id", match.id);
+        const { error } = await context.supabase
+          .from("user_ai_keys")
+          .delete()
+          .eq("id", match.id)
+          .eq("user_id", context.userId);
         if (error) throw new Error(error.message);
         return { ok: true as const };
       }

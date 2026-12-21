@@ -1,4 +1,3 @@
-import { LanguageSelector } from "@/components/language-selector";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { APP_NAV } from "@/lib/app-nav";
 
@@ -18,7 +17,7 @@ export function BottomNav({ lang }: { lang?: Lang }) {
   const resolvedLang = lang ?? activeLang;
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [home, search, chats, create, profile] = APP_NAV;
-  // The feed fades every control away while a video plays; the dock follows.
+  // The dock follows manual feed visibility changes.
   const chrome = useChromeVisible();
 
   const cell = (item: (typeof APP_NAV)[number]) => {
@@ -45,7 +44,6 @@ export function BottomNav({ lang }: { lang?: Lang }) {
   return (
     <>
       <MiningStatusPill lang={resolvedLang} />
-      <LanguageSelector variant="floating" className={pathname === "/" ? "" : "hidden lg:block"} />
       <div
         style={{ bottom: "calc(8px + env(safe-area-inset-bottom))" }}
         className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3 transition-opacity duration-500 ${

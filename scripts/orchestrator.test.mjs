@@ -54,7 +54,12 @@ for (const name of ["antigravity", "claude"]) {
 }
 test("mock providers enforce model output caps and discard truncated replies", async (t) => {
   const old = process.env;
-  process.env = { PATH: old.PATH, GEMINI_API_KEY: "mock", ANTHROPIC_API_KEY: "mock" };
+  process.env = {
+    PATH: old.PATH,
+    GEMINI_API_KEY: "mock",
+    GEMINI_MODEL: "ignored",
+    ANTHROPIC_API_KEY: "mock",
+  };
   t.after(() => {
     process.env = old;
   });
@@ -64,6 +69,7 @@ test("mock providers enforce model output caps and discard truncated replies", a
     if (url.includes("anthropic.com"))
       assert.equal(opts.headers["anthropic-version"], "2026-10-21");
     const claude = new URL(url).hostname === "api.anthropic.com";
+    if (!claude) assert.match(url, /models\/helium:generateContent$/);
     assert.equal(opts.redirect, "error");
     assert.equal(
       claude ? body.max_tokens : body.generationConfig.maxOutputTokens,
@@ -135,4 +141,29 @@ test("Claude loads ANTHROPIC_API_KEY from .env.local without overriding explicit
   const emptyFile = join(dir, ".env.empty");
   writeFileSync(emptyFile, "ANTHROPIC_API_KEY=\n");
   assert.equal(loadAnthropicApiKey(emptyFile, {}), "");
+});
+
+import { plan, route } from "./orchestrator/router.mjs";
+import { models, consult } from "./orchestrator/nvidia.mjs";
+test("Astra routes sequential advice and keeps deployment", async (t) => {
+  const old = process.env;
+  process.env = { PATH: old.PATH };
+  t.after(() => {
+    process.env = old;
+  });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    assert.equal(url, "https://integrate.api.nvidia.com/v1/chat/completions");
+    calls.push(JSON.parse(opts.body).model);
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: "ok" } }] });
+  });
+  assert.match(await consult("inspect"), /skipped/);
+  assert.equal(calls.length, 0);
+  assert.equal(plan("x".repeat(8001)).length, 3);
+  assert.equal(plan("Safari UI")[0].worker, "antigravity");
+  process.env.NVIDIA_API_KEY = "mock";
+  const steps = await route("1. inspect\n2. security audit\n3. deploy");
+  assert.deepEqual(calls, [models.fast, models.deep]);
+  assert.equal(steps[2].worker, "astra");
+  assert.throws(() => plan("nvapi-" + "a".repeat(20)));
 });

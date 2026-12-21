@@ -3,9 +3,7 @@ import { useEffect, useState } from "react";
 /**
  * Shared "are the on-screen controls showing?" flag.
  *
- * The feed hides every control after a few idle seconds so only the video is
- * left on screen. The bottom dock and the language button live outside the
- * feed card, so they listen to this event instead of taking a prop.
+ * The bottom dock follows manual taps on a feed card. The action rail stays visible.
  */
 const EVENT = "evermind:chrome";
 

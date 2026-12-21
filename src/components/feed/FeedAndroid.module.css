@@ -37,7 +37,7 @@
   --info-bottom: calc(var(--dock) + 3.75rem);
 }
 .card :global(.episode-dots) {
-  left: 0.75rem;
+  left: 4.5rem;
   right: 4.5rem;
   bottom: calc(var(--dock) + 1.5rem);
 }
@@ -111,7 +111,7 @@
 }
 .subtitlePortrait {
   position: absolute;
-  left: 0.75rem;
+  left: 4.5rem;
   right: 4.5rem;
   z-index: 30;
   max-width: calc(100% - 5.25rem);
@@ -135,7 +135,7 @@
   position: absolute;
   transition: opacity 0.5s;
 }
-.card[data-chrome="false"] :is(.rail, .info, .infoWide, .seek, .markers, .markersWide, .shade) {
+.card[data-chrome="false"] :is(.info, .infoWide, .seek, .markers, .markersWide, .shade) {
   opacity: 0;
   pointer-events: none;
 }
@@ -207,13 +207,8 @@
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
   font-size: 0.75rem;
-  transition: background-color 0.2s, border-color 0.2s;
 }
 .rail > button svg {
   width: 1.375rem;

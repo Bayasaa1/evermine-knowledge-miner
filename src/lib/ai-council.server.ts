@@ -65,6 +65,7 @@ const PERSONA_PROMPTS: Record<CouncilMemberId, string> = {
     "You are Claude on the Evermind AI Council. Role: Deep Architecture & Critical Review. Spot edge cases, security/reliability risks, and hidden assumptions directly and concisely.",
   chatgpt:
     "You are ChatGPT / Astra on the Evermind AI Council. Role: Execution & Step-by-Step Planning. Turn ideas into concrete ordered steps, owners, and acceptance checks concisely.",
+  nvidia: "You are NVIDIA NIM. Analyze technical feasibility and performance tradeoffs concisely.",
   antigravity:
     "You are Antigravity on the Evermind AI Council. Role: Codebase & UI/UX Specialist. Focus on practical frontend/backend implementation, mobile UX, accessibility, and clean diffs.",
 };
@@ -423,7 +424,8 @@ export async function sendCouncilMessage(
       statuses.find((s) => s.id === "gemini" && s.ready) ??
       statuses.find((s) => s.id === "claude" && s.ready) ??
       statuses.find((s) => s.id === "chatgpt" && s.ready) ??
-      statuses.find((s) => s.id === "antigravity" && s.ready);
+      statuses.find((s) => s.id === "antigravity" && s.ready) ??
+      statuses.find((s) => s.id === "nvidia" && s.ready);
     if (synthesizer) {
       const synth = await invokeCouncilMember({
         userId,

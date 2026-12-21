@@ -2,9 +2,9 @@ export const COUNCIL_THREAD_ID = "council:hub";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
 
-export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity";
+export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity" | "nvidia";
 export type CouncilMode = "mention" | "roundtable";
-export type CouncilProviderKey = "gemini" | "anthropic" | "openai";
+export type CouncilProviderKey = "gemini" | "anthropic" | "openai" | "nvidia";
 
 export type CouncilMemberDef = {
   id: CouncilMemberId;
@@ -83,6 +83,18 @@ export const COUNCIL_MEMBERS: CouncilMemberDef[] = [
     badgeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
     avatarClass: "bg-violet-500/15 text-violet-700 ring-violet-500/30 dark:text-violet-300",
     accentBorderClass: "border-violet-500/30",
+  },
+  {
+    id: "nvidia",
+    handle: "@nvidia",
+    aliases: ["nvidia", "nim"],
+    requiredProvider: "nvidia",
+    label: "NVIDIA NIM",
+    shortLabel: "NV",
+    role: { en: "Technical analysis", mn: "Техникийн шинжилгээ", ko: "기술 분석" },
+    badgeClass: "bg-lime-500/15 text-lime-800 dark:text-lime-300",
+    avatarClass: "bg-lime-500/15 text-lime-800 ring-lime-500/30 dark:text-lime-300",
+    accentBorderClass: "border-lime-500/30",
   },
 ];
 
@@ -203,22 +215,22 @@ export function resolveCouncilTargets(
   const mentioned = parseCouncilMentions(prompt);
   if (mode === "mention") {
     if (mentioned.length > 0) return mentioned;
-    return validSelected.slice(0, 4);
+    return validSelected;
   }
   // Roundtable always runs 1 bounded round across the selected active members.
-  return (validSelected.length > 0 ? validSelected : COUNCIL_MEMBER_IDS).slice(0, 4);
+  return validSelected.length > 0 ? validSelected : [...COUNCIL_MEMBER_IDS];
 }
 
 export const AI_COUNCIL_COPY = {
   en: {
     title: "AI Council",
     badge: "4-AI Room",
-    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) & Antigravity together",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM & Antigravity together",
     navHint: "Multi-AI Council",
     modeLabel: "Turn mode",
     modeMention: "@mention",
     modeRoundtable: "Roundtable (1 round max)",
-    modeMentionHint: "Only tagged (@gemini, @claude, @chatgpt, @antigravity) or checked AIs reply.",
+    modeMentionHint: "Only tagged (@gemini, @claude, @chatgpt, @antigravity, @nvidia) or checked AIs reply.",
     modeRoundtableHint:
       "Selected ready AIs reply sequentially once, reading prior replies, then conclude with a brief synthesis.",
     ready: "Ready",
@@ -232,8 +244,8 @@ export const AI_COUNCIL_COPY = {
     mindLimitReached: "Attach up to 4 Minds at once.",
     welcomeTitle: "Welcome to the Evermind AI Council",
     welcomeBody:
-      "Bring Gemini, Claude, ChatGPT / Astra, and Antigravity into one room grounded in your Minds. Only the AIs you tag or select reply — strict 1-round cost protection.",
-    composerPh: "Tag @gemini @claude @chatgpt @antigravity or start a 1-round roundtable…",
+      "Bring Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, and Antigravity into one room grounded in your Minds. Only the AIs you tag or select reply — strict 1-round cost protection.",
+    composerPh: "Tag @gemini @claude @chatgpt @antigravity @nvidia or start a 1-round roundtable…",
     send: "Send",
     sending: "Convening…",
     retry: "Retry",
@@ -253,12 +265,12 @@ export const AI_COUNCIL_COPY = {
   mn: {
     title: "AI Зөвлөл",
     badge: "4-AI Өрөө",
-    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) ба Antigravity нэг дор",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM ба Antigravity нэг дор",
     navHint: "Олон-AI Зөвлөл",
     modeLabel: "Хариулах горим",
     modeMention: "@mention",
     modeRoundtable: "Дугуй ширээ (1 тойрог)",
-    modeMentionHint: "Зөвхөн дурдсан (@gemini, @claude, @chatgpt, @antigravity) эсвэл сонгосон AI-ууд хариулна.",
+    modeMentionHint: "Зөвхөн дурдсан (@gemini, @claude, @chatgpt, @antigravity, @nvidia) эсвэл сонгосон AI-ууд хариулна.",
     modeRoundtableHint:
       "Сонгосон бэлэн AI-ууд өмнөх хариуг уншиж дараалан 1 удаа хариулаад товч нэгтгэл гаргана.",
     ready: "Бэлэн",
@@ -272,8 +284,8 @@ export const AI_COUNCIL_COPY = {
     mindLimitReached: "Нэг дор хамгийн ихдээ 4 Mind холбоно.",
     welcomeTitle: "Evermind AI Зөвлөлд тавтай морил",
     welcomeBody:
-      "Gemini, Claude, ChatGPT / Astra болон Antigravity-г өөрийн Mind мэдлэг дээр нэг өрөөнд хэлэлцүүлээрэй. Хамгийн ихдээ 1 тойрог ажиллах тул зардалд аюулгүй.",
-    composerPh: "@gemini @claude @chatgpt @antigravity гэж дурдах эсвэл асуултаа бичнэ үү…",
+      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM болон Antigravity-г өөрийн Mind мэдлэг дээр нэг өрөөнд хэлэлцүүлээрэй. Хамгийн ихдээ 1 тойрог ажиллах тул зардалд аюулгүй.",
+    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia гэж дурдах эсвэл асуултаа бичнэ үү…",
     send: "Илгээх",
     sending: "Хэлэлцэж байна…",
     retry: "Дахин оролдох",
@@ -293,12 +305,12 @@ export const AI_COUNCIL_COPY = {
   ko: {
     title: "AI 카운슬",
     badge: "4-AI 룸",
-    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) 및 Antigravity 합동 회의",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM 및 Antigravity 합동 회의",
     navHint: "멀티 AI 카운슬",
     modeLabel: "응답 모드",
     modeMention: "@mention",
     modeRoundtable: "라운드테이블 (최대 1회)",
-    modeMentionHint: "태그된(@gemini, @claude, @chatgpt, @antigravity) 또는 선택된 AI만 답변합니다.",
+    modeMentionHint: "태그된(@gemini, @claude, @chatgpt, @antigravity, @nvidia) 또는 선택된 AI만 답변합니다.",
     modeRoundtableHint:
       "선택된 활성 AI들이 이전 답변을 읽고 순차적으로 1회만 답변한 뒤 핵심 요약을 제시합니다.",
     ready: "준비됨",
@@ -312,8 +324,8 @@ export const AI_COUNCIL_COPY = {
     mindLimitReached: "한 번에 최대 4개의 마인드를 연결할 수 있습니다.",
     welcomeTitle: "Evermind AI 카운슬에 오신 것을 환영합니다",
     welcomeBody:
-      "Gemini, Claude, ChatGPT / Astra, Antigravity가 내 마인드를 바탕으로 한 방에서 토론합니다. 질문당 최대 1라운드만 실행되어 비용이 안전합니다.",
-    composerPh: "@gemini @claude @chatgpt @antigravity 태그 또는 질문을 입력하세요…",
+      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, Antigravity가 내 마인드를 바탕으로 한 방에서 토론합니다. 질문당 최대 1라운드만 실행되어 비용이 안전합니다.",
+    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia 태그 또는 질문을 입력하세요…",
     send: "보내기",
     sending: "토론 중…",
     retry: "다시 시도",

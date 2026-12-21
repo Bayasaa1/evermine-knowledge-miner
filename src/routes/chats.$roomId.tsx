@@ -1,4 +1,3 @@
-import { LanguageSelector } from "@/components/language-selector";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -743,7 +742,6 @@ function RoomPage() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <LanguageSelector variant="inline" compact className="hidden sm:flex" />
         {headerHandle ? (
           <Link
             to="/u/$handle"

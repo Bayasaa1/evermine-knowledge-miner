@@ -1,3 +1,7 @@
+console.log(
+  "Lead: Astra | Antigravity: Helium ONLY | NVIDIA:",
+  process.env.NVIDIA_API_KEY?.trim() ? "configured" : "skipped",
+);
 import { branch, status, workers } from "./worker.mjs";
 import { skills, skill, root } from "./skills.mjs";
 import { readFileSync } from "node:fs";

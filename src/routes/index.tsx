@@ -51,7 +51,7 @@ import { capabilitiesFor, primaryActionFor, type Capability } from "@/lib/capabi
 import { cancelMind, listPurchases, purchaseMind } from "@/lib/purchases";
 import { formatMoney, type PlanLength } from "@/lib/subscription";
 import { useAuth } from "@/hooks/use-auth";
-import { setChromeVisible, useChromeVisible } from "@/hooks/use-chrome-visible";
+import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { Button } from "@/components/ui/button";
 import { PopoverContent } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
@@ -524,7 +524,7 @@ function HomeFeed() {
 
   const [muted, setMuted] = useState(true);
   // Mute button fades away with the rest of the on-screen controls.
-  const pageChrome = useChromeVisible();
+
   const [slot, setActive] = useState(0);
   const {active,start,end}=feedWindow(items.length,slot);
   const viewport=useRef<HTMLElement>(null);
@@ -1070,26 +1070,14 @@ function useFeedCard({
   // and the subtitles go there so nothing ever covers the picture.
   const isLandscape = !!(item.youtubeId || item.embedUrl);
 
-  // One tap brings every control back; a few idle seconds take them all away
-  // again so only the video (and the subtitles) are left on screen.
+  // Taps toggle secondary controls. The action rail stays available.
   const [chrome, setChrome] = useState(true);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showChrome = useCallback((show: boolean) => {
     setChrome(show);
     setChromeVisible(show);
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    if (show) {
-      hideTimer.current = setTimeout(() => {
-        setChrome(false);
-        setChromeVisible(false);
-      }, 20000);
-    }
   }, []);
   useEffect(() => {
     if (isActive) showChrome(true);
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    };
   }, [isActive, showChrome]);
 
   // Caption expansion and long creator names must also move subtitles clear.

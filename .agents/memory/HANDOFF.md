@@ -1,5 +1,6 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+Astra alone orchestrates sequential tasks on cloudflare-live. Antigravity uses Helium ONLY. NVIDIA advice is optional. See AGENTS.md.
 ## 2026-12-21 · Mobile 16:9 Feed Layout Polish (`cloudflare-live`, `v-20261221-1242-feed-mobile-polish`)
 
 Released commit `f4297e07735b32ebcbece5d0c39679fd7dafa586` (`v-20261221-1242-feed-mobile-polish`) to `cloudflare-live` and verified live on `https://evermind.pages.dev` (`dbReachable: true`). Consolidated landscape 16:9 mobile stacking (`FeedSafari`, `FeedAndroid`, `src/routes/index.tsx`), circular `rgba(0,0,0,0.45)` + blur rail backdrops (`social-bookmarks.tsx`), `episode-dots` right-rail clearance, and 6-icon `BottomNav` dock with top-right floating `<LanguageSelector>` on `/` (plus compact inline on `/profile`). Verified `lint:logic` (0 errors), `security-scan` (0 findings), `tsc --noEmit` (0 errors), `bun test src/` (667 pass, 8 skip, 0 fail), Pages `bun run build`, Playwright mobile screenshots (`390x664`, `412x839`, `360x800`), and live `verify-live.mjs` + `--browser-only` (0 errors, 0 overflows, 0 broken images). Native iOS Safari hardware remains unverified locally (Chromium device emulation used).

@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 
 import { MessageResponse } from "@/components/ai-elements/message";
-import { LanguageSelector } from "@/components/language-selector";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-fetch";
@@ -295,7 +294,7 @@ function AiCouncilPage() {
                 </span>
               </div>
               <p className="truncate text-xs text-muted-foreground">
-                {readyCount}/4 {t.ready}
+                {readyCount}/{COUNCIL_MEMBERS.length} {t.ready}
                 {lastRoundTokens !== null ? ` · ${t.roundTokens(lastRoundTokens)}` : ""}
               </p>
             </div>
@@ -309,7 +308,6 @@ function AiCouncilPage() {
               <MessageSquare className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t.openAssistant}</span>
             </Link>
-            <LanguageSelector variant="inline" compact className="hidden sm:flex" />
             <button
               type="button"
               onClick={() => void clearRoom()}
@@ -360,7 +358,7 @@ function AiCouncilPage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {members.map((status) => {
               const def = getCouncilMember(status.id);
               const selected = selectedMembers.includes(status.id);

@@ -18,6 +18,7 @@ import {
 
 export type ProviderId =
   | "gemini"
+  | "nvidia"
   | "groq"
   | "mistral"
   | "cerebras"
@@ -74,6 +75,18 @@ export const PROVIDERS: ProviderInfo[] = [
     testModel: "gemini-3.1-flash-lite",
     costPer1k: 0,
     good: "The only one that watches and hears the video itself. Required.",
+  },
+  {
+    id: "nvidia",
+    label: "NVIDIA NIM",
+    paid: true,
+    keyField: "NVIDIA_API_KEY",
+    placeholder: "nvapi-…",
+    keyUrl: "https://build.nvidia.com/",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    testModel: "nvidia/nemotron-3.5-lightning-30b-a3b",
+    costPer1k: 0,
+    good: "Optional Nemotron reasoning for chat and AI Council.",
   },
   {
     id: "groq",

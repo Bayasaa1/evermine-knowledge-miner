@@ -748,12 +748,14 @@ export async function generateRoleTextOnce(
     throw new UserAiError("no_credential", CUSTOM_AI_ADMIN_ONLY, 403);
   if (custom ? !isSafeCustomAiEndpoint(resolved.endpoint) : !isAllowedAiEndpoint(resolved.endpoint))
     throw new GeminiHttpError(400, "Invalid AI endpoint.");
-  const address = router ? config?.base : resolved.endpoint || config?.base;
+  const nim = resolved.provider === "nvidia";
+  const address = router || nim ? config?.base : resolved.endpoint || config?.base;
   if (!address) throw new UserAiError("unsupported_task", "Missing AI endpoint.");
   const url = new URL(address);
   const base = url.origin + url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
   const model =
     selected ??
+    (nim ? config?.model : undefined) ??
     (custom
       ? null
       : await liveProviderModel({ ...resolved, model: null }, base, config?.model ?? "", request));
@@ -804,6 +806,7 @@ export async function generateRoleTextOnce(
 }
 
 const OPENAI_COMPATIBLE: Record<string, { base: string; model: string }> = {
+  nvidia: { base: "https://integrate.api.nvidia.com/v1", model: "nvidia/nemotron-3.5-lightning-30b-a3b" },
   groq: { base: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
   mistral: { base: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
   cerebras: { base: "https://api.cerebras.ai/v1", model: "gpt-oss-120b" },

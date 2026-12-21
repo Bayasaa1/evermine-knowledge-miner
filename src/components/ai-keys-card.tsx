@@ -686,6 +686,10 @@ export function AiKeysCard({
     const key = value.trim();
     const info = findProviderInfo(provider);
     if (!key || busy || !info) return;
+    if (provider === "nvidia" && (!isAuthenticated || !/^nvapi-[A-Za-z0-9_-]{10,}$/.test(key))) {
+      toast.error(t.errKey);
+      return;
+    }
     const cleanOverride = modelOverride.trim().slice(0, 160);
     if (provider === "custom") {
       if (!custom.endpoint.trim() || !custom.model.trim()) {
@@ -699,7 +703,10 @@ export function AiKeysCard({
     }
     setBusy(true);
     try {
-      const result = await testKey(
+      // NIM browser requests may be blocked by CORS. Verify server-side on save.
+      const result = provider === "nvidia"
+        ? null
+        : await testKey(
         info,
         key,
         provider === "custom"
@@ -707,7 +714,7 @@ export function AiKeysCard({
           : undefined,
         cleanOverride || undefined,
       );
-      if (!result.ok) {
+      if (result && !result.ok) {
         const s = result.status ?? 0;
         // A voice engine has no chat models, so the "models" wording would be
         // wrong and confusing there.
@@ -729,7 +736,7 @@ export function AiKeysCard({
         return;
       }
       const chosenModel =
-        provider === "custom" ? custom.model.trim() : cleanOverride || result.model;
+        provider === "custom" ? custom.model.trim() : cleanOverride || (result ? result.model : info.testModel);
       if (isAuthenticated) {
         await saveAccountKey({
           data: {
@@ -829,7 +836,7 @@ export function AiKeysCard({
   const choices: ProviderInfo[] = (
     mode === "free" ? providersByCost(false) : mode === "paid" ? providersByCost(true) : []
   )
-    .slice()
+    .filter((p) => p.id !== "nvidia" || isAuthenticated)
     .sort(
       (a, b) =>
         REC_ORDER[recommendationFor(category, a.id, lang).level] -

@@ -34,7 +34,7 @@ test("the responsive dock and account shortcuts use unique registered routes and
   assert.match(dock, /APP_NAV/);
   assert.match(dock, /hidden lg:inline/);
   assert.match(dock, /<NotificationCenter/);
-  assert.match(dock, /<LanguageSelector/);
+  assert.doesNotMatch(dock, /<LanguageSelector/);
   assert.match(source("components/account-menu.tsx"), /ACCOUNT_NAV.map/);
 });
 

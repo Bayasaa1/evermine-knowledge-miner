@@ -50,7 +50,7 @@ for (const [platform, Viewport, Card] of [
     );
     assert.match(html, /src="\/poster.jpg"/);
     assert.match(html, /data-wide="true"/);
-    assert.match(html, /data-feed-rail[^>]* inert=""/);
+    assert.doesNotMatch(html, /data-feed-rail[^>]* inert=""/);
     assert.match(html, /<video\b/);
     assert.match(html, /Caption<\/p>/);
     const stageIdx = html.indexOf("data-feed-stage");
@@ -60,10 +60,10 @@ for (const [platform, Viewport, Card] of [
   });
 }
 
-test("mobile dock keeps LanguageSelector outside the centered pill nav", () => {
+test("mobile dock leaves language selection to profile", () => {
   const dock = readFileSync(new URL("../bottom-nav.tsx", import.meta.url), "utf8");
   const navMatch = dock.match(/<nav[\s\S]*?<\/nav>/);
   assert.ok(navMatch);
   assert.doesNotMatch(navMatch[0], /<LanguageSelector/);
-  assert.match(dock, /<LanguageSelector/);
+  assert.doesNotMatch(dock, /<LanguageSelector/);
 });

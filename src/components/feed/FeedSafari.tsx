@@ -91,7 +91,7 @@ export function FeedSafari(p: FeedViewProps) {
         </>
       )}
       <div className={`feed-bottom-scrim ${styles["scrim"]}`} />
-      <div data-feed-rail className={styles["rail"]} inert={!p.chrome}>
+      <div data-feed-rail className={styles["rail"]}>
         {p.actions.map((action) => (
           <SafariAction action={action} key={action.id} />
         ))}

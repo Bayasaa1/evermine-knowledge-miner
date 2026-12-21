@@ -160,7 +160,9 @@ describe("ai-council", () => {
       },
       deps,
     );
-    assert.deepEqual(called, [{ provider: "anthropic", anthropicVersion: COUNCIL_ANTHROPIC_VERSION }]);
+    assert.deepEqual(called, [
+      { provider: "anthropic", anthropicVersion: COUNCIL_ANTHROPIC_VERSION },
+    ]);
     assert.equal(res.usage.totalTokens, 150);
     assert.equal(res.messages.length, 2); // 1 user + 1 Claude reply (no loop!)
   });
@@ -293,4 +295,39 @@ describe("ai-council", () => {
     await clearCouncilThread("user-a", deps);
     assert.equal(rows.length, 0);
   });
+});
+
+test("NVIDIA mentions deduplicate and participate once in a full round", () => {
+  assert.deepEqual(resolveCouncilTargets("@NVIDIA @nim", "mention", ["gemini"]), ["nvidia"]);
+  assert.deepEqual(resolveCouncilTargets("discuss", "roundtable", []), [
+    "gemini",
+    "claude",
+    "chatgpt",
+    "antigravity",
+    "nvidia",
+  ]);
+});
+
+test("NIM sends only the resolved account key to the fixed NVIDIA endpoint", async () => {
+  const { generateRoleTextOnce } = await import("./user-ai.server");
+  const result = await generateRoleTextOnce({
+    resolved: {
+      id: "key",
+      provider: "nvidia",
+      apiKey: "mock",
+      tail: "mock",
+      model: null,
+      endpoint: "https://api.openai.com/v1",
+      autoFallback: false,
+    },
+    system: "Review",
+    prompt: "Test",
+    fetchImpl: (async (url, init) => {
+      assert.equal(url, "https://integrate.api.nvidia.com/v1/chat/completions");
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer mock");
+      assert.equal(JSON.parse(String(init?.body)).model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+      return Response.json({ choices: [{ message: { content: "ok" } }] });
+    }) as typeof fetch,
+  });
+  assert.equal(result.text, "ok");
 });

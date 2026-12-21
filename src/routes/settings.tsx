@@ -4,10 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronRight, Info, KeyRound, Languages, LogOut, PenSquare, Pickaxe, Plug, Search, Target, UserCog, Users, Wallet } from "lucide-react";
+import { ShieldCheck, ArrowLeft, Archive, Bookmark, Boxes, ChevronRight, Info, KeyRound, LogOut, PenSquare, Pickaxe, Plug, Search, Target, UserCog, Users, Wallet } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, useLang } from "@/lib/i18n";
-import { LanguageSelector } from "@/components/language-selector";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { FriendsPanel } from "@/components/friends-panel";
 const ConnectorsHub = lazy(() => import("@/components/connectors-hub").then((m) => ({ default: m.ConnectorsHub })));
@@ -96,7 +95,6 @@ function SettingsPage() {
     { title: t.sAccount, rows: [
       { key: "account", label: t.account, icon: UserCog, run: openAccount, kw: "profile name bio photo профайл нэр 프로필" },
       ...(isAuthenticated ? [{ key: "security", label: t.security, icon: ShieldCheck, run: () => open("security"), kw: "password email нууц үг имэйл 비밀번호 이메일" }] : []),
-      { key: "language", label: t.language, icon: Languages, kw: "english mongolian korean хэл орчуулга 언어 번역", trailing: <LanguageSelector variant="inline" /> },
     ] },
     { title: t.sEvermind, rows: [
       { key: "vault", label: t.vault, icon: Boxes, to: "/vaults" },
@@ -107,7 +105,7 @@ function SettingsPage() {
       { key: "posts", label: t.posts, icon: PenSquare, to: "/community" },
     ] },
     { title: t.sAi, rows: [
-      { key: "api", label: t.api, icon: KeyRound, to: "/keys" },
+      { key: "api", kw: "NVIDIA NIM nvapi", label: t.api, icon: KeyRound, to: "/keys" },
       { key: "connectors", label: t.connectors, icon: Plug, run: () => open("connectors"), kw: "mcp webhook agent connector холбогч агент 커넥터 에이전트" },
       { key: "people", label: t.people, icon: Users, run: () => open("people") },
     ] },

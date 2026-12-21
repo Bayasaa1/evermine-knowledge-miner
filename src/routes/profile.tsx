@@ -98,7 +98,7 @@ function ProfilePage() {
         <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
         <h1 className="truncate text-center text-base font-semibold">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
         <div className="flex items-center">
-          <LanguageSelector variant="inline" compact className="lg:hidden" />
+          <LanguageSelector variant="inline" compact />
           <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
         </div>
       </header>

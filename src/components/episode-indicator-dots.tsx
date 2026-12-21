@@ -24,9 +24,9 @@ export const EpisodeIndicatorDots = memo(function EpisodeIndicatorDots({
           const name = lang === "mn" ? `${total} бичлэгийн ${index + 1}-р бичлэг` : lang === "ko" ? `${total}개 중 ${index + 1}번째 동영상` : `Episode ${index + 1} of ${total}`;
           return <Button key={index} type="button" variant="ghost" size="icon" aria-label={name}
             aria-current={active ? "true" : undefined} title={name}
-            className="h-11 w-9 shrink-0 rounded-full p-0 hover:bg-transparent focus-visible:ring-episode-active"
+            className="h-11 w-6 shrink-0 rounded-full p-0 hover:bg-transparent focus-visible:ring-episode-active"
             onClick={() => { if (!active) onSelect(index); }}>
-            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${active ? "bg-episode-active" : "bg-episode-inactive"}`} />
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${active ? "bg-episode-active" : "bg-episode-inactive"}`} />
           </Button>;
         })}
       </div>

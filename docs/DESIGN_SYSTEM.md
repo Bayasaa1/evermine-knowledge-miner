@@ -7,3 +7,5 @@ FeedAndroid.module.css and FeedSafari.module.css use 4px and 6px internal gaps w
 Safari uses dynamic height, a 3.75rem rail and safe bottom plus 7.75rem or 10.75rem. Test compact mode at height <=40rem. Android uses vh/svh/dvh fallbacks, 3.75rem rail and 72px dock plus safe bottom. Keep separate components and common player state. Never globally hide overflow to mask broken layout.
 
 Skeleton shimmer uses 1.4s ease-in-out. Prefer opacity and transform, respect reduced motion, reserve image geometry and pause offscreen video. Verify the two Chromium mobile profiles, then use real devices for platform-specific playback changes.
+
+Keep the feed action rail visible and interactive even when secondary controls are hidden. Use transparent glyphs with the existing button shadow. Center episode dots between equal rail clearances with 24 × 44 px targets. Profile owns language selection on all breakpoints.
