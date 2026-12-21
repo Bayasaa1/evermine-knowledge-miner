@@ -16,6 +16,7 @@
     "version:log": "node scripts/version.mjs log",
     "version:list": "node scripts/version.mjs list",
     "version:rollback": "node scripts/version.mjs rollback",
+    "auth:enable-google": "node --use-env-proxy --use-system-ca scripts/setup-google-oauth.mjs",
     "verify:live": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs",
     "security:scan": "node scripts/security-scan.mjs",
     "verify:browser": "node --use-env-proxy --use-system-ca scripts/verify-live.mjs --browser-only",

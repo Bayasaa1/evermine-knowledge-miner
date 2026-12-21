@@ -12,6 +12,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { ImageAccountContext } from "@/components/entity-image";
 import { Button } from "@/components/ui/button";
+import { CALLBACK_PATH } from "@/lib/google-oauth";
 import { MODULE_LOAD_RECOVERY_SCRIPT } from "@/lib/module-load-recovery";
 
 import { Toaster } from "@/components/ui/sonner";
@@ -221,7 +222,8 @@ function RootComponent() {
       setImageAccount({ userId: data.session?.user.id ?? null, ready: true });
       // No valid session on boot → wipe any leftover session state immediately.
       if (!data.session?.user) {
-        clearUserScopedLocalData();
+        const current = new URL(window.location.href);
+        clearUserScopedLocalData(current.pathname === CALLBACK_PATH && current.searchParams.has("code"));
         resetKeyCaches();
         clearTranslationCache();
         queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "home-feed" });

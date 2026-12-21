@@ -1,3 +1,4 @@
+import { startGoogleOAuth } from "@/lib/google-oauth";
 import { RequestState } from "@/components/ui/request-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -23,6 +24,7 @@ const AUTH_COPY = {
     sentBodyAfter: ". Open it on this device to reach your Mind Vaults.",
     differentEmail: "Use a different email",
     google: "Continue with Google",
+    googleUnavailable: "Google sign-in is currently unavailable. Please use email.",
     apple: "Continue with Apple",
     or: "or",
     yourName: "Your name",
@@ -54,6 +56,7 @@ const AUTH_COPY = {
     sentBodyAfter: " хаяг руу холбоос илгээлээ. Mind Vault руугаа орохын тулд энэ төхөөрөмж дээрээ нээнэ үү.",
     differentEmail: "Өөр имэйл ашиглах",
     google: "Google-ээр үргэлжлүүлэх",
+    googleUnavailable: "Google нэвтрэлт одоогоор идэвхгүй байна. Имэйлээр нэвтэрнэ үү.",
     apple: "Apple-аар үргэлжлүүлэх",
     or: "эсвэл",
     yourName: "Таны нэр",
@@ -85,6 +88,7 @@ const AUTH_COPY = {
     sentBodyAfter: " 주소로 보냈습니다. 이 기기에서 열어 Mind Vault에 접속하세요.",
     differentEmail: "다른 이메일 사용",
     google: "Google로 계속하기",
+    googleUnavailable: "현재 Google 로그인을 사용할 수 없습니다. 이메일로 로그인해 주세요.",
     apple: "Apple로 계속하기",
     or: "또는",
     yourName: "이름",
@@ -157,21 +161,24 @@ function AuthPage() {
       alive = false;
     };
   }, []);
-  const [providers,setProviders]=useState({google:false,apple:false});
-  useEffect(()=>{
-    const apikey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-    if(!apikey)return;
-    const controller=new AbortController();
-    void fetch(import.meta.env.VITE_SUPABASE_URL+"/auth/v1/settings",{
-      headers:{apikey},
-      signal:controller.signal,redirect:"error"
-    }).then(async response=>{
-      if(!response.ok)return;
-      const {external}=await response.json();
-      if(!controller.signal.aborted)setProviders({google:external?.google === true,apple:external?.apple===true});
-    }).catch(()=>{ /* Keep email available when provider discovery fails. */ });
-    return ()=>controller.abort();
-  },[]);
+  const [providers, setProviders] = useState({ google: undefined as boolean | undefined, apple: false });
+  useEffect(() => {
+    const apikey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if (!apikey) return;
+    const controller = new AbortController();
+    void fetch(import.meta.env.VITE_SUPABASE_URL + "/auth/v1/settings", {
+      headers: { apikey },
+      signal: controller.signal,
+      redirect: "error",
+    }).then(async response => {
+      if (!response.ok) return;
+      const { external } = await response.json();
+      if (!controller.signal.aborted) {
+        setProviders({ google: external?.google === true, apple: external?.apple === true });
+      }
+    }).catch(() => { /* Keep email available when discovery fails. */ });
+    return () => controller.abort();
+  }, []);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const [mode, setMode] = useState<Mode>("signin");
@@ -232,20 +239,33 @@ function AuthPage() {
     void navigate({ to: next, replace: true });
   };
 
+  const [providerHint, setProviderHint] = useState("");
+  useEffect(() => {
+    // Browser Back can restore a pending redirect from the page cache.
+    const restore = () => setBusy(null);
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
   const social = async (provider: "google" | "apple") => {
+    if (!hydrated || busy) return;
     setFailure("");
+    setProviderHint("");
+    if (provider === "google" && providers.google === false) {
+      setProviderHint(c.googleUnavailable);
+      return;
+    }
     setBusy(provider);
     try {
-      const result = await supabase.auth.signInWithOAuth({
-        provider,
-        options: { redirectTo: returnUrl },
-      });
-      if (result.error) throw result.error;
-    } catch (err) {
-      setFailure(
-        supabaseErrorMessage(err) || c.errProvider(provider === "google" ? "Google" : "Apple"),
-      );
-    } finally {
+      if (provider === "google") {
+        await startGoogleOAuth(supabase.auth, window.location.origin);
+      } else {
+        const result = await supabase.auth.signInWithOAuth({
+          provider: "apple", options: { redirectTo: returnUrl },
+        });
+        if (result.error) throw result.error;
+      }
+    } catch {
+      setFailure(c.errProvider(provider === "google" ? "Google" : "Apple"));
       setBusy(null);
     }
   };
@@ -253,6 +273,7 @@ function AuthPage() {
   const submitEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hydrated || busy || !email.trim()) return;
+    setProviderHint("");
     setFailure("");
     setBusy("email");
     try {
@@ -376,52 +397,6 @@ function AuthPage() {
                   {mode === "magic" ? c.submitMagic : mode === "signup" ? c.submitSignup : c.submitSignin}
                 </button>
               </form>
-              {(providers.google || providers.apple) && <div className="mt-5 border-t pt-4">
-              <div className="space-y-2">
-                {providers.google && <button
-                  onClick={() => social("google")}
-                  disabled={busy !== null}
-                  className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
-                >
-                  {busy === "google" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-                      <path
-                        fill="#4285F4"
-                        d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.7v3h3.9c2.3-2.1 3.5-5.2 3.5-8.9z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24z"
-                      />
-                      <path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.6V6.7H1.4a12 12 0 0 0 0 10.8l4-3.1z" />
-                      <path
-                        fill="#EA4335"
-                        d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.7l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"
-                      />
-                    </svg>
-                  )}
-                  {c.google}
-                </button>}
-                {providers.apple && <button
-                  onClick={() => social("apple")}
-                  disabled={busy !== null}
-                  className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
-                >
-                  {busy === "apple" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
-                      <path d="M16.4 12.7c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.6-1.9-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4.1 2.5-1.7 3-.4 7.5 1.3 10 .8 1.2 1.8 2.5 3 2.5 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-1-2.4-3.3zM14 4.9c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.5z" />
-                    </svg>
-                  )}
-                  {c.apple}
-                </button>}
-              </div>
-
-              </div>}
-
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <button
                   disabled={busy!==null} onClick={() => {setFailure("");setMode(mode === "signup" ? "signin" : "signup")}}
@@ -438,6 +413,49 @@ function AuthPage() {
               </div>
             </>
           )}
+          <div className="mt-5 space-y-2 border-t pt-4">
+            <button type="button" aria-busy={busy === "google"}
+              onClick={() => social("google")}
+              disabled={!hydrated || busy !== null}
+              className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
+            >
+              {busy === "google" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.7v3h3.9c2.3-2.1 3.5-5.2 3.5-8.9z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1A12 12 0 0 0 12 24z"
+                  />
+                  <path fill="#FBBC05" d="M5.4 14.4a7.2 7.2 0 0 1 0-4.6V6.7H1.4a12 12 0 0 0 0 10.8l4-3.1z" />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.7l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"
+                  />
+                </svg>
+              )}
+              {c.google}
+            </button>
+            {providerHint && <p role="status" className="text-center text-sm text-muted-foreground">{providerHint}</p>}
+            {providers.apple && <button
+              onClick={() => social("apple")}
+              disabled={!hydrated || busy !== null}
+              className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
+            >
+              {busy === "apple" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current" aria-hidden="true">
+                  <path d="M16.4 12.7c0-2.4 2-3.6 2.1-3.6-1.1-1.7-2.9-1.9-3.6-1.9-1.5-.2-3 .9-3.7.9-.8 0-2-.9-3.2-.9-1.7 0-3.2 1-4.1 2.5-1.7 3-.4 7.5 1.3 10 .8 1.2 1.8 2.5 3 2.5 1.2 0 1.7-.8 3.1-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.4-1-2.4-3.3zM14 4.9c.7-.8 1.1-1.9 1-3-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.5z" />
+                </svg>
+              )}
+              {c.apple}
+            </button>}
+          </div>
         </div>
 
         <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">

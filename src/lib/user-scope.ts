@@ -75,19 +75,25 @@ export function scopedKey(key: string): string {
   return uid ? `${uid}:${key}` : `anon:${key}`;
 }
 
+export function isProjectVerifier(key: string): boolean {
+  return /^sb-mkkrcfiyckjgxqfuexqu-auth-token(?:-flows|-flow-[a-zA-Z0-9_-]+)?-code-verifier$/.test(key);
+}
+
 /**
  * Clears every session-bound value on sign-out or account switch: the Supabase
  * session, cached identity, and any legacy brand keys. The leaving account's own
  * device data is erased outright, and ownerless leftovers are erased too so the
  * next person to sign in can never inherit them.
  */
-export function clearUserScopedLocalData(): void {
+export function clearUserScopedLocalData(pendingExchange = false): void {
   if (typeof window === "undefined") return;
   const leaving = getLocalScope();
   const drop: string[] = [];
   for (let i = 0; i < window.localStorage.length; i += 1) {
     const k = window.localStorage.key(i);
     if (!k) continue;
+    // A Google callback starts without a session. Supabase consumes its verifier during exchange.
+    if (pendingExchange && isProjectVerifier(k)) continue;
     if (
       k.startsWith("sb-") ||
       k.startsWith("evermind.session") ||

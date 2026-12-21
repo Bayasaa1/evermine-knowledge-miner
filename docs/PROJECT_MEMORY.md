@@ -126,3 +126,7 @@ Settings owns language selection. Profile owns Personas, Projects and Saved. Cre
 - src/lib/feed-interests.ts records card dwell, including non-playing time, grouped by Mind (usually project). A dwell below three seconds adds a skip. Changes to the item list can also end a dwell interval. Watch history affects the next feed mount. Signed-in interests synchronize with viewer_brains. Saves, purchases and subscriptions are absent from ranking. No trained recommender or AI inference is used.
 
 Released v-20261221-1352-settings-language-vault-cleanup at https://evermind.pages.dev (99d1d2ad57884dbf030c799bac12779067e47f8a). Both mobile profiles confirmed 20 language options and Mongolian persistence across reload.
+
+## 2026-12-21 — Google OAuth
+
+The Google button remains on /auth even when disabled. The browser uses PKCE and /auth/callback owns its single exchange. The SDK continues to process other auth links. The Google web client must redirect to the Supabase Auth callback. See README for the operator-only auth:enable-google command. Never expose management credentials to Pages.

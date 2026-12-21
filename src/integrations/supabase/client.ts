@@ -1,3 +1,4 @@
+import { CALLBACK_PATH } from "@/lib/google-oauth";
 // Supabase configuration for independent deployments.
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
@@ -25,7 +26,11 @@ function createSupabaseClient() {
       fetch: createSupabaseFetch(key),
     },
     auth: {
-      detectSessionInUrl: true,
+      flowType: "pkce",
+      // The callback explicitly exchanges its one-time code. Other links use SDK detection.
+      detectSessionInUrl:
+        typeof window === "undefined" ||
+        window.location.pathname.replace(/\/+$/, "") !== CALLBACK_PATH,
       persistSession: true,
       autoRefreshToken: true,
     },

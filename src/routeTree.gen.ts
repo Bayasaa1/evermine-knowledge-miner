@@ -42,6 +42,7 @@ import { Route as ApiMindVoiceRouteImport } from './routes/api/mind-voice'
 import { Route as ApiNativeMineRouteImport } from './routes/api/native-mine'
 import { Route as ApiUserMineRouteImport } from './routes/api/user-mine'
 import { Route as ApiVoiceCloneRouteImport } from './routes/api/voice-clone'
+import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsRoomIdRouteImport } from './routes/chats.$roomId'
 import { Route as ChatsAssistantRouteImport } from './routes/chats.assistant'
@@ -224,6 +225,11 @@ const ApiVoiceCloneRoute = ApiVoiceCloneRouteImport.update({
   path: '/api/voice-clone',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth_/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatsIndexRoute = ChatsIndexRouteImport.update({
   id: '/chats/',
   path: '/chats/',
@@ -337,6 +343,7 @@ export interface FileRoutesByFullPath {
   '/api/native-mine': typeof ApiNativeMineRoute
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
   '/chats/council': typeof ChatsCouncilRoute
@@ -387,6 +394,7 @@ export interface FileRoutesByTo {
   '/api/native-mine': typeof ApiNativeMineRoute
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
   '/chats/council': typeof ChatsCouncilRoute
@@ -438,6 +446,7 @@ export interface FileRoutesById {
   '/api/native-mine': typeof ApiNativeMineRoute
   '/api/user-mine': typeof ApiUserMineRoute
   '/api/voice-clone': typeof ApiVoiceCloneRoute
+  '/auth_/callback': typeof AuthCallbackRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
   '/chats/council': typeof ChatsCouncilRoute
@@ -490,6 +499,7 @@ export interface FileRouteTypes {
     | '/api/native-mine'
     | '/api/user-mine'
     | '/api/voice-clone'
+    | '/auth/callback'
     | '/chats/$roomId'
     | '/chats/assistant'
     | '/chats/council'
@@ -540,6 +550,7 @@ export interface FileRouteTypes {
     | '/api/native-mine'
     | '/api/user-mine'
     | '/api/voice-clone'
+    | '/auth/callback'
     | '/chats/$roomId'
     | '/chats/assistant'
     | '/chats/council'
@@ -590,6 +601,7 @@ export interface FileRouteTypes {
     | '/api/native-mine'
     | '/api/user-mine'
     | '/api/voice-clone'
+    | '/auth_/callback'
     | '/chats/$roomId'
     | '/chats/assistant'
     | '/chats/council'
@@ -641,6 +653,7 @@ export interface RootRouteChildren {
   ApiNativeMineRoute: typeof ApiNativeMineRoute
   ApiUserMineRoute: typeof ApiUserMineRoute
   ApiVoiceCloneRoute: typeof ApiVoiceCloneRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   ChatsRoomIdRoute: typeof ChatsRoomIdRoute
   ChatsAssistantRoute: typeof ChatsAssistantRoute
   ChatsCouncilRoute: typeof ChatsCouncilRoute
@@ -890,6 +903,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiVoiceCloneRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth_/callback': {
+      id: '/auth_/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chats/': {
       id: '/chats/'
       path: '/chats'
@@ -1045,6 +1065,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiNativeMineRoute: ApiNativeMineRoute,
   ApiUserMineRoute: ApiUserMineRoute,
   ApiVoiceCloneRoute: ApiVoiceCloneRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   ChatsRoomIdRoute: ChatsRoomIdRoute,
   ChatsAssistantRoute: ChatsAssistantRoute,
   ChatsCouncilRoute: ChatsCouncilRoute,

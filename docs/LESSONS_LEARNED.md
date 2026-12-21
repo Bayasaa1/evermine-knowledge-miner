@@ -78,3 +78,9 @@ The old 44px episode targets overlapped the scrubber by 22px. Reserve 46px above
 ## 2026-12-21 — Navigation and feed signals
 
 Two Settings rows opened the same Vault route. Keep one owner for language changes and test both the profile header and the Settings action. When auditing personalization, trace the caller and selected database columns before attributing an effect to a scorer weight.
+
+## 2026-12-21 — OAuth callback ownership
+
+Automatic SDK URL detection competes with an explicit PKCE exchange. Exclude /auth/callback from automatic detection, isolate its route from sign-in onboarding and reuse one promise across effect replays. Keep provider failures generic and scrub callback parameters. Preserve existing redirect entries when enabling Google.
+
+Browser testing caught a second failure that isolated callback tests missed. Anonymous boot cleanup removed Supabase verifier entries before the SDK could exchange a code. Preserve only the current project's verifier entries on a pending callback. Sign-out still clears them. Test a full navigation and one token request using an intercepted provider.

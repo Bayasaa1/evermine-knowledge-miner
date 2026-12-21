@@ -46,6 +46,13 @@ bun install --frozen-lockfile
 4. Set Supabase Auth Site URL to `https://evermind.pages.dev`. Add `https://evermind.pages.dev/auth**` to Redirect URLs for the app's `/auth?next=…` callback. Enable Email and the Google and Apple providers used by your deployment. Register `https://mkkrcfiyckjgxqfuexqu.supabase.co/auth/v1/callback` with each OAuth provider. If using the Supabase OAuth server for MCP, the consent route is `/oauth/consent`.
 5. Use the original Auth UUID and email. Check the owner with the dry run before signing up on the new site. A new account with the same email and a **different UUID** conflicts with this restore. Export v1 contains no Auth records, passwords or provider identities.
 
+### Google sign-in on Cloudflare Pages
+
+1. Create a Google OAuth web client. Register `https://mkkrcfiyckjgxqfuexqu.supabase.co/auth/v1/callback` as its authorized redirect URI. Configure the consent screen and permitted testers if the Google app is in testing.
+2. On `cloudflare-live`, inject `SUPABASE_ACCESS_TOKEN`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` through a trusted operator environment. Never put these values in Pages, browser variables, command arguments, source files or logs.
+3. Run `npm run auth:enable-google` with Node 24. This reads the existing redirect list before updating only the Google provider and adding `https://evermind.pages.dev/**` if missing. A Supabase management token with permission to read and update Auth configuration is required.
+4. Reload `https://evermind.pages.dev/auth` and choose Continue with Google. Supabase redirects the browser to `/auth/callback`. Use the same browser to complete PKCE. A successful session opens `/`. Cancellation or an expired code offers a fresh sign-in. Email links and Apple continue through `/auth?next=…`.
+
 ### Restore one account
 
 Keep the JSON outside the checkout. It contains private data and signed URLs that expire after seven days. Use a local, writable disk with space for a temporary SQLite copy plus indexes. Pause mining and other writes during restore. Only use your own trusted v1 file.
