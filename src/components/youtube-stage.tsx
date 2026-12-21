@@ -38,14 +38,25 @@ function loadApi(): Promise<YTNamespace> {
   if (typeof window === "undefined") return Promise.reject(new Error("no window"));
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (apiPromise) return apiPromise;
-  apiPromise = new Promise<YTNamespace>((resolve) => {
+  apiPromise = new Promise<YTNamespace>((resolve,reject) => {
     const prev = window.onYouTubeIframeAPIReady;
+    const script = document.createElement("script");
+    const fail=()=>{
+      clearTimeout(timer);
+      apiPromise=null;
+      script.remove();
+      if(prev)window.onYouTubeIframeAPIReady=prev;
+      else delete window.onYouTubeIframeAPIReady;
+      reject(new Error("Player unavailable"));
+    };
+    const timer=setTimeout(fail,15000);
     window.onYouTubeIframeAPIReady = () => {
+      clearTimeout(timer);
       prev?.();
       resolve(window.YT!);
     };
-    const script = document.createElement("script");
     script.src = "https://www.youtube.com/iframe_api";
+    script.onerror=fail;
     document.head.appendChild(script);
   });
   return apiPromise;
@@ -108,6 +119,8 @@ function YouTubeStageImpl({
   /** True only while frames are actually moving. Any other moment YouTube
       paints its own title bar, logo and video grid, so we cover the frame. */
   const [playing, setPlaying] = useState(false);
+  const [attempt,retry]=useState(0);
+  const [blocked,setBlocked]=useState(false);
   const [failed, setFailed] = useState(false);
   // Blocked videos now show a fallback card in place; the feed keeps them.
   void onBlocked;
@@ -117,6 +130,7 @@ function YouTubeStageImpl({
 
 
   useEffect(() => {
+    if(failed)return;
     let cancelled = false;
     void loadApi()
       .then((YT) => {
@@ -140,8 +154,10 @@ function YouTubeStageImpl({
               e.target.mute();
               setReady(true);
             },
+            onAutoplayBlocked:()=>{if(!cancelled)setBlocked(true)},
             onStateChange: (e: { data: number; target: YTPlayer }) => {
               if (cancelled) return;
+              if(e.data===1)setBlocked(false);
               setPlaying(e.data === 1);
               // YouTube shows recommendation cards when playback ends. Restart
               // immediately so the feed remains an Evermind-controlled loop.
@@ -159,7 +175,7 @@ function YouTubeStageImpl({
           },
         });
       })
-      .catch(() => undefined);
+      .catch(() => {if(!cancelled)setFailed(true)});
     const holderEl = holder.current;
     return () => {
       cancelled = true;
@@ -167,7 +183,7 @@ function YouTubeStageImpl({
       player.current = null;
       holderEl?.replaceChildren();
     };
-  }, [videoId]);
+  }, [videoId,attempt,failed]);
 
   // Single-player lock: when another clip starts, this one pauses and mutes.
   const lockRef = useRef<{ stop: () => void }>({
@@ -281,6 +297,7 @@ function YouTubeStageImpl({
           src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
           imageClassName="opacity-80"
         />
+        <button type="button" className="absolute inset-x-0 top-1/2 z-[8] mx-auto mt-8 h-11 w-fit rounded-full bg-black/80 px-5 text-white" onClick={()=>{setFailed(false);setReady(false);setPlaying(false);setBlocked(false);retry(n=>n+1)}}>Retry</button>
         <a
           href={`https://www.youtube.com/watch?v=${videoId}`}
           target="_blank"
@@ -323,9 +340,15 @@ function YouTubeStageImpl({
         }}
         className="absolute inset-0 z-[6] h-full w-full"
       />
+      {active && !paused && !playing && !showUi && (
+        <button type="button" className="absolute inset-0 z-[8] m-auto h-12 w-fit rounded-full bg-black/80 px-5 text-white" disabled={!ready}
+          onClick={()=>{player.current?.playVideo();setBlocked(false)}}>
+          {ready && blocked ? "▶ Play" : ready ? "▶ Play · Buffering…" : "Loading…"}
+        </button>
+      )}
       {(showUi || paused) && (
         <div
-          className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2.5 px-2"
+          className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2 px-2"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
@@ -334,7 +357,7 @@ function YouTubeStageImpl({
               type="button"
               aria-label="Previous video in project"
               onClick={(e) => { e.stopPropagation(); onPrev(); flashUi(); }}
-              className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
+              className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
             >
               <SkipBack className="h-4 w-4 fill-current" />
             </button>
@@ -343,10 +366,10 @@ function YouTubeStageImpl({
             type="button"
             aria-label="Back 10 seconds"
             onClick={(e) => { e.stopPropagation(); skip(-10); }}
-            className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
+            className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
           >
             <RotateCcw className="h-5 w-5" />
-            <span className="absolute text-[9px] font-bold">10</span>
+            <span className="absolute text-xs font-bold">10</span>
           </button>
           <button
             type="button"
@@ -360,17 +383,17 @@ function YouTubeStageImpl({
             type="button"
             aria-label="Forward 10 seconds"
             onClick={(e) => { e.stopPropagation(); skip(10); }}
-            className="pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
+            className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
           >
             <RotateCw className="h-5 w-5" />
-            <span className="absolute text-[9px] font-bold">10</span>
+            <span className="absolute text-xs font-bold">10</span>
           </button>
           {onNext && (
             <button
               type="button"
               aria-label="Next video in project"
               onClick={(e) => { e.stopPropagation(); onNext(); flashUi(); }}
-              className="pointer-events-auto flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
+              className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/75 text-white backdrop-blur-sm"
             >
               <SkipForward className="h-4 w-4 fill-current" />
             </button>
@@ -481,28 +504,28 @@ function NativeStage({
       />
       {(showUi || paused) && (
         <div
-          className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2.5 px-2"
+          className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2 px-2"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
           {onPrev && (
-            <button type="button" aria-label="Previous video in project" onClick={(e) => { e.stopPropagation(); onPrev(); flashUi(); }} className={`${btn} h-9 w-9`}>
+            <button type="button" aria-label="Previous video in project" onClick={(e) => { e.stopPropagation(); onPrev(); flashUi(); }} className={`${btn} h-11 w-11`}>
               <SkipBack className="h-4 w-4 fill-current" />
             </button>
           )}
-          <button type="button" aria-label="Back 10 seconds" onClick={(e) => { e.stopPropagation(); skip(-10); }} className={`${btn} h-10 w-10`}>
+          <button type="button" aria-label="Back 10 seconds" onClick={(e) => { e.stopPropagation(); skip(-10); }} className={`${btn} h-11 w-11`}>
             <RotateCcw className="h-5 w-5" />
-            <span className="absolute text-[9px] font-bold">10</span>
+            <span className="absolute text-xs font-bold">10</span>
           </button>
           <button type="button" aria-label={paused ? "Play video" : "Pause video"} onClick={(e) => { e.stopPropagation(); onToggle?.(); flashUi(); }} className="pointer-events-auto flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-black text-white">
             {paused ? <Play className="h-6 w-6 fill-current" /> : <Pause className="h-6 w-6 fill-current" />}
           </button>
-          <button type="button" aria-label="Forward 10 seconds" onClick={(e) => { e.stopPropagation(); skip(10); }} className={`${btn} h-10 w-10`}>
+          <button type="button" aria-label="Forward 10 seconds" onClick={(e) => { e.stopPropagation(); skip(10); }} className={`${btn} h-11 w-11`}>
             <RotateCw className="h-5 w-5" />
-            <span className="absolute text-[9px] font-bold">10</span>
+            <span className="absolute text-xs font-bold">10</span>
           </button>
           {onNext && (
-            <button type="button" aria-label="Next video in project" onClick={(e) => { e.stopPropagation(); onNext(); flashUi(); }} className={`${btn} h-9 w-9`}>
+            <button type="button" aria-label="Next video in project" onClick={(e) => { e.stopPropagation(); onNext(); flashUi(); }} className={`${btn} h-11 w-11`}>
               <SkipForward className="h-4 w-4 fill-current" />
             </button>
           )}

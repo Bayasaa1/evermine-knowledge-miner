@@ -52,7 +52,8 @@ async function view(browser, device, platform) {
       failures.add(platform + " HTTP 5xx");
     }
   });
-  let scripts = 0,
+  let scriptBytes = 0,
+    scripts = 0,
     styles = 0;
   page.on("pageerror", () => {
     errors++;
@@ -105,7 +106,10 @@ async function view(browser, device, platform) {
         ) {
           failures.add(platform + " invalid static asset");
         }
-        if (req.resourceType() === "script" && h["content-type"]?.includes("javascript")) scripts++;
+        if (req.resourceType() === "script" && h["content-type"]?.includes("javascript")) {
+          scripts++;
+          scriptBytes += body.length;
+        }
         if (req.resourceType() === "stylesheet" && h["content-type"]?.includes("text/css"))
           styles++;
       }
@@ -166,6 +170,31 @@ async function view(browser, device, platform) {
         [...blocked].filter((url) => ![site, db].includes(new URL(url).origin)),
       );
       console.log(platform, path, { readyMs, ...layout });
+      if (path === "/") {
+        const feed = await page.evaluate(() => {
+          const cards = [...document.querySelectorAll("[data-feed-platform]")];
+          const rail = [...document.querySelectorAll("[data-feed-rail] > button")];
+          return {
+            cards: cards.length,
+            media: document.querySelectorAll("[data-feed-stage] video, [data-feed-stage] iframe")
+              .length,
+            playing: [...document.querySelectorAll("[data-feed-stage] video")].filter(
+              (v) => !v.paused,
+            ).length,
+            targets:
+              rail.length > 0 && rail.every((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44),
+            readable: [...document.querySelectorAll("[data-feed-rail] > button span")].every(
+              (el) => parseFloat(getComputedStyle(el).fontSize) >= 12,
+            ),
+          };
+        });
+        console.log(platform, feed);
+        check(
+          feed.cards > 0 && feed.cards <= 7 && feed.media <= 3 && feed.playing <= 1,
+          platform + " player window",
+        );
+        check(feed.targets && feed.readable, platform + " rail accessibility");
+      }
       check(layout.overflow <= 1, platform + path + " overflow");
       check(layout.broken === 0, platform + path + " broken image");
       check(readyMs <= 20000, platform + path + " slow readiness");
@@ -175,7 +204,7 @@ async function view(browser, device, platform) {
     }
   }
   await ctx.close();
-  console.log(platform, { scripts, styles, errors, serverErrors });
+  console.log(platform, { scripts, scriptBytes, styles, errors, serverErrors });
 }
 async function main() {
   if (expected && !/^[a-f0-9]{40}$/.test(expected)) throw Error();

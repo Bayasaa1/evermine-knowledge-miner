@@ -1,12 +1,11 @@
-import type { ReactNode } from "react";
 import { BookmarkButton } from "@/components/social/social-bookmarks";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { FeedAction, FeedViewProps } from "./feed-view";
 
-export function DesktopViewport({ children }: { children: ReactNode }) {
+export function DesktopViewport({ children, ...props }: React.ComponentProps<"main">) {
   return (
-    <main className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll [&_[data-feed-video]]:h-full [&_[data-feed-video]]:w-full [&_[data-feed-video]]:object-cover md:[&_[data-feed-video]]:object-contain md:[&_[data-feed-video]]:bg-black">
+    <main {...props} className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll [&_[data-feed-video]]:h-full [&_[data-feed-video]]:w-full [&_[data-feed-video]]:object-cover md:[&_[data-feed-video]]:object-contain md:[&_[data-feed-video]]:bg-black">
       {children}
     </main>
   );
@@ -16,7 +15,7 @@ const railBtn =
   "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-full border border-white/10 bg-black/60 backdrop-blur-md p-0 pt-1 text-feed-ink hover:bg-black/80 hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
 const railIcon = "h-6 w-6 stroke-[2.2]";
 const railLabel =
-  "block w-max whitespace-nowrap text-center text-[9px] font-medium leading-3 text-feed-muted";
+  "block w-max whitespace-nowrap text-center text-xs font-medium leading-3 text-feed-muted";
 
 function DesktopAction({ action }: { action: FeedAction }) {
   if (action.id === "save") return <BookmarkButton rail className={railBtn} item={action.item} />;

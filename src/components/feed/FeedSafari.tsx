@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
 import { BookmarkButton } from "@/components/social/social-bookmarks";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { FeedAction, FeedViewProps } from "./feed-view";
 import styles from "./FeedSafari.module.css";
 
-export function SafariViewport({ children }: { children: ReactNode }) {
-  return <main className={styles["viewport"]}>{children}</main>;
+export function SafariViewport({ children, ...props }: React.ComponentProps<"main">) {
+  return <main {...props} className={styles["viewport"]}>{children}</main>;
 }
 
 function SafariAction({ action }: { action: FeedAction }) {

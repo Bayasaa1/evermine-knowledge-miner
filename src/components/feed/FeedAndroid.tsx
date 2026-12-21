@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
 import { BookmarkButton } from "@/components/social/social-bookmarks";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import type { FeedAction, FeedViewProps } from "./feed-view";
 import styles from "./FeedAndroid.module.css";
 
-export function AndroidViewport({ children }: { children: ReactNode }) {
-  return <main className={styles["viewport"]}>{children}</main>;
+export function AndroidViewport({ children, ...props }: React.ComponentProps<"main">) {
+  return <main {...props} className={styles["viewport"]}>{children}</main>;
 }
 
 function AndroidAction({ action }: { action: FeedAction }) {

@@ -1,6 +1,8 @@
 import { useScreenTranslations } from "@/hooks/use-screen-translations";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { feedWindow, preloadFor } from "@/components/feed/window";
+import { usePlayback } from "@/components/feed/use-playback";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   Heart,
@@ -17,17 +19,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useFeedPlatform } from "@/hooks/use-feed-platform";
 import { FeedSafari, SafariViewport } from "@/components/feed/FeedSafari";
 import { FeedAndroid, AndroidViewport } from "@/components/feed/FeedAndroid";
 import { FeedDesktop, DesktopViewport } from "@/components/feed/FeedDesktop";
 import type { FeedAction, FeedViewProps } from "@/components/feed/feed-view";
 import { EntityImage } from "@/components/entity-image";
-import { ShareSheet } from "@/components/share-sheet";
 import { matchesSharedVideo } from "@/lib/share-content";
-import { RobotSyncModal } from "@/components/robot-sync-modal";
-import { MindFeedback } from "@/components/mind-feedback";
 import { YouTubeStage } from "@/components/youtube-stage";
 import { EpisodeIndicatorDots } from "@/components/episode-indicator-dots";
 import { selectProjectEpisode } from "@/lib/episode-navigation";
@@ -35,7 +33,6 @@ import { loadFeed, loadFeedTracks, loadProjectEpisodes, rankFeedForViewer, type 
 import { readLocalInterests, readLocalSignals, writeLocalInterests, recordWatch, type FeedInterests } from "@/lib/feed-interests";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
 import { HomeFeedStatus } from "@/components/home-feed-status";
-import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { pickCopy, useDisplayText, useDisplayTexts, useDisplayTextsIn, useLang } from "@/lib/i18n";
@@ -394,6 +391,12 @@ const FEED_COPY = {
   },
 };
 
+const InterestOnboardingModal = lazy(() => import("@/components/interest-onboarding-modal").then(m=>({default:m.InterestOnboardingModal})));
+const TalkToMindModal = lazy(() => import("@/components/talk-to-mind-modal").then(m=>({default:m.TalkToMindModal})));
+const ShareSheet = lazy(() => import("@/components/share-sheet").then(m=>({default:m.ShareSheet})));
+const RobotSyncModal = lazy(() => import("@/components/robot-sync-modal").then(m=>({default:m.RobotSyncModal})));
+const MindFeedback = lazy(() => import("@/components/mind-feedback").then(m=>({default:m.MindFeedback})));
+
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { video?: string; project?: string; mind?: string; name?: string } => ({
     ...(typeof search['video'] === "string" ? { video: search['video'] } : {}),
@@ -522,7 +525,14 @@ function HomeFeed() {
   const [muted, setMuted] = useState(true);
   // Mute button fades away with the rest of the on-screen controls.
   const pageChrome = useChromeVisible();
-  const [active, setActive] = useState(0);
+  const [slot, setActive] = useState(0);
+  const {active,start,end}=feedWindow(items.length,slot);
+  const viewport=useRef<HTMLElement>(null);
+  const [saveData,setSaveData]=useState(true);
+  useEffect(()=>{
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    setSaveData(!!connection?.saveData||!!connection?.effectiveType?.includes("2g"));
+  },[]);
   const openedSearchVideo = useRef("");
   useEffect(() => {
     const video = selectedVideo.video;
@@ -532,11 +542,11 @@ function HomeFeed() {
     const index = items.findIndex((item) => matchesSharedVideo(item, video));
     if (index < 0) return;
     const frame = requestAnimationFrame(() => {
-      const card = document.getElementById(`feed-card-${index}`);
+      const card = viewport.current;
       if (!card) return;
       openedSearchVideo.current = video;
       setActive(index);
-      card.scrollIntoView({ behavior: "instant" });
+      card.scrollTop = index * card.clientHeight;
     });
     return () => cancelAnimationFrame(frame);
   }, [items, selectedVideo.video, isLoading]);
@@ -683,16 +693,18 @@ function HomeFeed() {
     <div className="dark bg-black text-white">
       {/* No app label over the video — the feed stays clean. */}
       {showInterests && (
-        <InterestOnboardingModal
+        <Suspense fallback={null}><InterestOnboardingModal
           initial={interests?.tags ?? []}
           onSave={saveInterests}
           onClose={() => {
             setShowInterests(false);
           }}
-        />
+        /></Suspense>
       )}
 
-      <Viewport>
+      <Viewport ref={viewport} style={{overflowAnchor:"none"}} onScroll={({currentTarget:el})=>{
+        if(el.clientHeight)setActive(feedWindow(items.length,Math.round(el.scrollTop/el.clientHeight)).active);
+      }}>
         {items.length === 0 && (
           <HomeFeedStatus
             error={feedError}
@@ -703,7 +715,9 @@ function HomeFeed() {
             }}
           />
         )}
-        {items.map((base, i) => {
+        {start>0 && <div aria-hidden style={{height:start*100+"%"}} />}
+        {items.slice(start,end).map((base, offset) => {
+          const i=start+offset;
           const item = swapped[base.id] ?? base;
           return (
             <FeedCard
@@ -713,7 +727,7 @@ function HomeFeed() {
               muted={muted}
               onMute={() => setMuted((m) => !m)}
               index={i}
-              onVisible={setActive}
+              preload={preloadFor(active===i,active+1===i,saveData)}
               // The Mind chat can play its own source clips, so the feed pauses while it is open.
               isActive={active === i && !talk && !linkedMind}
               // Only the current clip and its immediate neighbours load a player;
@@ -750,31 +764,32 @@ function HomeFeed() {
             />
           );
         })}
+        {end<items.length && <div aria-hidden style={{height:(items.length-end)*100+"%"}} />}
       </Viewport>
 
-      <ShareSheet
+      {sharing && <Suspense fallback={null}><ShareSheet
         open={!!sharing}
         onClose={() => setSharing(null)}
         onTuneFeed={() => setShowInterests(true)}
         title={sharing ? `${sharing.creator} — ${sharing.title}` : ""}
         content={sharing ? { kind: "video", id: sharing.contentId || sharing.id, title: sharing.title, creator: sharing.creator, image: sharing.poster, handle: sharing.handle, topics: sharing.tags, mindId: sharing.mindId, projectId: sharing.projectId, projectTitle: sharing.projectTitle, personaId: sharing.personaId, url: "/" } : undefined}
         url="/"
-      />
+      /></Suspense>}
 
-      <TalkToMindModal
+      {(talk||linkedMind) && <Suspense fallback={null}><TalkToMindModal
         open={!!talk || !!linkedMind}
         onClose={() => { setTalk(null); setLinkedMind(null); }}
         mindId={talk?.mindId ?? linkedMind}
         mindName={talk?.creator ?? selectedVideo.name ?? ""}
         onReview={talk ? () => { const t = talk; setTalk(null); setFeedback(t); } : undefined}
-      />
+      /></Suspense>}
       {planPicker && (
         <div className="fixed inset-0 lg:left-60 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="w-full max-w-md rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{c.chooseLength}</h2>
               <button
-                type="button"
+                type="button" className="grid size-11 place-items-center"
                 aria-label={lang === "mn" ? "Хаах" : lang === "ko" ? "닫기" : "Close"}
                 onClick={() => setPlanPicker(null)}
               >
@@ -807,21 +822,21 @@ function HomeFeed() {
         </div>
       )}
 
-      <RobotSyncModal open={!!robot} onClose={() => setRobot(null)} item={robot} />
+      {robot && <Suspense fallback={null}><RobotSyncModal open={!!robot} onClose={() => setRobot(null)} item={robot} /></Suspense>}
       {feedback && (
         <div className="fixed inset-0 lg:left-60 z-[80] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
           <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-background p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center gap-3">
               <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{feedback.title}</h2>
               <button
-                type="button"
+                type="button" className="grid size-11 place-items-center"
                 aria-label={lang === "mn" ? "Хаах" : lang === "ko" ? "닫기" : "Close"}
                 onClick={() => setFeedback(null)}
               >
                 <X className="h-5 w-5 text-foreground" />
               </button>
             </div>
-            <MindFeedback mindId={mindKey(feedback)} lang={lang} purchased={!!owned[mindKey(feedback)]} />
+            <Suspense fallback={null}><MindFeedback mindId={mindKey(feedback)} lang={lang} purchased={!!owned[mindKey(feedback)]} /></Suspense>
           </div>
         </div>
       )}
@@ -835,7 +850,7 @@ type FeedCardProps = {
   index: number;
   isActive: boolean;
   near: boolean;
-  onVisible: (i: number) => void;
+  preload: "auto" | "metadata";
   liked: boolean;
   purchased: boolean;
   buying: boolean;
@@ -870,7 +885,7 @@ function useFeedCard({
   index,
   isActive,
   near,
-  onVisible,
+  preload,
   liked,
   purchased,
   buying,
@@ -1042,27 +1057,7 @@ function useFeedCard({
 
 
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) onVisible(index);
-      },
-      { threshold: 0.6 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [index, onVisible]);
-
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (isActive && !paused) void v.play().catch(() => undefined);
-    else v.pause();
-    // A removed <video> can keep sounding until it is collected; stop it first.
-    return () => { v.pause(); };
-  }, [isActive, paused]);
+  const playback=usePlayback(videoRef,isActive&&!paused,item.src);
 
   // Uploaded clips get the same ducking the YouTube player does.
   useEffect(() => {
@@ -1207,7 +1202,7 @@ function useFeedCard({
                 writePref("evermind:subtitle-lang2", value);
               }}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger className="h-11 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-64">
@@ -1237,7 +1232,7 @@ function useFeedCard({
                 setVoiceBlocked(null);
               }}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger className="h-11 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-64">
@@ -1323,7 +1318,7 @@ function useFeedCard({
     media: (
       <>
         {item.embedUrl && !item.youtubeId ? (
-          near ? (
+          isActive ? (
             <iframe
               src={item.embedUrl}
               title={item.title}
@@ -1373,6 +1368,8 @@ function useFeedCard({
         ) : item.src && near ? (
           <video
             ref={videoRef}
+            preload={preload}
+            {...playback.events}
             src={item.src}
             poster={item.poster}
             muted={muted}
@@ -1392,9 +1389,16 @@ function useFeedCard({
           />
         )}
 
-        {/* YouTube adds share/recommendation controls whenever its iframe is
-            paused. Replace that surface with the clean poster while keeping
-            Evermind's own controls, subtitles, and actions above it. */}
+        {isActive && !paused && item.src && !item.youtubeId && !item.embedUrl && (
+          playback.state==="waiting" ? (
+            <Loader2 role="status" aria-label={lang==="mn"?"Ачаалж байна":"Buffering"} className="pointer-events-none absolute inset-0 z-20 m-auto size-9 animate-spin text-white" />
+          ) : playback.state!=="idle" && (
+            <button type="button" onClick={playback.retry} className="absolute inset-0 z-20 m-auto flex h-12 w-fit items-center gap-2 rounded-full bg-black/80 px-5 text-sm font-semibold text-white">
+              <Play className="size-5" />
+              {playback.state==="blocked" ? (lang==="mn"?"Тоглуулах":lang==="ko"?"재생":"Play") : (lang==="mn"?"Дахин оролдох":lang==="ko"?"다시 시도":"Retry")}
+            </button>
+          )
+        )}
         {paused && item.src && !item.youtubeId && (
           <button
             type="button"
@@ -1463,7 +1467,7 @@ function useFeedCard({
             onClick={purchased ? onCancel : onBuy}
             title={purchased ? c.cancelSub : undefined}
             disabled={buying}
-            className={`pointer-events-auto col-span-2 h-8 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-60 sm:col-span-1 ${
+            className={`pointer-events-auto col-span-2 h-11 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-60 sm:col-span-1 ${
               purchased
                 ? "border border-feed-ink/40 bg-feed-shade/30 text-feed-ink hover:bg-feed-shade/50 hover:text-feed-ink"
                 : "bg-feed-ink text-feed-canvas hover:bg-feed-ink/90 hover:text-feed-canvas [text-shadow:none]"
@@ -1538,7 +1542,7 @@ function useFeedCard({
           aria-label={
             lang === "mn" ? "Бичлэгийн байрлал" : lang === "ko" ? "영상 위치" : "Video position"
           }
-          className="pointer-events-auto h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/25 accent-primary"
+          className="pointer-events-auto block h-11 w-full cursor-pointer accent-primary"
         />
       ) : null,
   };

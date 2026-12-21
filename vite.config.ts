@@ -23,6 +23,20 @@ export default defineConfig(({ command }) => ({
     "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(key),
     __PAGES_SHA__: JSON.stringify(/^[a-f0-9]{40}$/i.test(sha) ? sha : ""),
   },
+  // Merge the initial shared graph only. Keep editor, chat and modal imports lazy.
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [{ name: "startup", tags: ["$initial"], minShareCount: 2 }],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: {
     dedupe: ["react", "react-dom", "@tanstack/react-query", "@tanstack/query-core"],
   },

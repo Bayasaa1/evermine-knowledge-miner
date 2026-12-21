@@ -1,3 +1,4 @@
+import { RequestState } from "./ui/request-state";
 import { Link } from "@tanstack/react-router";
 import { Play, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -49,17 +50,10 @@ export function HomeFeedStatus({ state, error, onRetry }: Props) {
         <Play className="size-7" aria-hidden />
       </div>
       <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
-      <p role="status" className="max-w-sm text-sm leading-relaxed text-white/75">
+      <RequestState state={state}>
         {c[state]}
-      </p>
-      {state === "error" && (
-        <p
-          role="alert"
-          className="max-w-full break-words text-sm text-red-300 [overflow-wrap:anywhere] sm:max-w-lg"
-        >
-          {supabaseErrorMessage(error)}
-        </p>
-      )}
+        {state === "error" && <p className="mt-1 text-red-300">{supabaseErrorMessage(error)}</p>}
+      </RequestState>
       <div className="mt-2 flex flex-wrap justify-center gap-3">
         <Button asChild className="min-h-11">
           <Link to="/search" search={{ q: "" }}>

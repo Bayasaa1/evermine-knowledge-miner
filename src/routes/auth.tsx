@@ -1,5 +1,6 @@
+import { RequestState } from "@/components/ui/request-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Loader2, Mail, Sparkles, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
@@ -7,7 +8,6 @@ import { supabaseErrorMessage } from "@/integrations/supabase/display-error";
 import { supabase } from "@/integrations/supabase/client";
 import { buildOAuthRedirectUrl, sanitizeNext } from "@/auth-mode";
 import { useAuth } from "@/hooks/use-auth";
-import { InterestOnboardingModal } from "@/components/interest-onboarding-modal";
 import { loadFeedInterests, saveFeedInterests } from "@/lib/viewer-brain.functions";
 import { writeLocalInterests } from "@/lib/feed-interests";
 import { pickCopy, useLang } from "@/lib/i18n";
@@ -108,6 +108,8 @@ const AUTH_COPY = {
   },
 } as const;
 
+const InterestOnboardingModal = lazy(() => import("@/components/interest-onboarding-modal").then(m=>({default:m.InterestOnboardingModal})));
+
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
@@ -120,7 +122,7 @@ export const Route = createFileRoute("/auth")({
       { property: "og:title", content: "Sign in to Evermind" },
       {
         property: "og:description",
-        content: "Continue with Google or Apple, or use an email magic link to reach your Mind Vaults.",
+        content: "Use email and password or a magic link to reach your Mind Vaults.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -155,6 +157,21 @@ function AuthPage() {
       alive = false;
     };
   }, []);
+  const [providers,setProviders]=useState({google:false,apple:false});
+  useEffect(()=>{
+    const apikey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    if(!apikey)return;
+    const controller=new AbortController();
+    void fetch(import.meta.env.VITE_SUPABASE_URL+"/auth/v1/settings",{
+      headers:{apikey},
+      signal:controller.signal,redirect:"error"
+    }).then(async response=>{
+      if(!response.ok)return;
+      const {external}=await response.json();
+      if(!controller.signal.aborted)setProviders({google:external?.google===true,apple:external?.apple===true});
+    }).catch(()=>{ /* Keep email available when provider discovery fails. */ });
+    return ()=>controller.abort();
+  },[]);
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const [mode, setMode] = useState<Mode>("signin");
@@ -235,7 +252,7 @@ function AuthPage() {
 
   const submitEmail = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!hydrated || busy || !email.trim()) return;
     setFailure("");
     setBusy("email");
     try {
@@ -273,9 +290,9 @@ function AuthPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+    <main className="[&_button]:min-h-11 [&_input]:min-h-11 [&_a]:min-h-11 flex min-h-screen items-center justify-center bg-background px-4 py-12">
       {pickInterests && (
-        <InterestOnboardingModal onSave={(tags) => finishInterests(tags)} onClose={() => finishInterests(null)} />
+        <Suspense fallback={null}><InterestOnboardingModal onSave={(tags) => finishInterests(tags)} onClose={() => finishInterests(null)} /></Suspense>
       )}
       <div className="w-full max-w-md">
         <Link
@@ -296,15 +313,8 @@ function AuthPage() {
             </div>
           </div>
 
-          {failure && (
-            <p
-              role="alert"
-              className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm [overflow-wrap:anywhere]"
-            >
-              <strong className="block">{c.errSignin}</strong>
-              {failure}
-            </p>
-          )}
+          {failure && <RequestState state="error"><strong className="block">{c.errSignin}</strong>{failure}</RequestState>}
+
 
           {sent ? (
             <div className="space-y-4 text-center">
@@ -326,8 +336,49 @@ function AuthPage() {
             </div>
           ) : (
             <>
-              <div className="space-y-2">
+              <form aria-busy={busy!==null} onSubmit={submitEmail} className="space-y-3">
+                {mode === "signup" && (
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    aria-label={c.yourName} placeholder={c.yourName}
+                    autoComplete="name"
+                    className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+                  />
+                )}
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  aria-label={c.emailPlaceholder} placeholder={c.emailPlaceholder}
+                  autoComplete="email"
+                  className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+                {mode !== "magic" && (
+                  <input
+                    type="password"
+                    required
+                    minLength={mode === "signup" ? 6 : undefined}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    aria-label={c.passwordPlaceholder} placeholder={c.passwordPlaceholder}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
+                  />
+                )}
                 <button
+                  type="submit"
+                  disabled={!hydrated || busy !== null}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {(!hydrated || busy === "email") && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {mode === "magic" ? c.submitMagic : mode === "signup" ? c.submitSignup : c.submitSignin}
+                </button>
+              </form>
+              {(providers.google||providers.apple) && <div className="mt-5 border-t pt-4">
+              <div className="space-y-2">
+                {providers.google && <button
                   onClick={() => social("google")}
                   disabled={busy !== null}
                   className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
@@ -352,8 +403,8 @@ function AuthPage() {
                     </svg>
                   )}
                   {c.google}
-                </button>
-                <button
+                </button>}
+                {providers.apple && <button
                   onClick={() => social("apple")}
                   disabled={busy !== null}
                   className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
@@ -366,65 +417,20 @@ function AuthPage() {
                     </svg>
                   )}
                   {c.apple}
-                </button>
+                </button>}
               </div>
 
-              <div className="my-5 flex items-center gap-3">
-                <span className="h-px flex-1 bg-border" />
-                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{c.or}</span>
-                <span className="h-px flex-1 bg-border" />
-              </div>
-
-              <form onSubmit={submitEmail} className="space-y-3">
-                {mode === "signup" && (
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={c.yourName}
-                    autoComplete="name"
-                    className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
-                  />
-                )}
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={c.emailPlaceholder}
-                  autoComplete="email"
-                  className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
-                />
-                {mode !== "magic" && (
-                  <input
-                    type="password"
-                    required
-                    minLength={mode === "signup" ? 6 : undefined}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={c.passwordPlaceholder}
-                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                    className="w-full rounded-lg border border-border bg-muted px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground/60 outline-none transition-colors focus:border-primary focus:ring-1 focus:ring-primary"
-                  />
-                )}
-                <button
-                  type="submit"
-                  disabled={!hydrated || busy !== null}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-terracotta-dark disabled:opacity-50"
-                >
-                  {busy === "email" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {mode === "magic" ? c.submitMagic : mode === "signup" ? c.submitSignup : c.submitSignin}
-                </button>
-              </form>
+              </div>}
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <button
-                  onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+                  disabled={busy!==null} onClick={() => {setFailure("");setMode(mode === "signup" ? "signin" : "signup")}}
                   className="font-medium text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {mode === "signup" ? c.hasAccount : c.createAccount}
                 </button>
                 <button
-                  onClick={() => setMode(mode === "magic" ? "signin" : "magic")}
+                  disabled={busy!==null} onClick={() => {setFailure("");setMode(mode === "magic" ? "signin" : "magic")}}
                   className="font-medium text-primary transition-colors hover:underline"
                 >
                   {mode === "magic" ? c.usePassword : c.useMagic}
