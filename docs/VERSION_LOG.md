@@ -74,3 +74,12 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Added Evermind AI Council room (/chats/council) with Gemini, Claude, ChatGPT and Antigravity.
 - Verified @mention routing, 1-round roundtable cap, BYOK key fallback, EV-005 Mind context and live production checks.
+
+## v-20261221-1242-feed-mobile-polish
+
+- UTC 2026-12-21T12:45:43.756Z
+- Commit f4297e07735b32ebcbece5d0c39679fd7dafa586
+- Deployment https://evermind.pages.dev
+- Stacked landscape 16:9 video feed from top with captions and metadata below the frame.
+- Added circular translucent rail backdrops and moved LanguageSelector out of the mobile dock.
+- Verified local gates, mobile screenshots, and live Pages deployment (Chromium emulation).
