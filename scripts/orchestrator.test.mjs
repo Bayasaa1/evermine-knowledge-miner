@@ -87,9 +87,9 @@ test("mock providers enforce model output caps and discard truncated replies", a
   await assert.rejects(messages(body));
 });
 
-import { payload, messages, reserve } from "./orchestrator/claude.mjs";
+import { payload, messages, reserve, loadAnthropicApiKey } from "./orchestrator/claude.mjs";
 import { allowed } from "./orchestrator/worker.mjs";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 test("Claude context and tiers", () => {
@@ -121,4 +121,18 @@ test("Claude refuses duplicate, retry and third call", (t) => {
   assert.throws(() => reserve(dir, "phase", "retry", { GITHUB_RUN_ATTEMPT: "2" }));
   reserve(dir, "phase", "second", {});
   assert.throws(() => reserve(dir, "phase", "third", {}));
+});
+test("Claude loads ANTHROPIC_API_KEY from .env.local without overriding explicit env", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "claude-env-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const envFile = join(dir, ".env.local");
+  writeFileSync(envFile, '# comment\nANTHROPIC_API_KEY="mock-anthropic-key-123"\n');
+  const env = {};
+  assert.equal(loadAnthropicApiKey(envFile, env), "mock-anthropic-key-123");
+  assert.equal(env.ANTHROPIC_API_KEY, "mock-anthropic-key-123");
+  const presetEnv = { ANTHROPIC_API_KEY: "mock-override-key" };
+  assert.equal(loadAnthropicApiKey(envFile, presetEnv), "mock-override-key");
+  const emptyFile = join(dir, ".env.empty");
+  writeFileSync(emptyFile, "ANTHROPIC_API_KEY=\n");
+  assert.equal(loadAnthropicApiKey(emptyFile, {}), "");
 });

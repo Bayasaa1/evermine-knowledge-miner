@@ -1,7 +1,37 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cli } from "./worker.mjs";
+
+const defaultEnvLocalPath = fileURLToPath(new URL("../../.env.local", import.meta.url));
+
+export function loadAnthropicApiKey(envPath = defaultEnvLocalPath, env = process.env) {
+  const existing = env.ANTHROPIC_API_KEY?.trim();
+  if (existing) return existing;
+  if (!existsSync(envPath)) return "";
+  const raw = readFileSync(envPath, "utf8");
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const line = trimmed.startsWith("export ") ? trimmed.slice(7).trim() : trimmed;
+    const match = /^ANTHROPIC_API_KEY\s*=\s*(.*)$/.exec(line);
+    if (!match) continue;
+    let value = match[1].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+    ) {
+      value = value.slice(1, -1).trim();
+    } else {
+      value = value.replace(/\s+#.*$/, "").trim();
+    }
+    if (!value) continue;
+    env.ANTHROPIC_API_KEY = value;
+    return value;
+  }
+  return "";
+}
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 export const maxChars = 18000;
@@ -40,7 +70,8 @@ export function payload(system, content, { deep = false, ping = false } = {}) {
 }
 
 export async function messages(body) {
-  if (!process.env.ANTHROPIC_API_KEY?.trim()) throw Error();
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim() || loadAnthropicApiKey();
+  if (!apiKey) throw Error();
   let usage;
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -50,7 +81,7 @@ export async function messages(body) {
       headers: {
         "content-type": "application/json",
         "anthropic-version": "2026-10-21",
-        "x-api-key": process.env.ANTHROPIC_API_KEY,
+        "x-api-key": apiKey,
       },
       body: JSON.stringify(body),
     });
@@ -86,4 +117,7 @@ export async function messages(body) {
   }
 }
 
-if (import.meta.main) void cli("claude");
+if (import.meta.main) {
+  loadAnthropicApiKey();
+  void cli("claude");
+}
