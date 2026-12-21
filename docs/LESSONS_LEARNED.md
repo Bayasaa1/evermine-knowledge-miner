@@ -32,3 +32,7 @@ Append dated evidence, root cause and prevention after non-trivial fixes. Never 
 - The anonymous proxy blocks third-party thumbnails and the browser could not establish trusted Supabase realtime TLS. Counting their blocked requests as application errors misclassified the HTTP test. Explicitly isolate WebSockets and count excluded external images. Keep in-scope image decoding, 5xx and console failures fatal. Verify external playback and realtime separately in a permitted environment.
 - The staged reviewer initially matched its own binary and PEM detection code. Anchor binary markers and constrain PEM labels. Dry-run the actual staged diff and reject malformed or truncated reviews.
 - A skip-worktree production environment file was absent locally. Read the tracked public build settings in memory and stream the test input through a temporary pipe. Never recreate credential files on disk.
+
+## 2026-12-21 — Claude context
+
+The shared source inventory alone exceeded the compact review budget. Include only explicit source files or selected diffs. A full 21k diff failed closed and a scoped dry run passed. Check scope before spending. Keep the CLI entry point free of a top-level await cycle when the shared worker loads provider policy.

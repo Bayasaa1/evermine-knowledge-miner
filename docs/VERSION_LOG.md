@@ -34,3 +34,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://85bb3bb5.evermind.pages.dev
 - Installed Better Lovable v3 advisory workers, four mirrored skills and MCP configuration.
 - Verified both mobile HTTP profiles and published the three-phase roadmap.
+
+## v-20261221-0418-claude-budget
+
+- UTC 2026-12-21T04:20:07.993Z
+- Commit ef17f6567a7c0d751759c68ce1ec8ffd110a5bb7
+- Deployment https://dfd198e7.evermind.pages.dev
+- Bound Claude input, tiered output, repeat calls and token reporting.
+- Verified production and mock provider behavior. Missing credentials prevented the live ping.

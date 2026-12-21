@@ -213,3 +213,7 @@ d65a0a78 passed real temporary-user and signed WebM playback tests. Cleanup veri
 ## 2026-12-21 — Studio release
 
 Read docs/PRODUCT_ROADMAP.md and docs/CONNECTORS_ARCHITECTURE.md. v-20261221-0411-multi-agent-studio passed CI and both live gates. Run npm run agents:status first. Provider calls were mocked and the bridges tested in dry mode. Phase 1 remains queued.
+
+## 2026-12-21 — Claude budget
+
+Read the cost policy before dispatch. The release passed both live gates. Provider validation remains pending credentials.
