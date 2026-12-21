@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-21 · v-20261221-1337-feed-layout-dots-controls
+
+Released 99df9e18c8da7f12f43312befb8c023b0ecbab8c to https://evermind.pages.dev. This replaces the always-visible rail and Google button. Verified CI, production SHA and DB, both live checks, shared tap state and hidden disabled Google action. Local checks passed with 670 app tests, 18 script tests, 9 skipped, 111 lint warnings and zero security findings. Chromium emulation used simulated YouTube playback and a 12-episode fixture for caption layout, player controls and dot selection. Live anonymous checks excluded third-party media. Native hardware and independent worker review unavailable.
+
 ## 2026-12-21 · v-20261221-1311-astra-master-nvidia-ux
 
 Released 0d3ccb9cd83e67908fe72ff93c97ba954c22f6f8 to https://evermind.pages.dev. CI, Pages build, lint (111 warnings), security scan, type checks, 669 app and 18 script tests passed with 9 skips. Both live checks passed in Chromium emulation. After 21 seconds both rails remained visible with transparent glyphs, no feed language selector and visible Google buttons on auth. Google sign-in needs Supabase provider enablement. No native device, private playback, external model or independent worker review was available. NVIDIA and Helium routing used mocked tests.

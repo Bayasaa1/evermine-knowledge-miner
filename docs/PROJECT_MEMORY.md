@@ -111,3 +111,5 @@ Released v-20261221-1311-astra-master-nvidia-ux at https://evermind.pages.dev wi
 ## 2026-12-21 — Feed controls and public entry
 
 This supersedes the always-visible rail and disabled-provider message. The dock and cards share useChromeVisible. Mobile wide cards order metadata, stage, subtitles and player controls. Episode windows preserve absolute selection. Public feed loading is independent of optional usernames. Supabase must explicitly enable Google for the sign-in button to appear.
+
+Released v-20261221-1337-feed-layout-dots-controls at https://evermind.pages.dev with commit 99df9e18c8da7f12f43312befb8c023b0ecbab8c. Live mobile checks confirmed public entry, synchronized rail and dock visibility, and no Google button while external.google=false.

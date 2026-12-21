@@ -92,3 +92,12 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Astra leads sequential work with Helium-only Antigravity and optional NVIDIA advice.
 - Added NVIDIA NIM BYOK and a fifth Council seat. Restored Google button and simplified feed controls.
 - Production SHA, database, API and mobile browser checks passed. Google OAuth remains disabled in Supabase.
+
+## v-20261221-1337-feed-layout-dots-controls
+
+- UTC 2026-12-21T13:39:17.041Z
+- Commit 99df9e18c8da7f12f43312befb8c023b0ecbab8c
+- Deployment https://evermind.pages.dev
+- Centered seven-dot episode window, metadata above wide videos and subtitles below.
+- Synchronized dock, rail and playback controls. Deferred account handles and hid disabled OAuth buttons.
+- Verified production SHA, database, APIs, email forms and mobile layouts.
