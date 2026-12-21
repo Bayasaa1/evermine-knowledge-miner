@@ -89,6 +89,7 @@ describe("shared native upload flow", () => {
   });
   test("extraction failures are recorded against the created job", async () => {
     const f = fixture();
+    // eslint-disable-next-line require-yield
     const extract: typeof f.deps.extract = async function* () { throw new Error("decode failed"); };
     await assert.rejects(runNativeUpload(f.options, { ...f.deps, extract }), /decode failed/);
     assert.deepEqual(f.reports, ["job:decode failed"]);

@@ -92,6 +92,7 @@ export function translationVersion(): number {
  * Mongolian Cyrillic, Korean, Japanese… — is translated like any other pair,
  * English included, because videos are mined in the language they were spoken.
  */
+// eslint-disable-next-line no-control-regex
 const LATIN_ONLY = /^[\u0000-\u024F\u2000-\u206F\u20A0-\u20BF]*$/u;
 
 /** Returns the cached translation, or null when it has not been fetched yet. */

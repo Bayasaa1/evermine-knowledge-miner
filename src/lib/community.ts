@@ -116,7 +116,11 @@ export async function insertWithMedia(mediaPath: string | null,
     if (error) throw new Error(error.message);
   } catch (error) {
     if (mediaPath) {
-      try { await remove(mediaPath); } catch {}
+      try {
+        await remove(mediaPath);
+      } catch {
+        // Best-effort cleanup after a failed database insert.
+      }
     }
     throw error;
   }

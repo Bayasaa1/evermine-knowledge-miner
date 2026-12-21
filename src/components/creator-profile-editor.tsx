@@ -46,13 +46,17 @@ export function CreatorProfileEditor({ personaId, lang }: { personaId: string | 
     const { data } = await supabase.from("mind_qa").select("id, question, answer, suggest, sort").eq("project_id", pid).order("sort");
     setQa((data as Qa[]) ?? []);
   };
-  useEffect(() => { void loadQa(projectId); }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void loadQa(projectId); }, [projectId]);
 
   if (!personaId) return null;
 
   const saveProfile = async () => {
     const { error } = await supabase.from("creator_personas").update({ bio, greeting, tags, social_links: social }).eq("id", personaId);
-    error ? toast.error(error.message) : toast.success(t.saved);
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success(t.saved);
+    }
   };
   const addTag = () => {
     const v = tagInput.trim().replace(/^#/, "");

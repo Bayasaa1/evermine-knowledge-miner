@@ -1,10 +1,13 @@
 declare const __PAGES_SHA__: string;
 
-async function defaultProbeDb(signal: AbortSignal) {
+export type HealthProbeOutcome = "ok" | "timeout" | "error";
+
+export async function defaultProbeDb(signal: AbortSignal) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  // Lightweight single-row reachability check avoids expensive exact full-table counts.
   const { error } = await supabaseAdmin
     .from("projects")
-    .select("id", { head: true, count: "exact" })
+    .select("id")
     .limit(1)
     .abortSignal(signal);
   return !error;
@@ -12,30 +15,45 @@ async function defaultProbeDb(signal: AbortSignal) {
 
 export async function checkPublicHealth(deps?: {
   commitSha?: string;
+  timeoutMs?: number;
   probeDb?: (signal: AbortSignal) => Promise<boolean>;
 }) {
   // Pages supplies the SHA during the Git build, not necessarily at runtime.
   const built = typeof __PAGES_SHA__ === "string" ? __PAGES_SHA__ : "";
   const raw = deps?.commitSha ?? (built || process.env["CF_PAGES_COMMIT_SHA"] || "");
   const commitSha = /^[a-f0-9]{40}$/i.test(raw) ? raw.toLowerCase() : null;
+  const rawTimeout = deps?.timeoutMs;
+  const timeoutMs =
+    typeof rawTimeout === "number" && Number.isFinite(rawTimeout)
+      ? Math.min(10000, Math.max(50, Math.floor(rawTimeout)))
+      : 2500;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const startedAt = performance.now();
   let dbReachable = false;
+  let outcome: HealthProbeOutcome = "error";
+  let timedOut = false;
   try {
     const timeout = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => {
+        timedOut = true;
         resolve(false);
         controller.abort();
-      }, 2500);
+      }, timeoutMs);
     });
-    dbReachable =
-      (await Promise.race([timeout, (deps?.probeDb ?? defaultProbeDb)(controller.signal)])) ===
-      true;
+    const ok = await Promise.race([
+      timeout,
+      (deps?.probeDb ?? defaultProbeDb)(controller.signal),
+    ]);
+    dbReachable = ok === true;
+    outcome = dbReachable ? "ok" : timedOut ? "timeout" : "error";
   } catch {
     // Public responses must never include database diagnostics.
+    outcome = timedOut ? "timeout" : "error";
   } finally {
     clearTimeout(timer);
   }
+  const dbLatencyMs = Math.max(0, Math.round(performance.now() - startedAt));
   return {
     payload: {
       status: dbReachable ? "ok" : "degraded",
@@ -44,6 +62,10 @@ export async function checkPublicHealth(deps?: {
       version: commitSha?.slice(0, 12) ?? "unknown",
       commitSha,
       dbReachable,
+    },
+    observability: {
+      dbLatencyMs,
+      outcome,
     },
     httpStatus: dbReachable ? 200 : 503,
   } as const;

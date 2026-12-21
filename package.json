@@ -9,6 +9,8 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
+    "lint:logic": "eslint -c eslint.logic.config.js src/",
+    "lint:format": "eslint .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit && tsc -p scripts --noEmit",
     "version:log": "node scripts/version.mjs log",

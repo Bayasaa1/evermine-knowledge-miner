@@ -88,7 +88,7 @@ export function solanaEvidence(transaction: SolTransaction, hash: string, networ
 }
 async function solEvidence(intent: PaymentIntentCheck, hash: string | null): Promise<PaymentEvidence[]> {
   const network = intent.network === "SOL" ? "SOL" : "USDC_SOL";
-  let hashes = hash ? [hash] : [];
+  const hashes = hash ? [hash] : [];
   if (!hash) {
     let addresses = [intent.recipient_address];
     if (network === "USDC_SOL") {

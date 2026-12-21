@@ -44,6 +44,7 @@ export function stripCommandPrompt(raw: string): string {
 
 export function cleanCodeSnippet(raw: string, command = false): string {
   // Keep tabs/newlines/CR; literal escaped strings such as "\\u0001" are code.
+  // eslint-disable-next-line no-control-regex
   let value = raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
   const lines = value.split("\n");
   const nonempty = lines.filter((line) => line.trim());

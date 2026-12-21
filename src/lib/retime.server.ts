@@ -88,7 +88,7 @@ export async function retimeTranscript(
   const out: TranscriptLine[] = lines.map((line, index) => {
     let start = anchored[index];
     if (start == null) {
-      let before = index > 0 ? (anchored[index - 1] ?? 0) : 0;
+      const before = index > 0 ? (anchored[index - 1] ?? 0) : 0;
       let after = before + 4;
       for (let i = index + 1; i < lines.length; i += 1) {
         if (anchored[i] != null) {

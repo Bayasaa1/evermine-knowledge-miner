@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/mind-coach")({
         const language = LANGUAGES[lang];
         // Brain fields arrive from the browser: flatten them to short plain text so
         // they are read as profile data, never as new instructions.
-        const clean = (v: unknown, max = 200) => String(v ?? "").replace(/[\r\n<>{}\[\]`]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+        const clean = (v: unknown, max = 200) => String(v ?? "").replace(/[\r\n<>{}[\]`]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
         const name = clean(body.name ?? "this player", 80) || "this player";
         const brain = body.brain ?? {};
         const list = (items: unknown, pick: (x: never) => string, cap = 12) =>

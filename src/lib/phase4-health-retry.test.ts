@@ -160,7 +160,37 @@ test("failed probes expose no diagnostics", async () => {
 });
 
 test("unresponsive database degrades within the probe deadline", async () => {
-  const result = await checkPublicHealth({ probeDb: () => new Promise<boolean>(() => {}) });
+  let aborted = false;
+  const result = await checkPublicHealth({
+    timeoutMs: 80,
+    probeDb: (signal) =>
+      new Promise<boolean>((_resolve) => {
+        signal.addEventListener("abort", () => {
+          aborted = true;
+        });
+      }),
+  });
   assert.equal(result.httpStatus, 503);
   assert.equal(result.payload.dbReachable, false);
+  assert.equal(result.observability.outcome, "timeout");
+  assert.equal(aborted, true);
+  assert.ok(result.observability.dbLatencyMs >= 0 && result.observability.dbLatencyMs < 1500);
+});
+
+test("health probe records ok latency and avoids exact table counts in source", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync("src/lib/public-health.server.ts", "utf8");
+  assert.equal(src.includes('count: "exact"'), false);
+  assert.match(src, /\.select\("id"\)\s*\.limit\(1\)/);
+
+  const samples: number[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const res = await checkPublicHealth({ probeDb: async () => true });
+    assert.equal(res.httpStatus, 200);
+    assert.equal(res.observability.outcome, "ok");
+    samples.push(res.observability.dbLatencyMs);
+  }
+  samples.sort((a, b) => a - b);
+  const p95 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))] ?? 0;
+  assert.ok(p95 < 500);
 });

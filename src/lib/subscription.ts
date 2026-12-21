@@ -154,16 +154,12 @@ export async function savePlan(plan: SubscriptionPlan): Promise<void> {
  * onto every project the creator owns. Viewers read them from the feed.
  */
 async function publishPlanToProjects(plan: SubscriptionPlan): Promise<void> {
-  try {
-    const { data: auth } = await supabase.auth.getUser();
-    if (!auth.user) return;
-    const tiers = plan.enabled ? plan.tiers : createTiers(0);
-    const { error } = await supabase
-      .from("projects")
-      .update({ plan_tiers: { enabled: plan.enabled, currency: "USD", ...tiers } })
-      .eq("user_id", auth.user.id);
-    if (error) throw new Error(error.message);
-  } catch (error) {
-    throw error;
-  }
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return;
+  const tiers = plan.enabled ? plan.tiers : createTiers(0);
+  const { error } = await supabase
+    .from("projects")
+    .update({ plan_tiers: { enabled: plan.enabled, currency: "USD", ...tiers } })
+    .eq("user_id", auth.user.id);
+  if (error) throw new Error(error.message);
 }

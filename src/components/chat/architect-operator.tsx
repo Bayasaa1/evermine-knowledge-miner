@@ -65,7 +65,7 @@ export function ArchitectOperator({ ids, onResult, proposal, operatorMindId }: {
       if (flight.current || document.visibilityState !== "visible") return;
       flight.current = true; setBusy(true); append(t.checking);
       try {
-        let result = await request("operator_tick", { approved: true }, controller.signal);
+        const result = await request("operator_tick", { approved: true }, controller.signal);
         if (generation.current !== token || controller.signal.aborted) return;
         if (generation.current === token && !controller.signal.aborted) { append(result.text); onResult(result); }
       }

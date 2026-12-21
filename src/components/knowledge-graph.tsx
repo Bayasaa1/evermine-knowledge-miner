@@ -394,7 +394,7 @@ function GraphCanvas({
           const b = sims[j]!;
           let dx = b.x - a.x;
           let dy = b.y - a.y;
-          let dist = Math.hypot(dx, dy) || 0.01;
+          const dist = Math.hypot(dx, dy) || 0.01;
           if (dist > 420) continue;
           const force = Math.min(4200 / (dist * dist), 5);
           dx /= dist;

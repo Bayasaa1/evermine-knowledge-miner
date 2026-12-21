@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/mind-vision")({
         }
 
         const lang: LangCode = isLangCode(body.lang) ? body.lang : "en";
-        const name = (typeof body.name === "string" ? body.name : "this person").replace(/[\r\n<>{}\[\]`"]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "this person";
+        const name = (typeof body.name === "string" ? body.name : "this person").replace(/[\r\n<>{}[\]`"]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "this person";
         const drill = body.mode === "movement_coach" ? MovementSkillDrillSchema.safeParse(body.drill) : undefined;
         if (drill && !drill.success) return Response.json({ error: "A valid movement drill is required." }, { status: 400 });
 

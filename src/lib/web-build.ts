@@ -7,7 +7,7 @@ export type CodeBlock = { lang: string; code: string; file: string };
 
 const EXT: Record<string, string> = { html: "html", htm: "html", tsx: "tsx", jsx: "jsx", ts: "ts", js: "js", javascript: "js", typescript: "ts", sql: "sql", css: "css", json: "json", python: "py", py: "py", bash: "sh", sh: "sh" };
 
-const SAFE_PATH = /^(?!\/)(?!.*\.\.)[\w@.-]+(\/[\w@.\[\]()-]+)*\.[\w]+$/;
+const SAFE_PATH = /^(?!\/)(?!.*\.\.)[\w@.-]+(\/[\w@.[\]()-]+)*\.[\w]+$/;
 
 /** A project path from the fence info ("tsx src/App.tsx", "tsx file=src/App.tsx") or a first-line "// file: x" comment. */
 function pathOf(info: string, code: string): string | null {
