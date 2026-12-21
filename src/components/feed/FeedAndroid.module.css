@@ -8,11 +8,11 @@
   scrollbar-width: none;
 }
 .card {
-  /* The floating nav is 58px tall and sits 12px above the system inset. */
-  --dock: calc(72px + env(safe-area-inset-bottom, 0px));
+  /* The floating nav is 56px tall and sits 8px above the system inset. */
+  --dock: calc(64px + env(safe-area-inset-bottom, 0px));
   --top: env(safe-area-inset-top, 0px);
   --right: env(safe-area-inset-right, 0px);
-  --info-bottom: calc(var(--dock) + 3rem);
+  --info-bottom: calc(var(--dock) + 1.5rem);
   position: relative;
   height: 100%;
   overflow: hidden;
@@ -20,7 +20,6 @@
   background: var(--color-feed-canvas);
   color: var(--color-feed-ink);
 }
-/* Fill the space behind landscape video without moving or cropping the player. */
 .card[data-wide="true"] {
   background: linear-gradient(155deg, #283042, #151b24 56%, #101114);
 }
@@ -35,10 +34,12 @@
   opacity: 0.36;
 }
 .card[data-series="true"] {
-  --info-bottom: calc(var(--dock) + 6rem);
+  --info-bottom: calc(var(--dock) + 3.75rem);
 }
 .card :global(.episode-dots) {
-  bottom: calc(var(--dock) + 3rem);
+  left: 0.75rem;
+  right: 4.5rem;
+  bottom: calc(var(--dock) + 1.5rem);
 }
 .cinema,
 .portrait {
@@ -46,11 +47,16 @@
   inset: 0;
 }
 .cinema {
-  top: var(--top);
-  bottom: var(--dock);
+  top: calc(var(--top) + 2.75rem);
+  bottom: calc(var(--dock) + 1.875rem);
+  z-index: 20;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.card[data-series="true"] .cinema {
+  bottom: calc(var(--dock) + 3.75rem);
 }
 .stage {
   width: 100%;
@@ -62,9 +68,65 @@
   height: 100%;
 }
 .cinema .stage {
+  flex-shrink: 0;
   aspect-ratio: 16/9;
-  max-width: calc((100dvh - var(--top) - var(--dock)) * 16 / 9);
   border-radius: 0.75rem;
+}
+.belowVideo {
+  position: relative;
+  z-index: 30;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem calc(var(--right) + 4.75rem) 0.25rem 0.75rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.subtitleWide,
+.subtitlePortrait {
+  pointer-events: none;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.68);
+  padding: 0.375rem 0.75rem;
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  color: var(--color-feed-ink);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.subtitleWide {
+  align-self: flex-start;
+  margin-inline: 0;
+  text-align: left;
+}
+.subtitlePortrait {
+  position: absolute;
+  left: 0.75rem;
+  right: 4.5rem;
+  z-index: 30;
+  max-width: calc(100% - 5.25rem);
+}
+.markersWide {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  transition: opacity 0.5s;
+}
+.infoWide {
+  pointer-events: none;
+  transition: opacity 0.5s;
 }
 .rail,
 .info,
@@ -73,35 +135,65 @@
   position: absolute;
   transition: opacity 0.5s;
 }
-.card[data-chrome="false"] :is(.rail, .info, .seek, .markers, .shade) {
+.card[data-chrome="false"] :is(.rail, .info, .infoWide, .seek, .markers, .markersWide, .shade) {
   opacity: 0;
   pointer-events: none;
 }
 .rail {
-  --base: calc(var(--dock) + 5.5rem);
+  --base: calc(var(--dock) + 2rem);
   z-index: 30;
   right: calc(var(--right) + 0.25rem);
   bottom: var(--base);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0px, calc(5dvh - 1.75rem), 0.75rem);
+  gap: clamp(0.1875rem, 1dvh, 0.5rem);
   width: 3.75rem;
-  max-height: calc(100% - var(--base) - var(--top) - 0.5rem);
+  max-height: calc(100% - var(--base) - var(--top) - 3.5rem);
   overflow-y: auto;
   scrollbar-width: none;
+}
+.card[data-wide="true"] .rail {
+  top: calc(var(--top) + 2.75rem + min(56.25vw, 38dvh) + 0.25rem);
+  bottom: calc(var(--dock) + 1.75rem);
+  max-height: none;
+}
+@media (max-height: 45rem) {
+  .card[data-wide="true"] .rail {
+    bottom: calc(var(--dock) + 2.125rem);
+  }
+  .rail {
+    gap: 0.0625rem;
+    width: 3.5rem;
+    right: calc(var(--right) + 0.25rem);
+  }
+  .rail > button {
+    min-height: 44px;
+    gap: 0.0625rem;
+  }
+  .rail [data-rail-glyph] {
+    width: 1.875rem;
+    height: 1.875rem;
+  }
+  .rail > button svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .rail > button > span:not([data-rail-glyph]) {
+    line-height: 0.75rem;
+  }
 }
 .rail > button {
   min-width: 44px;
   min-height: 44px;
   flex: none;
   width: 100%;
-  height: 3.5rem;
+  height: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.125rem;
+  justify-content: flex-start;
+  gap: 0.1875rem;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -109,18 +201,32 @@
   color: var(--color-feed-ink);
   filter: drop-shadow(var(--shadow-feed-text));
 }
+.rail [data-rail-glyph] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.75rem;
+  transition: background-color 0.2s, border-color 0.2s;
+}
 .rail > button svg {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.375rem;
+  height: 1.375rem;
   stroke-width: 2.2;
 }
 .rail [data-action="like"][aria-pressed="true"] svg {
   fill: currentColor;
 }
 .rail [data-action="captions"][aria-pressed="false"] {
-  opacity: 0.5;
+  opacity: 0.55;
 }
-.rail > button span {
+.rail > button > span:not([data-rail-glyph]) {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -141,7 +247,7 @@
 }
 .info {
   bottom: var(--info-bottom);
-  padding-inline: 0.75rem 4.5rem;
+  padding-inline: 0.75rem 4.75rem;
 }
 .seek {
   bottom: calc(var(--dock) + 0.125rem);
@@ -151,6 +257,9 @@
   inset: auto 0 0;
   height: 45%;
   pointer-events: none;
+}
+.card[data-wide="true"] .shade {
+  height: 36%;
 }
 
 .card [data-feed-video] {
@@ -167,26 +276,42 @@
   z-index: 20;
   max-width: 58%;
   left: 0.75rem;
-  top: calc(env(safe-area-inset-top, 0px) + 4rem);
+  top: calc(env(safe-area-inset-top, 0px) + 3.75rem);
   transition: opacity 0.5s;
 }
 
-.card[data-wide="true"] .markers {
-  top: calc(var(--top) + min(10rem, 12dvh));
-}
 @media (orientation: landscape) {
   .card [data-feed-video] {
     object-fit: contain;
   }
+  .cinema {
+    top: var(--top);
+    bottom: var(--dock);
+    justify-content: center;
+    align-items: center;
+  }
+  .cinema .stage {
+    width: auto;
+    max-width: calc((100dvh - var(--top) - var(--dock) - 6rem) * 16 / 9);
+  }
+  .belowVideo {
+    width: 100%;
+    max-width: 48rem;
+  }
+  .card[data-wide="true"] .rail {
+    top: auto;
+    bottom: calc(var(--dock) + 2rem);
+    max-height: calc(100% - var(--dock) - var(--top) - 3rem);
+  }
 }
 
 /* The saved-state label can be two words in Mongolian. */
-.rail > button:not([data-action]) span {
+.rail > button:not([data-action]) > span:not([data-rail-glyph]) {
   max-width: 3.5rem;
   white-space: normal;
 }
 
-.info :is(button, a) {
+:is(.info, .infoWide) :is(button, a) {
   min-width: 44px;
   min-height: 44px;
 }

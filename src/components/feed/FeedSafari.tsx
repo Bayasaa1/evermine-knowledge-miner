@@ -19,7 +19,9 @@ function SafariAction({ action }: { action: FeedAction }) {
       aria-pressed={action.pressed}
       data-action={action.id}
     >
-      <Icon aria-hidden />
+      <span data-rail-glyph aria-hidden="true">
+        <Icon aria-hidden />
+      </span>
       {action.label && <span>{action.label}</span>}
     </button>
   );
@@ -33,8 +35,24 @@ function SafariAction({ action }: { action: FeedAction }) {
   );
 }
 
-/** Original phone geometry from 5d1f7833. Keep adjustments for other browsers in their own view. */
 export function FeedSafari(p: FeedViewProps) {
+  const subtitleEl = p.subtitle ? (
+    <p
+      data-feed-subtitle
+      className={p.wide ? styles["subtitleWide"] : styles["subtitlePortrait"]}
+      style={{
+        fontSize: p.subtitleSize,
+        ...(p.wide
+          ? {}
+          : {
+              bottom: `max(calc(var(--info-bottom) + var(--feed-info-height, 8rem) + 0.75rem), ${p.subtitlePosition}%)`,
+            }),
+      }}
+    >
+      {p.subtitle}
+    </p>
+  ) : null;
+
   return (
     <section
       {...p.card}
@@ -47,34 +65,36 @@ export function FeedSafari(p: FeedViewProps) {
       {p.wide && p.backdrop && (
         <img alt="" aria-hidden className={styles["backdrop"]} src={p.backdrop} />
       )}
-      <div
-        ref={p.stageRef}
-        data-feed-stage
-        className={p.wide ? styles["wide"] : styles["vertical"]}
-      >
-        {p.media}
-      </div>
-      {p.subtitle && (
-        <p
-          data-feed-subtitle
-          className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
-          style={{
-            fontSize: p.subtitleSize,
-            bottom: `max(calc(var(--info-bottom) + var(--feed-info-height, 8rem) + 1rem), ${p.wide ? "calc(50% - 31vw)" : p.subtitlePosition + "%"})`,
-          }}
-        >
-          {p.subtitle}
-        </p>
+      {p.wide ? (
+        <div className={styles["wideStack"]}>
+          <div ref={p.stageRef} data-feed-stage className={styles["wide"]}>
+            {p.media}
+          </div>
+          <div className={styles["belowVideo"]}>
+            {subtitleEl}
+            {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
+            <div ref={p.infoRef} data-feed-info className={styles["infoWide"]} inert={!p.chrome}>
+              {p.info}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div ref={p.stageRef} data-feed-stage className={styles["vertical"]}>
+            {p.media}
+          </div>
+          {subtitleEl}
+          {p.markers && <div className={styles["markers"]}>{p.markers}</div>}
+          <div ref={p.infoRef} data-feed-info className={styles["info"]} inert={!p.chrome}>
+            {p.info}
+          </div>
+        </>
       )}
-      {p.markers && <div className={styles["markers"]}>{p.markers}</div>}
       <div className={`feed-bottom-scrim ${styles["scrim"]}`} />
       <div data-feed-rail className={styles["rail"]} inert={!p.chrome}>
         {p.actions.map((action) => (
           <SafariAction action={action} key={action.id} />
         ))}
-      </div>
-      <div ref={p.infoRef} data-feed-info className={styles["info"]} inert={!p.chrome}>
-        {p.info}
       </div>
       {p.episodes}
       {p.seek && (

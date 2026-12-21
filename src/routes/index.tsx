@@ -1430,22 +1430,24 @@ function useFeedCard({
         </>
       ) : null,
     info: (
-      <div className="feed-text-contrast">
+      <div className="feed-text-contrast space-y-1.5">
         {item.projectId && item.projectTitle && (
           <Link
             to="/project/$id"
             params={{ id: item.projectId }}
-            className="pointer-events-auto mb-2 inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/35 px-2.5 py-1 text-[11px] font-semibold text-feed-ink"
+            className="pointer-events-auto inline-flex max-w-full items-center py-0.5 text-feed-ink"
           >
-            #{item.projectTitle}
+            <span className="inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/45 px-2.5 py-0.5 text-[11px] font-semibold leading-tight text-feed-ink">
+              #{item.projectTitle}
+            </span>
           </Link>
         )}
-        <div className="mb-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <Button
             variant="ghost"
             type="button"
             onClick={onCreator}
-            className="pointer-events-auto h-auto min-w-0 justify-start gap-2 p-0 text-left hover:bg-transparent hover:text-feed-ink"
+            className="pointer-events-auto h-auto min-w-0 flex-1 justify-start gap-2 p-0 text-left hover:bg-transparent hover:text-feed-ink"
             aria-label={item.creator}
           >
             <EntityImage
@@ -1453,12 +1455,12 @@ function useFeedCard({
               entityId={item.personaId || item.ownerId}
               src={item.avatarUrl}
               name={item.creator}
-              className="h-9 w-9 rounded-full text-xs font-semibold"
+              className="h-9 w-9 shrink-0 rounded-full text-xs font-semibold"
             />
 
             <span className="min-w-0 text-feed-ink">
-              <span className="block truncate text-sm font-semibold">{item.creator}</span>
-              <span className="block truncate text-[11px] text-feed-muted">{item.handle}</span>
+              <span className="block truncate text-sm font-semibold leading-tight">{item.creator}</span>
+              <span className="block truncate text-[11px] leading-tight text-feed-muted">{item.handle}</span>
             </span>
           </Button>
           <Button
@@ -1467,7 +1469,7 @@ function useFeedCard({
             onClick={purchased ? onCancel : onBuy}
             title={purchased ? c.cancelSub : undefined}
             disabled={buying}
-            className={`pointer-events-auto col-span-2 h-11 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3 text-[11px] font-semibold disabled:opacity-60 sm:col-span-1 ${
+            className={`pointer-events-auto h-11 w-fit max-w-full shrink-0 gap-1.5 rounded-full px-3.5 text-[11px] font-semibold disabled:opacity-60 ${
               purchased
                 ? "border border-feed-ink/40 bg-feed-shade/30 text-feed-ink hover:bg-feed-shade/50 hover:text-feed-ink"
                 : "bg-feed-ink text-feed-canvas hover:bg-feed-ink/90 hover:text-feed-canvas [text-shadow:none]"
@@ -1485,10 +1487,10 @@ function useFeedCard({
           variant="ghost"
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="pointer-events-auto block h-auto max-h-[25dvh] w-full overflow-y-auto whitespace-normal p-0 text-left hover:bg-transparent hover:text-feed-ink"
+          className="pointer-events-auto block h-auto max-h-[22dvh] w-full overflow-y-auto whitespace-normal p-0 text-left hover:bg-transparent hover:text-feed-ink"
           aria-expanded={expanded}
         >
-          <p className={`break-words text-sm font-medium ${expanded ? "" : "line-clamp-2"}`}>
+          <p className={`break-words text-sm font-medium leading-snug ${expanded ? "" : "line-clamp-2"}`}>
             {episode && (
               <span className="mr-1.5 inline-block rounded bg-feed-ink/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold tabular-nums">
                 {episode.index}/{episode.total}

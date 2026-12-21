@@ -19,13 +19,14 @@ export function BookmarkButton({ item, className, rail = false }: { item: Bookma
     if (error) throw error; return Boolean(data);
   } });
   const label = pickCopy(saved ? { en: "Unsave", mn: "Хадгалснаас хасах", ko: "저장 취소" } : { en: "Save", mn: "Хадгалах", ko: "저장" }, lang);
+  const icon = <Bookmark className={saved ? "fill-current" : ""} />;
   return <Button variant={rail ? "ghost" : "secondary"} className={className} size="icon" aria-label={label} title={label} disabled={isFetching} onClick={async () => {
     if (!userId) { toast.error(pickCopy({ en: "Sign in to save", mn: "Хадгалахын тулд нэвтэрнэ үү", ko: "저장하려면 로그인하세요" }, lang)); return; }
     const result = saved ? await supabase.from("social_bookmarks").delete().eq("user_id", userId).eq("kind", item.kind).eq("entity_id", item.id)
       : await supabase.from("social_bookmarks").insert({ user_id: userId, kind: item.kind, entity_id: item.id, title: item.title, image_url: item.image ?? null, project_id: item.projectId ?? null });
     if (result.error) { toast.error(pickCopy({ en: "Could not save. Try again.", mn: "Хадгалж чадсангүй. Дахин оролдоно уу.", ko: "저장하지 못했습니다. 다시 시도하세요." }, lang)); return; }
     client.setQueryData(key, !saved); await client.invalidateQueries({ queryKey: ["social-bookmarks", userId] });
-  }}><Bookmark className={saved ? "fill-current" : ""} />{rail && <span className="block w-full truncate text-center text-xs leading-3 text-feed-muted">{label}</span>}</Button>;
+  }}>{rail && !className ? <span data-rail-glyph aria-hidden="true">{icon}</span> : icon}{rail && <span className={className ? "block w-full truncate text-center text-xs leading-3 text-feed-muted" : undefined}>{label}</span>}</Button>;
 }
 export function SocialSavedGrid() {
   const { userId } = useAuth();

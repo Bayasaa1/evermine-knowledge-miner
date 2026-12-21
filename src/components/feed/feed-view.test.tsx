@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MessageSquare } from "lucide-react";
@@ -37,6 +38,7 @@ for (const [platform, Viewport, Card] of [
     assert.match(html, new RegExp(`data-feed-platform="${platform}"`));
     assert.equal(html.match(/<video\b/g)?.length, 1);
     assert.match(html, /data-feed-rail/);
+    assert.match(html, /data-rail-glyph/);
     assert.match(html, /aria-label="Comment"/);
     assert.match(html, /<span>Comment<\/span>/);
     assert.doesNotMatch(html, /truncate|rounded-full|bg-black/);
@@ -51,5 +53,17 @@ for (const [platform, Viewport, Card] of [
     assert.match(html, /data-feed-rail[^>]* inert=""/);
     assert.match(html, /<video\b/);
     assert.match(html, /Caption<\/p>/);
+    const stageIdx = html.indexOf("data-feed-stage");
+    const subIdx = html.indexOf("data-feed-subtitle");
+    const infoIdx = html.indexOf("data-feed-info");
+    assert.ok(stageIdx >= 0 && subIdx > stageIdx && infoIdx > subIdx);
   });
 }
+
+test("mobile dock keeps LanguageSelector outside the centered pill nav", () => {
+  const dock = readFileSync(new URL("../bottom-nav.tsx", import.meta.url), "utf8");
+  const navMatch = dock.match(/<nav[\s\S]*?<\/nav>/);
+  assert.ok(navMatch);
+  assert.doesNotMatch(navMatch[0], /<LanguageSelector/);
+  assert.match(dock, /<LanguageSelector/);
+});

@@ -19,7 +19,9 @@ function AndroidAction({ action }: { action: FeedAction }) {
       aria-pressed={action.pressed}
       onClick={action.onClick}
     >
-      <Icon aria-hidden />
+      <span data-rail-glyph aria-hidden="true">
+        <Icon aria-hidden />
+      </span>
       {action.label && <span>{action.label}</span>}
     </button>
   );
@@ -33,6 +35,23 @@ function AndroidAction({ action }: { action: FeedAction }) {
 }
 
 export function FeedAndroid(p: FeedViewProps) {
+  const subtitleEl = p.subtitle ? (
+    <p
+      data-feed-subtitle
+      className={p.wide ? styles["subtitleWide"] : styles["subtitlePortrait"]}
+      style={{
+        fontSize: p.subtitleSize,
+        ...(p.wide
+          ? {}
+          : {
+              bottom: `max(calc(var(--info-bottom) + var(--feed-info-height, 8rem) + 0.5rem), ${p.subtitlePosition}%)`,
+            }),
+      }}
+    >
+      {p.subtitle}
+    </p>
+  ) : null;
+
   return (
     <section
       {...p.card}
@@ -45,32 +64,38 @@ export function FeedAndroid(p: FeedViewProps) {
       {p.wide && p.backdrop && (
         <img alt="" aria-hidden className={styles["backdrop"]} src={p.backdrop} />
       )}
-      <div className={p.wide ? styles["cinema"] : styles["portrait"]}>
-        <div data-feed-stage ref={p.stageRef} className={styles["stage"]}>
-          {p.media}
+      {p.wide ? (
+        <div className={styles["cinema"]}>
+          <div data-feed-stage ref={p.stageRef} className={styles["stage"]}>
+            {p.media}
+          </div>
+          <div className={styles["belowVideo"]}>
+            {subtitleEl}
+            {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
+            <div data-feed-info className={styles["infoWide"]} ref={p.infoRef} inert={!p.chrome}>
+              {p.info}
+            </div>
+          </div>
         </div>
-      </div>
-      {p.markers && <div className={styles["markers"]}>{p.markers}</div>}
-      <div className={`feed-bottom-scrim ${styles["shade"]}`} />
-      {p.subtitle && (
-        <p
-          data-feed-subtitle
-          className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
-          style={{
-            fontSize: p.subtitleSize,
-            bottom: `max(calc(var(--info-bottom) + var(--feed-info-height, 8rem) + 0.5rem), ${p.wide ? "calc(50% - 29vw + var(--dock) / 2)" : p.subtitlePosition + "%"})`,
-          }}
-        >
-          {p.subtitle}
-        </p>
+      ) : (
+        <>
+          <div className={styles["portrait"]}>
+            <div data-feed-stage ref={p.stageRef} className={styles["stage"]}>
+              {p.media}
+            </div>
+          </div>
+          {p.markers && <div className={styles["markers"]}>{p.markers}</div>}
+          {subtitleEl}
+          <div data-feed-info className={styles["info"]} ref={p.infoRef} inert={!p.chrome}>
+            {p.info}
+          </div>
+        </>
       )}
+      <div className={`feed-bottom-scrim ${styles["shade"]}`} />
       <div data-feed-rail className={styles["rail"]} inert={!p.chrome}>
         {p.actions.map((action) => (
           <AndroidAction key={action.id} action={action} />
         ))}
-      </div>
-      <div data-feed-info className={styles["info"]} ref={p.infoRef} inert={!p.chrome}>
-        {p.info}
       </div>
       {p.episodes}
       {p.seek && (

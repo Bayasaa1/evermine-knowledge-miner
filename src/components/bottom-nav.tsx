@@ -32,7 +32,7 @@ export function BottomNav({ lang }: { lang?: Lang }) {
         aria-label={label}
         title={label}
         aria-current={active ? "page" : undefined}
-        className={`flex h-11 gap-2 px-2 py-1.5 lg:px-4 items-center justify-center rounded-full transition-colors ${
+        className={`flex h-11 min-w-11 gap-2 px-2.5 py-1.5 lg:px-4 items-center justify-center rounded-full transition-colors ${
           active ? "bg-muted text-foreground" : "text-foreground/90 hover:text-foreground"
         }`}
       >
@@ -45,9 +45,10 @@ export function BottomNav({ lang }: { lang?: Lang }) {
   return (
     <>
       <MiningStatusPill lang={resolvedLang} />
+      <LanguageSelector variant="floating" className={pathname === "/" ? "" : "hidden lg:block"} />
       <div
-        style={{ bottom: "calc(12px + env(safe-area-inset-bottom))" }}
-        className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-4 transition-opacity duration-500 ${
+        style={{ bottom: "calc(8px + env(safe-area-inset-bottom))" }}
+        className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3 transition-opacity duration-500 ${
           chrome ? "opacity-100" : "opacity-0"
         }`}
       >
@@ -55,7 +56,7 @@ export function BottomNav({ lang }: { lang?: Lang }) {
             so the video underneath stays visible through the bar. */}
         <nav
           aria-label={pickCopy(COPY, resolvedLang).navigation}
-          className={`${chrome ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-0 sm:gap-1 rounded-full border border-border bg-background px-1 sm:px-3 py-1.5 shadow-2xl`}
+          className={`${chrome ? "pointer-events-auto" : "pointer-events-none"} flex items-center gap-1 sm:gap-2 rounded-full border border-border bg-background/90 backdrop-blur-md px-2 sm:px-3 py-1.5 shadow-2xl`}
         >
           {cell(home)}
           {cell(search)}
@@ -63,7 +64,6 @@ export function BottomNav({ lang }: { lang?: Lang }) {
           {cell(create)}
           <NotificationCenter lang={resolvedLang} />
           {cell(profile)}
-          <LanguageSelector variant="inline" compact />
         </nav>
       </div>
     </>
