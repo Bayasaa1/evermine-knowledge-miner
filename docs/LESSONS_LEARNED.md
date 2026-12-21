@@ -59,3 +59,8 @@ The shared source inventory alone exceeded the compact review budget. Include on
 - Always pass `skipIds = []` as the 3rd argument when calling `resolveUserAiKey(userId, role, [], { providerId })`; placing options in the 3rd slot fails strict TypeScript and would skip key selection silently.
 - Multi-AI chat rooms must parse `@mention` tags strictly from user prompts (never from prior AI outputs) and hard-cap `roundtable` mode to 1 sequential round plus at most 1 synthesis turn so cross-model loops can never drain BYOK quotas.
 - New API routes must place `const auth = await guardApi(...)` and `if (auth instanceof Response) return auth;` explicitly in every method handler to satisfy the AST guard audit in `scripts/security-scan.mjs`.
+
+## 2026-12-21 — Mobile 16:9 feed layout polish
+
+- Vertical-centering a 16:9 video inside a full-height phone card (`align-items: center`) while floating `position: absolute` subtitles/info via viewport height guesses leaves ~30%+ dead space at the top and collides captions with wide frames on iPhone (`390x664`–`844`). Stack wide (`data-wide="true"`) cards top-down (`stage` -> `belowVideo` containing `subtitle` + `info` with `4.75rem` right gutter), reserving `right: 4.5rem` on `episode-dots` so dots and captions never cross into the right action rail.
+- In `FeedSafari`/`FeedAndroid` CSS modules, `feed-view.test.tsx` enforces zero Tailwind `truncate|rounded-full|bg-black` strings on rail markup and `verify-live.mjs` checks `[data-feed-rail] > button` (`>= 44px` bounds) and `span` font-size (`>= 12px`); style translucent icon circles (`rgba(0,0,0,0.45)` + blur) on `[data-rail-glyph]` inside the CSS modules and keep `bottom` clearance above `.seek` on short `max-height: 45rem` viewports.
