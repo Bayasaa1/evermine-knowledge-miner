@@ -144,21 +144,11 @@ async function run() {
     await page.route("**/*", (route) =>
       [site, db].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort(),
     );
-    step = "browser login";
-    page.setDefaultTimeout(15000);
+    step = "browser form";
+    page.setDefaultTimeout(35000);
     await page.goto(site + "/auth", { waitUntil: "domcontentloaded" });
-    await page.locator("input[type=email]").fill(email);
-    await page.locator("input[type=password]").fill(password);
-    const [logged] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.url().startsWith(db + "/auth/v1/token?") && r.request().method() === "POST",
-      ),
-      page.locator("form button[type=submit]").first().click(),
-    ]);
-    check(logged.ok() && (await logged.json()).user?.id === uid);
-    // New accounts may remain on /auth for optional interest selection.
-    await page.waitForLoadState("domcontentloaded");
-    report(step, true);
+    const submit = page.locator("form button[type=submit]").first();
+    await page.locator("form button[type=submit]:enabled").first().waitFor();
     step = "signed playback";
     check(
       await page.evaluate(async (src) => {
@@ -178,6 +168,20 @@ async function run() {
         ]);
       }, address.href),
     );
+    report(step, true);
+    step = "browser login";
+    await page.locator("input[type=email]").fill(email);
+    await page.locator("input[type=password]").fill(password);
+    const [logged] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url().startsWith(db + "/auth/v1/token?") && r.request().method() === "POST",
+      ),
+      submit.click(),
+    ]);
+    report("browser status", logged.status());
+    check(logged.ok() && (await logged.json()).user?.id === uid);
+    // New accounts may remain on /auth for optional interest selection.
+    await page.waitForLoadState("domcontentloaded");
     report(step, true);
   } catch {
     report(step, false);

@@ -103,7 +103,7 @@ async function view(browser, device, platform) {
   });
   for (const [path, selector] of [
     ["/", '[data-feed-platform="' + platform + '"]'],
-    ["/auth", "input[type=email]"],
+    ["/auth", "form:has(input[type=email]) button[type=submit]:enabled"],
   ]) {
     try {
       const response = await page.goto(site + path, {

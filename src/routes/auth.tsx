@@ -155,6 +155,8 @@ function AuthPage() {
       alive = false;
     };
   }, []);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -406,7 +408,7 @@ function AuthPage() {
                 )}
                 <button
                   type="submit"
-                  disabled={busy !== null}
+                  disabled={!hydrated || busy !== null}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-terracotta-dark disabled:opacity-50"
                 >
                   {busy === "email" && <Loader2 className="h-4 w-4 animate-spin" />}
