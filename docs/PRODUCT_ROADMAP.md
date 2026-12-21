@@ -16,5 +16,5 @@
 
 ## Phase 3 — Reliability
 
-7. EV-007 [Claude] Planned. src/lib/public-health.server.ts requests an exact projects count for reachability. Replace with a bounded probe. Test empty, unavailable and slow databases, compare p95 and retain SHA checks.
-8. EV-008 [Astra] Planned. eslint.config.js combines formatting and logic while .github/workflows/ci.yml lacks a lint gate. Separate checks and fail new violations. Inventory .lovable and generated MCP imports before removal. Preserve generated handlers and prove build parity.
+7. EV-007 [Claude] Verified. `src/lib/public-health.server.ts` replaces `count: "exact"` with a bounded `.select("id").limit(1)` probe, fires `AbortSignal` on deadline (`timeoutMs`, default `2500ms`), and exposes safe `Server-Timing` / `X-Health-Probe` headers from `/api/public/health` while keeping the JSON payload intact and uncached. Tests cover empty, unavailable, slow/timeout, zero secret leak, and p95 latency.
+8. EV-008 [Astra] Verified. Separated logic rules (`eslint.logic.config.js`, `npm run lint:logic`) from Prettier formatting (`eslint.config.js`), fixed 17 logic lint errors across `src/` so `lint:logic` passes with 0 errors (111 legacy warnings remain visible for `@typescript-eslint/no-explicit-any` and React hooks/refresh), and added `bun run lint:logic` to `.github/workflows/ci.yml`. Inventoried `.lovable` (plan docs/metadata only, zero runtime imports); preserved generated `src/routes/mcp.ts` and `src/routes/[.well-known]/oauth-protected-resource.ts`. See `v-20261221-0455-evermind-v2-phase3` in `VERSION_LOG`.

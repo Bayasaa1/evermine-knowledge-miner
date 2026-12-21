@@ -48,3 +48,8 @@ The shared source inventory alone exceeded the compact review budget. Include on
 - Adding `validateSearch` on a TanStack Start route (`chats.assistant.tsx`) with required keys whose types include `undefined` makes `search` mandatory on every existing `<Link to="/chats/assistant">` call site across the app. Omit absent keys cleanly so `search` stays optional while enabling typed handoff links from `mining-monitor.tsx`.
 - Slicing raw JSON (`JSON.stringify(...).slice(...)`) inside `assistant-chat.server.ts` wastes context budget on JSON punctuation and hides older relevant records behind newer filler. Extract structured readable snippets with explicit source citations and score against tokenized queries with a bounded recency tie-breaker.
 - Joint `Promise.all` initializers in control-center components (`agent-runner.tsx`) wipe working sections when one endpoint fails. Always isolate independent reads via `Promise.allSettled` with per-panel retry actions, and guard mutating connector controls with synchronous write locks.
+
+## 2026-12-21 — Phase 3
+
+- Public health probes should never run `count: "exact"` on live tables; `.select("id").limit(1)` with `AbortSignal` checks connectivity with bounded work. Place timing/outcome observability (`Server-Timing`, `X-Health-Probe`) in HTTP headers instead of expanding strict JSON payloads or exposing error text.
+- Combining Prettier formatting with logic rules in a single ESLint config hides real defects behind CRLF/line-wrap noise. Keep `eslint.logic.config.js` as the CI-enforced logic gate (`0 errors`) and retain legacy type/refresh items as warnings so new regressions fail immediately.

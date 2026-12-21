@@ -58,3 +58,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Upgraded agent and connector resilience, query-ranked Assistant memory, and paginated mining controls.
 - Verified EV-004, EV-005 and EV-006 locally and on Pages production; external Claude API key unavailable locally (0 tokens).
+
+## v-20261221-0455-evermind-v2-phase3
+
+- UTC 2026-12-21T04:57:46.659Z
+- Commit c04bdb8465d203d416fff14637a03a6ca14e8380
+- Deployment https://evermind.pages.dev
+- Replaced exact-count health probe with bounded query and added safe latency headers.
+- Split logic ESLint into CI gate with zero errors while preserving generated MCP handlers; Evermind v2 roadmap 8/8 Verified.
