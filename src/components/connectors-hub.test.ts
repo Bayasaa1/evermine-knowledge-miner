@@ -4,11 +4,14 @@ import {
   CONNECTOR_COPY,
   EMPTY_CONNECTOR_DRAFT,
   buildConnectorPayload,
+  claimWriteLock,
+  deriveConnectorHealth,
   draftFromPreset,
   formatConnectorStatus,
   formatDiagnosticError,
   isHmacDraft,
   isValidPublicHttpsUrl,
+  releaseWriteLock,
   validateConnectorDraft,
 } from "./connectors-hub";
 import { CONNECTOR_PRESETS } from "@/lib/connectors/presets";
@@ -124,5 +127,41 @@ describe("connectors-hub", () => {
       CONNECTOR_COPY.ko.errorCodes.AUTH_FAILED,
     );
     assert.equal(formatDiagnosticError(undefined, "Custom msg", "en"), "Custom msg");
+  });
+
+  test("derives Connected, Degraded, and Offline health states and locks duplicate writes", () => {
+    assert.equal(
+      deriveConnectorHealth({ enabled: true, lastStatus: "ok", kind: "webhook", allowedTools: [] }, "en").state,
+      "connected",
+    );
+    assert.equal(
+      deriveConnectorHealth(
+        { enabled: true, lastStatus: "error", lastError: "TIMEOUT after 8000ms" },
+        "en",
+        "TIMEOUT",
+      ).state,
+      "degraded",
+    );
+    assert.equal(
+      deriveConnectorHealth(
+        { enabled: true, lastStatus: "ok", kind: "mcp_server", lastTestedAt: "2026-12-21T00:00:00Z", allowedTools: [] },
+        "mn",
+      ).state,
+      "degraded",
+    );
+    assert.equal(
+      deriveConnectorHealth({ enabled: true, lastStatus: "error", lastError: "Host unreachable" }, "ko").state,
+      "offline",
+    );
+    assert.equal(
+      deriveConnectorHealth({ enabled: false, lastStatus: "ok" }, "en").state,
+      "offline",
+    );
+
+    const locks = new Set<string>();
+    assert.equal(claimWriteLock(locks, "save:create"), true);
+    assert.equal(claimWriteLock(locks, "save:create"), false);
+    releaseWriteLock(locks, "save:create");
+    assert.equal(claimWriteLock(locks, "save:create"), true);
   });
 });

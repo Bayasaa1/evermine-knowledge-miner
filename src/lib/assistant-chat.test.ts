@@ -8,6 +8,7 @@ import {
   sendAssistantMessage,
   clearAssistantThread,
   loadAssistantWorkspace,
+  loadSelectedMindsContext,
 } from "./assistant-chat.server";
 import {
   startAutonomousRun,
@@ -177,4 +178,57 @@ test("persistent hub isolates users and saves only successful general and select
   );
   await clearAssistantThread("me", { db });
   assert.equal(rows.length, 0);
+});
+
+test("ranks older matching vault sources within tight budget and excludes foreign records", async () => {
+  const db = createClient<Database>("https://example.org", "test", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        const q = url.searchParams;
+        assert.equal(q.get("user_id"), "eq.me");
+        if (url.pathname.endsWith("projects")) {
+          return Response.json([{ title: "Strategy Mind" }]);
+        }
+        if (url.pathname.endsWith("project_outlines")) {
+          return Response.json([]);
+        }
+        if (q.get("kind") === "eq.core_brain") {
+          return Response.json([]);
+        }
+        // Newer items are noisy filler; older item matches query "distribution moat" cleanly.
+        const recentFiller = Array.from({ length: 6 }, (_, i) => ({
+          user_id: "me",
+          title: `Recent filler ${i + 1}`,
+          summary: "Unrelated daily check-in note ".repeat(8),
+        }));
+        return Response.json([
+          ...recentFiller,
+          {
+            user_id: "other-user",
+            title: "Leaked Foreign Strategy",
+            summary: "distribution moat confidential secret",
+          },
+          {
+            user_id: "me",
+            title: "Archived Moat Playbook",
+            summary: "Building a durable distribution moat through compounding creator channels.",
+          },
+        ]);
+      },
+    },
+  });
+
+  const { contextText } = await loadSelectedMindsContext(
+    "me",
+    ["project:" + id],
+    { db },
+    550,
+    "How do we build a distribution moat?",
+  );
+  assert.match(contextText, /Archived Moat Playbook/);
+  assert.match(contextText, /distribution moat/i);
+  assert.equal(contextText.includes("Leaked Foreign Strategy"), false);
+  assert.ok(contextText.length <= 550);
 });

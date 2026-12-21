@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
+  MessageSquare,
   Pause,
   Play,
   RotateCcw,
@@ -13,6 +15,8 @@ import {
   Clock,
   Trash2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -71,6 +75,21 @@ export const MINING_MONITOR_COPY = {
     hideLog: "Hide",
     noErrors: "No errors recorded.",
     kept: "Finished runs are only history — clearing them never deletes your mined Minds.",
+    statsProcessed: (done: number, total: number, pct: number) =>
+      `${done}/${total} checkpoints processed (${pct}%)`,
+    statsSummary: (doneJobs: number, totalJobs: number, duplicates: number) =>
+      duplicates > 0
+        ? `${doneJobs}/${totalJobs} jobs finished · ${duplicates} duplicate source${duplicates === 1 ? "" : "s"}`
+        : `${doneJobs}/${totalJobs} jobs finished`,
+    duplicateWarning: (count: number) =>
+      `${count} duplicate source URL${count === 1 ? "" : "s"} detected in your queue/history.`,
+    duplicateBadge: "Duplicate source",
+    askAssistant: "Ask Assistant",
+    retryJob: "Retry this job",
+    pageLabel: (page: number, totalPages: number, totalItems: number) =>
+      `Page ${page} of ${totalPages} (${totalItems} jobs)`,
+    prevPage: "Previous",
+    nextPage: "Next",
   },
   mn: {
     title: "Шууд майнинг",
@@ -107,6 +126,21 @@ export const MINING_MONITOR_COPY = {
     hideLog: "Нуух",
     noErrors: "Бүртгэгдсэн алдаа алга.",
     kept: "Дууссан бичлэгүүд зөвхөн түүх — цэвэрлэсэн ч олборлосон Mind устахгүй.",
+    statsProcessed: (done: number, total: number, pct: number) =>
+      `${done}/${total} хэсэг боловсруулсан (${pct}%)`,
+    statsSummary: (doneJobs: number, totalJobs: number, duplicates: number) =>
+      duplicates > 0
+        ? `${doneJobs}/${totalJobs} ажил дууссан · ${duplicates} давхардсан эх сурвалж`
+        : `${doneJobs}/${totalJobs} ажил дууссан`,
+    duplicateWarning: (count: number) =>
+      `Дараалал/түүх дотор ${count} давхардсан эх сурвалжийн холбоос байна.`,
+    duplicateBadge: "Давхардсан эх",
+    askAssistant: "Туслахаас асуух",
+    retryJob: "Энэ ажлыг дахин оролдох",
+    pageLabel: (page: number, totalPages: number, totalItems: number) =>
+      `${page} / ${totalPages} хуудас (нийт ${totalItems})`,
+    prevPage: "Өмнөх",
+    nextPage: "Дараах",
   },
   ko: {
     title: "실시간 마이닝",
@@ -143,6 +177,21 @@ export const MINING_MONITOR_COPY = {
     hideLog: "숨기기",
     noErrors: "기록된 오류가 없습니다.",
     kept: "완료된 작업은 기록일 뿐이며, 지워도 채굴된 Mind는 삭제되지 않습니다.",
+    statsProcessed: (done: number, total: number, pct: number) =>
+      `${done}/${total} 체크포인트 처리됨 (${pct}%)`,
+    statsSummary: (doneJobs: number, totalJobs: number, duplicates: number) =>
+      duplicates > 0
+        ? `${doneJobs}/${totalJobs}개 완료 · 중복 소스 ${duplicates}건`
+        : `${doneJobs}/${totalJobs}개 완료`,
+    duplicateWarning: (count: number) =>
+      `대기열/기록에 중복된 소스 URL이 ${count}건 감지되었습니다.`,
+    duplicateBadge: "중복 소스",
+    askAssistant: "어시스턴트에 질문",
+    retryJob: "이 작업 재시도",
+    pageLabel: (page: number, totalPages: number, totalItems: number) =>
+      `${page} / ${totalPages} 페이지 (총 ${totalItems}건)`,
+    prevPage: "이전",
+    nextPage: "다음",
   },
 } as const;
 const COPY = MINING_MONITOR_COPY;
@@ -166,6 +215,83 @@ const PART_LABEL = {
 } as const;
 
 const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_user"];
+export const MINING_HISTORY_PAGE_SIZE = 12;
+
+export function normalizeSourceKey(url: string): string {
+  return url.trim().toLowerCase().replace(/\/+$/, "");
+}
+
+export function findDuplicateSources(jobs: MiningJob[]): Set<string> {
+  const counts = new Map<string, number>();
+  for (const job of jobs) {
+    if (job.status === "stopped" || job.status === "abandoned") continue;
+    const key = normalizeSourceKey(job.sourceUrl);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const dupes = new Set<string>();
+  for (const [k, n] of counts) {
+    if (n > 1) dupes.add(k);
+  }
+  return dupes;
+}
+
+export function paginateMiningJobs<T>(
+  jobs: T[],
+  requestedPage: number,
+  pageSize = MINING_HISTORY_PAGE_SIZE,
+): { items: T[]; page: number; totalPages: number; totalItems: number } {
+  const size = Math.max(1, Math.floor(pageSize));
+  const totalItems = jobs.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const page = Math.max(1, Math.min(totalPages, Math.floor(requestedPage)));
+  const start = (page - 1) * size;
+  return {
+    items: jobs.slice(start, start + size),
+    page,
+    totalPages,
+    totalItems,
+  };
+}
+
+export function summarizeMiningStats(jobs: MiningJob[], now = Date.now()) {
+  const totalJobs = jobs.length;
+  const doneJobs = jobs.filter((j) => j.status === "done").length;
+  const totalChunks = jobs.reduce((sum, j) => sum + Math.max(1, j.totalChunks), 0);
+  const doneChunks = jobs.reduce(
+    (sum, j) => sum + (j.status === "done" ? Math.max(1, j.totalChunks) : Math.min(j.nextIndex, Math.max(1, j.totalChunks))),
+    0,
+  );
+  const pct = totalJobs === 0 ? 0 : Math.round((doneChunks / Math.max(1, totalChunks)) * 100);
+  const duplicateKeys = findDuplicateSources(jobs);
+  const failed = failedMiningSummary(jobs, now);
+  return {
+    totalJobs,
+    doneJobs,
+    doneChunks,
+    totalChunks,
+    pct,
+    duplicateCount: duplicateKeys.size,
+    duplicateKeys,
+    ...failed,
+  };
+}
+
+export function isJobRetryable(job: MiningJob, now = Date.now()): boolean {
+  return (
+    job.status === "error" ||
+    job.status === "abandoned" ||
+    job.status === "paused_quota" ||
+    miningLeaseState(job.status, job.updatedAt, now) === "stale"
+  );
+}
+
+export function buildAssistantHandoffPrompt(job: MiningJob, lang: Lang = "en"): string {
+  const title = (job.sourceLabel || job.sourceUrl).slice(0, 120);
+  if (lang === "mn") return `"${title}" эх сурвалжаас олборлосон гол санаа, зарчим ба хэрэгжүүлэх алхмуудыг дүгнэнэ үү.`;
+  if (lang === "ko") return `"${title}"에서 마이닝한 핵심 인사이트와 실행 포인트를 요약해 주세요.`;
+  return `Summarize the key insights, principles, and actionable takeaways from "${title}".`;
+}
 
 export function failedMiningSummary(
   jobs: MiningJob[],
@@ -233,7 +359,12 @@ export function MiningMonitor({
   const { isAuthenticated, userId } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [showLog, setShowLog] = useState(false);
-  useEffect(() => setShowLog(false), [userId]);
+  const [pastPage, setPastPage] = useState(1);
+  const retryLockRef = useRef(false);
+  useEffect(() => {
+    setShowLog(false);
+    setPastPage(1);
+  }, [userId]);
   useEffect(() => setMounted(true), []);
   const fetchJobs = useServerFn(listMiningJobs);
   const setState = useServerFn(setMiningJobState);
@@ -270,21 +401,29 @@ export function MiningMonitor({
   });
 
   const retryFailed = useMutation({
-    mutationFn: async () => {
-      const res = await apiFetch("/api/mining/retry-failed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        retriedCount?: number;
-        error?: string;
-      };
-      if (!res.ok) throw new Error(data.error ?? t.retryError);
-      return data;
+    mutationFn: async (jobIds?: string[]) => {
+      if (retryLockRef.current) return { retriedCount: 0, skippedDuplicate: true };
+      retryLockRef.current = true;
+      try {
+        const res = await apiFetch("/api/mining/retry-failed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(jobIds?.length ? { jobIds } : {}),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          retriedCount?: number;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(data.error ?? t.retryError);
+        return data;
+      } finally {
+        retryLockRef.current = false;
+      }
     },
     onSuccess: (data) => {
-      toast.success(t.retriedToast(data.retriedCount ?? 0));
+      if (!("skippedDuplicate" in data && data.skippedDuplicate)) {
+        toast.success(t.retriedToast(data.retriedCount ?? 0));
+      }
       void qc.invalidateQueries({ queryKey: ["mining-jobs"] });
     },
     onError: (err) => {
@@ -292,19 +431,32 @@ export function MiningMonitor({
     },
   });
 
-  const failedSummary = useMemo(
-    () =>
-      mounted
-        ? failedMiningSummary(jobs)
-        : { failedCount: 0, stalledCount: 0, retryableCount: 0, reasons: [] },
+  const stats = useMemo(
+    () => (mounted ? summarizeMiningStats(jobs) : null),
     [jobs, mounted],
   );
 
-  const { live, past } = useMemo(() => {
+  const failedSummary = useMemo(
+    () =>
+      stats
+        ? {
+            failedCount: stats.failedCount,
+            stalledCount: stats.stalledCount,
+            retryableCount: stats.retryableCount,
+            reasons: stats.reasons,
+          }
+        : { failedCount: 0, stalledCount: 0, retryableCount: 0, reasons: [] },
+    [stats],
+  );
+
+  const { live, pastPagination } = useMemo(() => {
     const l = orderMiningQueue(jobs.filter((j) => LIVE.includes(j.status)));
-    const p = jobs.filter((j) => !LIVE.includes(j.status)).slice(0, 12);
-    return { live: l, past: p };
-  }, [jobs]);
+    const allPast = jobs.filter((j) => !LIVE.includes(j.status));
+    return {
+      live: l,
+      pastPagination: paginateMiningJobs(allPast, pastPage, MINING_HISTORY_PAGE_SIZE),
+    };
+  }, [jobs, pastPage]);
 
   const latestError = useMemo(
     () =>
@@ -326,6 +478,8 @@ export function MiningMonitor({
 
   const row = (job: MiningJob, controls: boolean) => {
     const pct = jobProgress(job);
+    const isDuplicate = Boolean(stats?.duplicateKeys.has(normalizeSourceKey(job.sourceUrl)));
+    const canRetryRow = !controls && mounted && isJobRetryable(job);
     const iconBtn =
       "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50";
     const when =
@@ -342,6 +496,11 @@ export function MiningMonitor({
           <p className="min-w-0 flex-1 truncate text-xs font-medium">
             {job.sourceLabel || job.sourceUrl}
           </p>
+          {isDuplicate ? (
+            <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+              {t.duplicateBadge}
+            </span>
+          ) : null}
           {job.status === "paused_quota" ? (
             <span className="shrink-0 text-[11px] text-amber-500">
               {when ? `⏳ ${when}` : pickCopy(STATUS_LABEL[job.status], lang)}
@@ -350,6 +509,33 @@ export function MiningMonitor({
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
             {job.nextIndex}/{job.totalChunks} · {pct}%
           </span>
+          {job.status === "done" ? (
+            <Link
+              to="/chats/assistant"
+              search={{ prompt: buildAssistantHandoffPrompt(job, lang) }}
+              className={iconBtn}
+              title={t.askAssistant}
+              aria-label={t.askAssistant}
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-primary" />
+            </Link>
+          ) : null}
+          {canRetryRow ? (
+            <button
+              type="button"
+              disabled={retryFailed.isPending}
+              onClick={() => retryFailed.mutate([job.id])}
+              className={iconBtn}
+              title={t.retryJob}
+              aria-label={t.retryJob}
+            >
+              {retryFailed.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              )}
+            </button>
+          ) : null}
           {job.sourceKind === "upload" ? (
             <button
               type="button"
@@ -491,6 +677,24 @@ export function MiningMonitor({
         <p className="text-sm text-muted-foreground">{t.none}</p>
       ) : null}
 
+      {mounted && stats && stats.totalJobs > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
+          <span className="font-medium text-foreground">
+            {t.statsProcessed(stats.doneChunks, stats.totalChunks, stats.pct)}
+          </span>
+          <span className="tabular-nums text-muted-foreground">
+            {t.statsSummary(stats.doneJobs, stats.totalJobs, stats.duplicateCount)}
+          </span>
+        </div>
+      ) : null}
+
+      {mounted && stats && stats.duplicateCount > 0 ? (
+        <p className="flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {t.duplicateWarning(stats.duplicateCount)}
+        </p>
+      ) : null}
+
       {mounted ? (
         <MiningMasterControls
           lang={lang}
@@ -503,6 +707,9 @@ export function MiningMonitor({
                 miningLeaseState(j.status, j.updatedAt) === "stale",
             ).length
           }
+          retryableCount={failedSummary.retryableCount}
+          retrying={retryFailed.isPending}
+          onRetryFailed={() => retryFailed.mutate(undefined)}
         />
       ) : null}
       {mounted && failedSummary.retryableCount > 0 ? (
@@ -519,7 +726,7 @@ export function MiningMonitor({
               size="sm"
               variant="outline"
               disabled={retryFailed.isPending}
-              onClick={() => retryFailed.mutate()}
+              onClick={() => retryFailed.mutate(undefined)}
               className="h-7 gap-1 border-destructive/40 px-2.5 text-xs text-destructive hover:bg-destructive/10"
             >
               {retryFailed.isPending ? (
@@ -601,10 +808,12 @@ export function MiningMonitor({
         </ul>
       ) : null}
 
-      {past.length > 0 ? (
+      {pastPagination.totalItems > 0 ? (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-medium text-muted-foreground">{t.finished}</h3>
+            <h3 className="text-sm font-medium text-muted-foreground">
+              {t.finished} ({pastPagination.totalItems})
+            </h3>
             <button
               type="button"
               disabled={wipe.isPending}
@@ -616,8 +825,39 @@ export function MiningMonitor({
           </div>
           <p className="text-xs text-muted-foreground">{t.kept}</p>
           <ul className="divide-y divide-border rounded-lg border border-border">
-            {past.map((j) => row(j, false))}
+            {pastPagination.items.map((j) => row(j, false))}
           </ul>
+          {pastPagination.totalPages > 1 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="tabular-nums">
+                {t.pageLabel(pastPagination.page, pastPagination.totalPages, pastPagination.totalItems)}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pastPagination.page <= 1}
+                  onClick={() => setPastPage((p) => Math.max(1, p - 1))}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  {t.prevPage}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pastPagination.page >= pastPagination.totalPages}
+                  onClick={() => setPastPage((p) => Math.min(pastPagination.totalPages, p + 1))}
+                  className="h-8 gap-1 px-2.5 text-xs"
+                >
+                  {t.nextPage}
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </section>

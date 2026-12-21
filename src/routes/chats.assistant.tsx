@@ -38,6 +38,14 @@ import { pickCopy, useLang } from "@/lib/i18n";
 import { Cpu } from "lucide-react";
 
 export const Route = createFileRoute("/chats/assistant")({
+  validateSearch: (search: Record<string, unknown>): { prompt?: string; mindId?: string } => ({
+    ...(typeof search["prompt"] === "string" && search["prompt"].trim()
+      ? { prompt: search["prompt"] }
+      : {}),
+    ...(typeof search["mindId"] === "string" && search["mindId"].trim()
+      ? { mindId: search["mindId"] }
+      : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Evermind Assistant — Evermind" },
@@ -62,6 +70,8 @@ function AssistantHubPage() {
   const { lang } = useLang();
   const t = pickCopy(ASSISTANT_HUB_COPY, lang);
   const { isAuthenticated, loading: authLoading, userId } = useAuth();
+  const searchParams = Route.useSearch();
+  const appliedHandoffRef = useRef(false);
 
   const [mode, setMode] = useState<"chat" | "task">("chat");
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
@@ -111,6 +121,23 @@ function AssistantHubPage() {
     window.addEventListener("evermind:ai-keys-changed", onKeys);
     return () => window.removeEventListener("evermind:ai-keys-changed", onKeys);
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (appliedHandoffRef.current) return;
+    const prefill = searchParams.prompt?.trim();
+    const targetMind = searchParams.mindId?.trim();
+    if (!prefill && !targetMind) return;
+    if (prefill && !input) {
+      setInput(prefill);
+      setMode("chat");
+    }
+    if (targetMind && availableMinds.some((m) => m.mindId === targetMind)) {
+      setSelectedMindIds((prev) => (prev.includes(targetMind) ? prev : [targetMind, ...prev].slice(0, MAX_ASSISTANT_MINDS)));
+    }
+    if (prefill || availableMinds.length > 0) {
+      appliedHandoffRef.current = true;
+    }
+  }, [searchParams.prompt, searchParams.mindId, availableMinds, input]);
 
   useEffect(() => {
     if (mode === "chat") {

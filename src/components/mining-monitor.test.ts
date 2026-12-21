@@ -1,6 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { MINING_MONITOR_COPY, failedMiningSummary } from "./mining-monitor";
+import {
+  MINING_MONITOR_COPY,
+  buildAssistantHandoffPrompt,
+  failedMiningSummary,
+  findDuplicateSources,
+  isJobRetryable,
+  paginateMiningJobs,
+  summarizeMiningStats,
+} from "./mining-monitor";
 import { MINING_LEASE_STALE_MS, type MiningJob } from "@/lib/mining-jobs";
 
 function makeJob(overrides: Partial<MiningJob>): MiningJob {
@@ -76,5 +84,42 @@ describe("mining-monitor", () => {
     assert.equal(summary.retryableCount, 3);
     assert.equal(summary.reasons.length, 3);
     assert.equal(summary.reasons[0]?.code, "503");
+  });
+
+  test("paginates 13+ past jobs, detects duplicate sources, checks retryability, and builds Assistant handoff prompts", () => {
+    const jobs = Array.from({ length: 15 }, (_, idx) =>
+      makeJob({
+        id: `job-${idx + 1}`,
+        sourceUrl: idx === 1 || idx === 2 ? "https://youtube.com/watch?v=dup/" : `https://youtube.com/watch?v=v${idx}`,
+        sourceLabel: `Lecture ${idx + 1}`,
+        status: idx === 14 ? "error" : "done",
+        nextIndex: idx === 14 ? 1 : 2,
+        totalChunks: 2,
+      }),
+    );
+
+    const page1 = paginateMiningJobs(jobs, 1, 12);
+    assert.equal(page1.items.length, 12);
+    assert.equal(page1.page, 1);
+    assert.equal(page1.totalPages, 2);
+    assert.equal(page1.totalItems, 15);
+
+    const page2 = paginateMiningJobs(jobs, 2, 12);
+    assert.equal(page2.items.length, 3);
+    assert.equal(page2.items[2]?.id, "job-15");
+
+    const dupes = findDuplicateSources(jobs);
+    assert.equal(dupes.has("https://youtube.com/watch?v=dup"), true);
+
+    const stats = summarizeMiningStats(jobs);
+    assert.equal(stats.totalJobs, 15);
+    assert.equal(stats.doneJobs, 14);
+    assert.equal(stats.doneChunks, 29);
+    assert.equal(stats.totalChunks, 30);
+    assert.equal(stats.duplicateCount, 1);
+
+    assert.equal(isJobRetryable(jobs[14]!), true);
+    assert.equal(isJobRetryable(jobs[0]!), false);
+    assert.match(buildAssistantHandoffPrompt(jobs[0]!, "mn"), /Lecture 1/);
   });
 });

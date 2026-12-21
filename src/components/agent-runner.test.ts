@@ -5,10 +5,12 @@ import {
   AGENT_RUNNER_COPY,
   canCancelRun,
   canRerunStatus,
+  loadAgentRunnerInitialState,
   playbookGoal,
   runStatusLabel,
   runStatusTone,
   stepSummaryText,
+  summarizeToolExecutions,
   type PlaybookId,
 } from "./agent-runner";
 
@@ -115,5 +117,74 @@ describe("agent-runner", () => {
     assert.equal(canRerunStatus("completed"), true);
     assert.equal(canRerunStatus("failed"), true);
     assert.equal(canRerunStatus("waiting_approval"), true);
+  });
+
+  test("isolates offline connector failures so run history remains usable and summarizes tool history", async () => {
+    const mockRun = {
+      id: "r1",
+      operatorMindId: "m1",
+      goal: "Check vault",
+      connectorIds: [],
+      status: "completed" as const,
+      currentStep: 2,
+      maxSteps: 6,
+      pendingApproval: null,
+      finalAnswer: "Done",
+      errorMessage: null,
+      createdAt: "2026-12-21T00:00:00Z",
+      updatedAt: "2026-12-21T00:01:00Z",
+    };
+
+    const offlineConnectorsResult = await loadAgentRunnerInitialState(async (path) => {
+      if (path === "/api/connectors") throw new Error("Network down");
+      return Response.json({ runs: [mockRun] });
+    });
+    assert.equal(offlineConnectorsResult.connectors.length, 0);
+    assert.ok(offlineConnectorsResult.connectorsError);
+    assert.equal(offlineConnectorsResult.runsError, null);
+    assert.equal(offlineConnectorsResult.runs.length, 1);
+
+    const failedRunsResult = await loadAgentRunnerInitialState(async (path) => {
+      if (path === "/api/agent-run") return Response.json({ error: "DB busy" }, { status: 503 });
+      return Response.json({
+        connectors: [{ id: "c1", name: "Notion", enabled: true }],
+      });
+    });
+    assert.equal(failedRunsResult.connectors.length, 1);
+    assert.equal(failedRunsResult.connectorsError, null);
+    assert.match(failedRunsResult.runsError ?? "", /DB busy/);
+
+    const tools = summarizeToolExecutions([
+      {
+        id: "s1",
+        runId: "r1",
+        stepIndex: 0,
+        kind: "plan",
+        connectorId: null,
+        toolName: null,
+        inputJson: null,
+        outputJson: { thought: "Think" },
+        status: "ok",
+        durationMs: null,
+        createdAt: "2026-12-21T00:00:00Z",
+      },
+      {
+        id: "s2",
+        runId: "r1",
+        stepIndex: 1,
+        kind: "tool_result",
+        connectorId: "c1",
+        toolName: "notion.search",
+        inputJson: {},
+        outputJson: { error: "429 Rate limited" },
+        status: "error",
+        durationMs: 312,
+        createdAt: "2026-12-21T00:00:01Z",
+      },
+    ]);
+    assert.equal(tools.length, 1);
+    assert.equal(tools[0]?.toolName, "notion.search");
+    assert.equal(tools[0]?.durationMs, 312);
+    assert.equal(tools[0]?.error, "429 Rate limited");
   });
 });

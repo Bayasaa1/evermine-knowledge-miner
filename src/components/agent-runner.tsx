@@ -15,6 +15,7 @@ import {
   Loader2,
   Play,
   Plug,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Sparkles,
@@ -28,6 +29,7 @@ import { apiFetch } from "@/lib/api-fetch";
 import { pickCopy, useLang, type Lang } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { OperatorMindSelector, useOperatorMind } from "@/components/chat/operator-mind-selector";
+import { deriveConnectorHealth } from "@/components/connectors-hub";
 
 export const AGENT_RUNNER_COPY = {
   en: {
@@ -61,6 +63,13 @@ export const AGENT_RUNNER_COPY = {
     guidedBy: (n: number) => `Guided by ${n} Mind${n === 1 ? "" : "s"}`,
     autoRunTag: "Auto-Run",
     autoRunConnectors: "Auto-Run Connectors",
+    retry: "Retry",
+    connectorsLoadFailed: "Connectors offline or unreachable",
+    runsLoadFailed: "Could not load run history",
+    liveProgress: "Live step progress",
+    stepProgress: (done: number, total: number) => `Step ${done} of ${total}`,
+    toolHistory: "Tool execution history",
+    noToolCalls: "No external or vault tool calls recorded yet.",
     playbooksTitle: "Quick Playbooks (1-click)",
     playbooks: {
       execute_with_minds: "Apply Mind framework to my tools",
@@ -121,6 +130,13 @@ export const AGENT_RUNNER_COPY = {
     guidedBy: (n: number) => `${n} Mind-аар удирдуулж байна`,
     autoRunTag: "Auto-Run",
     autoRunConnectors: "Auto-Run Холбогчид",
+    retry: "Дахин оролдох",
+    connectorsLoadFailed: "Холбогчид түр оффлайн эсвэл уншигдсангүй",
+    runsLoadFailed: "Ажиллагааны түүхийг ачаалж чадсангүй",
+    liveProgress: "Шууд гүйцэтгэлийн явц",
+    stepProgress: (done: number, total: number) => `${done} / ${total} алхам`,
+    toolHistory: "Хэрэгсэл гүйцэтгэлийн түүх",
+    noToolCalls: "Одоогоор дуудагдсан хэрэгсэл алга.",
     playbooksTitle: "Түргэн загварууд (1 дарж эхлүүлэх)",
     playbooks: {
       execute_with_minds: "Сонгосон Mind-аар хэрэгсэл дээр ажиллах",
@@ -181,6 +197,13 @@ export const AGENT_RUNNER_COPY = {
     guidedBy: (n: number) => `마인드 ${n}개 가이드 활성`,
     autoRunTag: "자동 실행",
     autoRunConnectors: "자동 실행 커넥터",
+    retry: "다시 시도",
+    connectorsLoadFailed: "커넥터가 오프라인이거나 응답하지 않습니다",
+    runsLoadFailed: "실행 기록을 불러오지 못했습니다",
+    liveProgress: "실시간 단계 진행률",
+    stepProgress: (done: number, total: number) => `${done} / ${total}단계`,
+    toolHistory: "도구 실행 기록",
+    noToolCalls: "기록된 도구 호출이 아직 없습니다.",
     playbooksTitle: "빠른 플레이북 (원클릭)",
     playbooks: {
       execute_with_minds: "마인드 프레임워크로 연결 도구 실행",
@@ -314,6 +337,92 @@ export function stepSummaryText(step: AgentStepView): string {
   return step.kind;
 }
 
+export type ToolExecutionEntry = {
+  id: string;
+  stepIndex: number;
+  toolName: string;
+  status: AgentStepView["status"];
+  durationMs: number | null;
+  error: string | null;
+};
+
+export function summarizeToolExecutions(steps: AgentStepView[]): ToolExecutionEntry[] {
+  const rows: ToolExecutionEntry[] = [];
+  for (const s of steps) {
+    if (s.kind !== "tool_result" && s.kind !== "approval_request" && s.kind !== "error") continue;
+    if (!s.toolName && s.kind !== "error") continue;
+    const out =
+      s.outputJson && typeof s.outputJson === "object" && !Array.isArray(s.outputJson)
+        ? (s.outputJson as Record<string, unknown>)
+        : null;
+    const rawErr =
+      out && typeof out["error"] === "string"
+        ? out["error"]
+        : out && typeof out["message"] === "string" && s.status === "error"
+          ? out["message"]
+          : null;
+    rows.push({
+      id: s.id,
+      stepIndex: s.stepIndex,
+      toolName: s.toolName ?? "agent",
+      status: s.status,
+      durationMs: s.durationMs,
+      error: rawErr,
+    });
+  }
+  return rows;
+}
+
+export type PartialAgentLoadResult = {
+  connectors: ConnectorView[];
+  connectorsError: string | null;
+  runs: AgentRunView[];
+  runsError: string | null;
+};
+
+/** Loads connectors and run history independently so one failing never hides the other. */
+export async function loadAgentRunnerInitialState(
+  fetcher: (path: string) => Promise<Response> = apiFetch,
+  copy: { connectorsLoadFailed: string; runsLoadFailed: string } = AGENT_RUNNER_COPY.en,
+): Promise<PartialAgentLoadResult> {
+  const [connRes, runsRes] = await Promise.allSettled([
+    fetcher("/api/connectors"),
+    fetcher("/api/agent-run"),
+  ]);
+
+  let connectors: ConnectorView[] = [];
+  let connectorsError: string | null = null;
+  if (connRes.status === "fulfilled") {
+    if (connRes.value.ok) {
+      const cData = (await connRes.value.json().catch(() => ({}))) as {
+        connectors?: ConnectorView[];
+      };
+      connectors = (cData.connectors ?? []).filter((c) => c.enabled);
+    } else {
+      const errData = (await connRes.value.json().catch(() => ({}))) as { error?: string };
+      connectorsError = errData.error ?? `${copy.connectorsLoadFailed} (${connRes.value.status})`;
+    }
+  } else {
+    connectorsError = copy.connectorsLoadFailed;
+  }
+
+  let runs: AgentRunView[] = [];
+  let runsError: string | null = null;
+  if (runsRes.status === "fulfilled") {
+    if (runsRes.value.ok) {
+      const rData = (await runsRes.value.json().catch(() => ({}))) as { runs?: AgentRunView[] };
+      runs = rData.runs ?? [];
+    } else {
+      const errData = (await runsRes.value.json().catch(() => ({}))) as { error?: string };
+      runsError = errData.error ?? `${copy.runsLoadFailed} (${runsRes.value.status})`;
+    }
+  } else {
+    runsError = copy.runsLoadFailed;
+  }
+
+  return { connectors, connectorsError, runs, runsError };
+}
+
 export function AgentRunner({
   operatorMindId,
   providerId,
@@ -333,9 +442,13 @@ export function AgentRunner({
   const activeOperatorId = operatorMindId ?? localOperator.id;
 
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
+  const [connectorsError, setConnectorsError] = useState<string | null>(null);
+  const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [goal, setGoal] = useState("");
   const [runs, setRuns] = useState<AgentRunView[]>([]);
+  const [runsError, setRunsError] = useState<string | null>(null);
+  const [runsLoading, setRunsLoading] = useState(false);
   const [activeRun, setActiveRun] = useState<AgentRunView | null>(null);
   const [steps, setSteps] = useState<AgentStepView[]>([]);
   const [busy, setBusy] = useState(false);
@@ -345,32 +458,68 @@ export function AgentRunner({
   const [timelineOpen, setTimelineOpen] = useState(true);
   const [copiedAnswer, setCopiedAnswer] = useState(false);
 
-  const loadInitial = useCallback(async () => {
+  const loadConnectors = useCallback(async () => {
+    setConnectorsLoading(true);
+    setConnectorsError(null);
     try {
-      const [connRes, runsRes] = await Promise.all([
-        apiFetch("/api/connectors"),
-        apiFetch("/api/agent-run"),
-      ]);
-      if (connRes.ok) {
-        const cData = (await connRes.json().catch(() => ({}))) as {
-          connectors?: ConnectorView[];
-        };
-        const enabled = (cData.connectors ?? []).filter((c) => c.enabled);
-        setConnectors(enabled);
-        setSelectedIds((prev) =>
-          prev.length
-            ? prev.filter((id) => enabled.some((c) => c.id === id))
-            : enabled.map((c) => c.id),
-        );
+      const res = await apiFetch("/api/connectors");
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `${t.connectorsLoadFailed} (${res.status})`);
       }
-      if (runsRes.ok) {
-        const rData = (await runsRes.json().catch(() => ({}))) as { runs?: AgentRunView[] };
-        setRuns(rData.runs ?? []);
-      }
-    } catch {
-      // handled on user action
+      const cData = (await res.json().catch(() => ({}))) as {
+        connectors?: ConnectorView[];
+      };
+      const enabled = (cData.connectors ?? []).filter((c) => c.enabled);
+      setConnectors(enabled);
+      setSelectedIds((prev) =>
+        prev.length
+          ? prev.filter((id) => enabled.some((c) => c.id === id))
+          : enabled.map((c) => c.id),
+      );
+    } catch (err) {
+      setConnectorsError(err instanceof Error ? err.message : t.connectorsLoadFailed);
+    } finally {
+      setConnectorsLoading(false);
     }
-  }, []);
+  }, [t.connectorsLoadFailed]);
+
+  const loadRuns = useCallback(async () => {
+    setRunsLoading(true);
+    setRunsError(null);
+    try {
+      const res = await apiFetch("/api/agent-run");
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error ?? `${t.runsLoadFailed} (${res.status})`);
+      }
+      const rData = (await res.json().catch(() => ({}))) as { runs?: AgentRunView[] };
+      setRuns(rData.runs ?? []);
+    } catch (err) {
+      setRunsError(err instanceof Error ? err.message : t.runsLoadFailed);
+    } finally {
+      setRunsLoading(false);
+    }
+  }, [t.runsLoadFailed]);
+
+  const loadInitial = useCallback(async () => {
+    setConnectorsLoading(true);
+    setRunsLoading(true);
+    const res = await loadAgentRunnerInitialState(apiFetch, t);
+    setConnectors(res.connectors);
+    setConnectorsError(res.connectorsError);
+    if (!res.connectorsError) {
+      setSelectedIds((prev) =>
+        prev.length
+          ? prev.filter((id) => res.connectors.some((c) => c.id === id))
+          : res.connectors.map((c) => c.id),
+      );
+    }
+    setRuns(res.runs);
+    setRunsError(res.runsError);
+    setConnectorsLoading(false);
+    setRunsLoading(false);
+  }, [t]);
 
   useEffect(() => {
     void loadInitial();
@@ -526,10 +675,14 @@ export function AgentRunner({
             >
               <History className="size-3" />
               {t.history}
-              {runs.length > 0 && (
-                <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums text-foreground">
-                  {runs.length}
-                </span>
+              {runsError ? (
+                <AlertTriangle className="size-3 text-destructive" />
+              ) : (
+                runs.length > 0 && (
+                  <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums text-foreground">
+                    {runs.length}
+                  </span>
+                )
               )}
             </button>
             <Link
@@ -556,7 +709,25 @@ export function AgentRunner({
                 <X className="size-3.5" />
               </button>
             </div>
-            {runs.length === 0 ? (
+            {runsLoading ? (
+              <div className="flex items-center justify-center py-3 text-[11px] text-muted-foreground">
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+              </div>
+            ) : runsError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/35 bg-destructive/10 p-2 text-[11px]">
+                <span className="text-destructive">{runsError}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void loadRuns()}
+                  className="h-7 gap-1 px-2 text-[10px]"
+                >
+                  <RefreshCw className="size-3" />
+                  {t.retry}
+                </Button>
+              </div>
+            ) : runs.length === 0 ? (
               <p className="py-2 text-center text-[11px] text-muted-foreground">{t.noRuns}</p>
             ) : (
               <div className="max-h-56 space-y-1 overflow-y-auto">
@@ -687,11 +858,13 @@ export function AgentRunner({
             </span>
             {connectors.map((c) => {
               const selected = selectedIds.includes(c.id);
+              const health = deriveConnectorHealth(c, lang);
               return (
                 <button
                   key={c.id}
                   type="button"
                   disabled={busy}
+                  title={c.lastError ?? health.label}
                   onClick={() => toggleConnector(c.id)}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
                     selected
@@ -701,6 +874,19 @@ export function AgentRunner({
                 >
                   <Plug className="size-3" />
                   {c.name}
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                      health.tone === "ok"
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : health.tone === "warn"
+                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          : health.tone === "error"
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {health.label}
+                  </span>
                   {c.autoApprove && (
                     <span className="rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-600 dark:text-amber-400">
                       {t.autoRunTag}
@@ -710,6 +896,29 @@ export function AgentRunner({
               );
             })}
           </div>
+          {connectorsError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/35 bg-destructive/10 px-2.5 py-1.5 text-[11px]">
+              <span className="flex items-center gap-1.5 text-destructive">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                {connectorsError}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={connectorsLoading}
+                onClick={() => void loadConnectors()}
+                className="h-7 gap-1 px-2 text-[10px]"
+              >
+                {connectorsLoading ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                {t.retry}
+              </Button>
+            </div>
+          )}
           {connectors.some((c) => c.autoApprove && selectedIds.includes(c.id)) && (
             <p className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
               <Sparkles className="size-2.5" />
@@ -777,7 +986,7 @@ export function AgentRunner({
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-foreground">{activeRun.goal}</p>
               <p className="text-[11px] text-muted-foreground">
-                {activeRun.currentStep}/{activeRun.maxSteps} ·{" "}
+                {t.stepProgress(activeRun.currentStep, activeRun.maxSteps)} ·{" "}
                 <span className="font-medium">{runStatusLabel(activeRun.status, lang)}</span>
               </p>
             </div>
@@ -809,6 +1018,36 @@ export function AgentRunner({
               )}
             </div>
           </div>
+
+          {(busy || activeRun.status === "running" || activeRun.status === "queued") && (
+            <div className="space-y-1 rounded-lg border border-primary/25 bg-primary/5 p-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-medium text-primary">
+                  <Loader2 className="size-3 animate-spin" />
+                  {t.liveProgress}
+                </span>
+                <span className="tabular-nums text-muted-foreground">
+                  {t.stepProgress(activeRun.currentStep, activeRun.maxSteps)}
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-primary/15">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        10,
+                        Math.round(
+                          (activeRun.currentStep / Math.max(1, activeRun.maxSteps)) * 100,
+                        ),
+                      ),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {activeRun.status === "waiting_approval" && activeRun.pendingApproval && (
             <div className="space-y-2 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3">
@@ -916,6 +1155,54 @@ export function AgentRunner({
               <p className="break-words">{activeRun.errorMessage}</p>
             </div>
           )}
+
+          {(() => {
+            const toolRows = summarizeToolExecutions(steps);
+            if (toolRows.length === 0) return null;
+            return (
+              <div className="space-y-1.5 rounded-xl border border-border/70 bg-background/60 p-2.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
+                  <Wrench className="size-3 text-primary" />
+                  {t.toolHistory}
+                </p>
+                <div className="space-y-1">
+                  {toolRows.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card px-2 py-1 text-[11px]"
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="font-mono text-[10px] text-foreground">
+                          #{entry.stepIndex + 1} {entry.toolName}
+                        </span>
+                        {entry.error && (
+                          <span className="truncate text-[10px] text-destructive" title={entry.error}>
+                            · {entry.error}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5 text-[10px]">
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 ${
+                            entry.status === "error" || entry.status === "rejected"
+                              ? "bg-destructive/10 text-destructive"
+                              : entry.status === "pending"
+                                ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          }`}
+                        >
+                          {entry.status}
+                        </span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {typeof entry.durationMs === "number" ? `${entry.durationMs}ms` : "—"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {steps.length > 0 && (
             <div className="space-y-1.5">

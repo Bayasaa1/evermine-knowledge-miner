@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   CheckCircle2,
   Globe,
   KeyRound,
@@ -127,8 +128,12 @@ export const CONNECTOR_COPY = {
     readOnly: "Read-only",
     approvalNeeded: "Approval required",
     statusOk: "Connected",
+    statusDegraded: "Degraded",
+    statusOffline: "Offline",
     statusError: "Error",
     statusUntested: "Untested",
+    retry: "Retry",
+    loadFailed: "Could not load connectors.",
     empty: "No external connectors yet. Add an MCP server or Webhook to extend Evermind.",
     deleteTitle: "Remove connector?",
     deleteDesc: "This removes the connector and its saved server token.",
@@ -212,8 +217,12 @@ export const CONNECTOR_COPY = {
     readOnly: "Зөвхөн унших",
     approvalNeeded: "Зөвшөөрөл шаардана",
     statusOk: "Холбогдсон",
+    statusDegraded: "Хязгаарлагдсан",
+    statusOffline: "Оффлайн",
     statusError: "Алдаа",
     statusUntested: "Шалгаагүй",
+    retry: "Дахин оролдох",
+    loadFailed: "Холбогчдыг ачаалж чадсангүй.",
     empty:
       "Одоогоор гадаад холбогч алга. Evermind-ийг өргөтгөхийн тулд MCP эсвэл Webhook нэмнэ үү.",
     deleteTitle: "Холбогчийг устгах уу?",
@@ -297,8 +306,12 @@ export const CONNECTOR_COPY = {
     readOnly: "읽기 전용",
     approvalNeeded: "승인 필요",
     statusOk: "연결됨",
+    statusDegraded: "성능 저하",
+    statusOffline: "오프라인",
     statusError: "오류",
     statusUntested: "미확인",
+    retry: "다시 시도",
+    loadFailed: "커넥터를 불러오지 못했습니다.",
     empty: "연결된 외부 커넥터가 없습니다. MCP 서버나 웹훅을 추가하세요.",
     deleteTitle: "커넥터를 삭제할까요?",
     deleteDesc: "커넥터와 저장된 서버 토큰이 삭제됩니다.",
@@ -399,6 +412,43 @@ export function buildConnectorPayload(draft: ConnectorDraft, editingId?: string 
   };
 }
 
+export type ConnectorDerivedState = "connected" | "degraded" | "offline" | "untested";
+
+export function deriveConnectorHealth(
+  c: Pick<ConnectorView, "lastStatus"> &
+    Partial<Pick<ConnectorView, "enabled" | "lastError" | "kind" | "allowedTools" | "lastTestedAt">>,
+  lang: Lang = "en",
+  errorCode?: ConnectorErrorCode,
+): { state: ConnectorDerivedState; label: string; tone: "ok" | "warn" | "error" | "muted" } {
+  const t = pickCopy(CONNECTOR_COPY, lang);
+  if (c.enabled === false) {
+    return { state: "offline", label: t.statusOffline, tone: "muted" };
+  }
+  if (c.lastStatus === "error") {
+    const isDegraded =
+      errorCode === "TIMEOUT" ||
+      errorCode === "RATE_LIMITED" ||
+      errorCode === "AUTH_FAILED" ||
+      errorCode === "MCP_ERROR" ||
+      /timeout|timed out|rate|429|401|403|5\d\d|degraded|http_error/i.test(c.lastError ?? "");
+    return isDegraded
+      ? { state: "degraded", label: t.statusDegraded, tone: "warn" }
+      : { state: "offline", label: t.statusOffline, tone: "error" };
+  }
+  if (c.lastStatus === "ok") {
+    if (
+      c.kind === "mcp_server" &&
+      c.lastTestedAt &&
+      Array.isArray(c.allowedTools) &&
+      c.allowedTools.length === 0
+    ) {
+      return { state: "degraded", label: t.statusDegraded, tone: "warn" };
+    }
+    return { state: "connected", label: t.statusOk, tone: "ok" };
+  }
+  return { state: "untested", label: t.statusUntested, tone: "muted" };
+}
+
 export function formatConnectorStatus(
   c: Pick<ConnectorView, "lastStatus">,
   lang: Lang = "en",
@@ -407,6 +457,17 @@ export function formatConnectorStatus(
   if (c.lastStatus === "ok") return { label: t.statusOk, tone: "ok" };
   if (c.lastStatus === "error") return { label: t.statusError, tone: "error" };
   return { label: t.statusUntested, tone: "muted" };
+}
+
+/** Prevents duplicate concurrent writes on rapid clicks or double submissions. */
+export function claimWriteLock(locks: Set<string>, key: string): boolean {
+  if (locks.has(key)) return false;
+  locks.add(key);
+  return true;
+}
+
+export function releaseWriteLock(locks: Set<string>, key: string): void {
+  locks.delete(key);
 }
 
 export function isHmacDraft(
@@ -454,13 +515,17 @@ export function ConnectorsHub() {
   const t = pickCopy(CONNECTOR_COPY, lang);
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingHasSecret, setEditingHasSecret] = useState(false);
   const [editingMask, setEditingMask] = useState<string | null>(null);
   const [draft, setDraft] = useState<ConnectorDraft>(EMPTY_CONNECTOR_DRAFT);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+  const writeLocksRef = useRef<Set<string>>(new Set());
   const [activePresetId, setActivePresetId] = useState<ConnectorPresetId | null>(null);
   const [urlPh, setUrlPh] = useState<string | null>(null);
   const [diagById, setDiagById] = useState<Record<string, ConnectorDiagnosticResult>>({});
@@ -468,20 +533,23 @@ export function ConnectorsHub() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiFetch("/api/connectors");
       const data = (await res.json().catch(() => ({}))) as {
         connectors?: ConnectorView[];
         error?: string;
       };
-      if (!res.ok) throw new Error(data.error ?? "Failed to load connectors");
+      if (!res.ok) throw new Error(data.error ?? t.loadFailed);
       setConnectors(data.connectors ?? []);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to load connectors");
+      const msg = err instanceof Error ? err.message : t.loadFailed;
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t.loadFailed]);
 
   useEffect(() => {
     void load();
@@ -526,11 +594,13 @@ export function ConnectorsHub() {
   };
 
   const save = async () => {
+    const lockKey = editingId ? `save:${editingId}` : "save:create";
     const validationErr = validateConnectorDraft(draft, lang);
     if (validationErr) {
       toast.error(validationErr);
       return;
     }
+    if (!claimWriteLock(writeLocksRef.current, lockKey)) return;
     setSaving(true);
     try {
       const payload = buildConnectorPayload(draft, editingId);
@@ -554,11 +624,15 @@ export function ConnectorsHub() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save connector");
     } finally {
+      releaseWriteLock(writeLocksRef.current, lockKey);
       setSaving(false);
     }
   };
 
   const toggle = async (c: ConnectorView, enabled: boolean) => {
+    const lockKey = `toggle:${c.id}`;
+    if (!claimWriteLock(writeLocksRef.current, lockKey)) return;
+    setBusyIds((prev) => ({ ...prev, [c.id]: true }));
     try {
       const res = await apiFetch("/api/connectors", {
         method: "POST",
@@ -573,10 +647,16 @@ export function ConnectorsHub() {
       setConnectors((prev) => prev.map((x) => (x.id === c.id ? data.connector! : x)));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update connector");
+    } finally {
+      releaseWriteLock(writeLocksRef.current, lockKey);
+      setBusyIds((prev) => ({ ...prev, [c.id]: false }));
     }
   };
 
   const toggleAutoApprove = async (c: ConnectorView, autoApprove: boolean) => {
+    const lockKey = `auto:${c.id}`;
+    if (!claimWriteLock(writeLocksRef.current, lockKey)) return;
+    setBusyIds((prev) => ({ ...prev, [c.id]: true }));
     try {
       const res = await apiFetch("/api/connectors", {
         method: "POST",
@@ -592,10 +672,15 @@ export function ConnectorsHub() {
       toast.success(t.autoRunUpdatedToast);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to update connector");
+    } finally {
+      releaseWriteLock(writeLocksRef.current, lockKey);
+      setBusyIds((prev) => ({ ...prev, [c.id]: false }));
     }
   };
 
   const runTest = async (c: ConnectorView) => {
+    const lockKey = `test:${c.id}`;
+    if (!claimWriteLock(writeLocksRef.current, lockKey)) return;
     setTestingId(c.id);
     try {
       const res = await apiFetch("/api/connectors/test", {
@@ -633,12 +718,16 @@ export function ConnectorsHub() {
         err instanceof Error ? err.message : formatDiagnosticError(undefined, undefined, lang),
       );
     } finally {
+      releaseWriteLock(writeLocksRef.current, `test:${c.id}`);
       setTestingId(null);
     }
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const lockKey = `delete:${deleteTarget.id}`;
+    if (!claimWriteLock(writeLocksRef.current, lockKey)) return;
+    setDeleting(true);
     try {
       const res = await apiFetch("/api/connectors", {
         method: "POST",
@@ -652,6 +741,9 @@ export function ConnectorsHub() {
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove connector");
+    } finally {
+      releaseWriteLock(writeLocksRef.current, lockKey);
+      setDeleting(false);
     }
   };
 
@@ -896,6 +988,17 @@ export function ConnectorsHub() {
         <div className="flex items-center justify-center rounded-xl border border-border bg-card py-10 text-xs text-muted-foreground">
           <Loader2 className="mr-2 size-4 animate-spin" />
         </div>
+      ) : loadError ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs">
+          <span className="flex items-center gap-2 text-destructive">
+            <AlertTriangle className="size-4 shrink-0" />
+            {loadError}
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={() => void load()} className="gap-1.5">
+            <RefreshCw className="size-3.5" />
+            {t.retry}
+          </Button>
+        </div>
       ) : connectors.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card/50 p-6 text-center text-xs text-muted-foreground">
           {t.empty}
@@ -903,8 +1006,9 @@ export function ConnectorsHub() {
       ) : (
         <div className="space-y-3">
           {connectors.map((c) => {
-            const st = formatConnectorStatus(c, lang);
             const diag = diagById[c.id];
+            const st = deriveConnectorHealth(c, lang, diag?.errorCode);
+            const rowBusy = Boolean(busyIds[c.id]);
             const hmacMode =
               c.kind === "webhook" &&
               c.authType === "header" &&
@@ -926,12 +1030,15 @@ export function ConnectorsHub() {
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                             st.tone === "ok"
                               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                              : st.tone === "error"
-                                ? "bg-destructive/10 text-destructive"
-                                : "bg-muted text-muted-foreground"
+                              : st.tone === "warn"
+                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                : st.tone === "error"
+                                  ? "bg-destructive/10 text-destructive"
+                                  : "bg-muted text-muted-foreground"
                           }`}
                         >
                           {st.tone === "ok" && <CheckCircle2 className="size-3" />}
+                          {st.tone === "warn" && <AlertTriangle className="size-3" />}
                           {st.tone === "error" && <XCircle className="size-3" />}
                           {st.label}
                           {diag ? ` · ${diag.latencyMs}ms` : ""}
@@ -975,6 +1082,7 @@ export function ConnectorsHub() {
                   </div>
                   <Switch
                     checked={c.enabled}
+                    disabled={rowBusy}
                     onCheckedChange={(checked) => void toggle(c, checked)}
                     aria-label={c.name}
                   />
@@ -1008,9 +1116,10 @@ export function ConnectorsHub() {
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
                   <button
                     type="button"
+                    disabled={rowBusy}
                     onClick={() => void toggleAutoApprove(c, !c.autoApprove)}
                     title={t.execModeHint}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
                       c.autoApprove
                         ? "border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
                         : "border-border bg-background text-muted-foreground hover:text-foreground"
@@ -1076,6 +1185,7 @@ export function ConnectorsHub() {
           <AlertDialogFooter>
             <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => void confirmDelete()}
             >
