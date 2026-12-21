@@ -18,3 +18,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Added four command modes, persistent lessons and typed agent action rules.
 - Added credential, method guard and RLS checks, browser QA and release status.
 - Verified production health and both mobile layouts with zero page errors or 5xx responses.
+
+## v-20261221-0342-private-qa
+
+- UTC 2026-12-21T03:43:49.578Z
+- Commit d65a0a784db4f9c04a3afe156eaf16b6560d951e
+- Deployment https://2d5410e7.evermind.pages.dev
+- Aligned incomplete consent requests and gated email submission on hydration.
+- Verified 51 table projections, authenticated API reads, signed playback and cleanup. Catalog audit pending.

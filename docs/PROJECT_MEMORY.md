@@ -43,3 +43,9 @@ Read docs/LESSONS_LEARNED.md with the memory and release log before work. [CHAT]
 - npm run version:status prints branch, annotated tag, last five receipts and live database health. Use Node 24 with Chromium available. No new credentials are required.
 
 Typecheck, production build, 660 Bun tests, scoped lint, security scan and both live commands passed. Node scripts reported eight passes and one optional local database integration skip because TEST_LOCAL_POSTGRES was unset. No production schema or user data changes.
+
+## Private QA — 2026-12-21 UTC
+
+Release d65a0a78 verified on evermind.pages.dev. CRON_SECRET now exists as a protected production binding. No schedule was started. Missing, blank or duplicate authorization IDs receive 404 at the consent entry. A populated ID still reaches the consent application. The login submit button stays disabled until hydration.
+
+The opt-in scripts/private-qa.mjs ran inside a SHA-scoped Pages build. The original build command was restored and checked. Keep this test outside HTTP routes and ordinary builds. It requires explicit authorization for temporary account and object creation and cleanup. The test confirmed 51 live table projections from 537 typed columns including eight restricted tables, confirmed email/password Auth and session identity, GET access to agent-run, assistant-chat and connectors, and private user_media playback in Chromium on the Pages origin. Upload used the admin import role and signing used the owner's session. Both temporary accounts and objects from two attempts were removed. The latest run passed. Raw catalog reconciliation of RPCs, triggers and policies remains blocked by a rejected Management API credential. No schema writes were made.

@@ -205,3 +205,7 @@ Shared responsive dock and account links in src/lib/app-nav.ts. Settings redirec
 ## 2026-12-20 · Super-Lovable v2
 
 Read the leading v2 section in AGENTS.md and docs/LESSONS_LEARNED.md first. Release 81ae93d3 passed SHA-pinned live QA and both mobile profiles. Use npm run version:status for the canonical version. The receipt commit skips deployment.
+
+## 2026-12-21 · Private QA
+
+d65a0a78 passed real temporary-user and signed WebM playback tests. Cleanup verified. See the release log and memory for scope. Catalog comparison still needs SUPABASE_ACCESS_TOKEN through secure environment injection. Do not replay migration histories.

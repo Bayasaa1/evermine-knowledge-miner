@@ -20,3 +20,9 @@ Append dated evidence, root cause and prevention after non-trivial fixes. Never 
 
 - A first scanner treated short synthetic provider and JWT examples as credentials. Check format and decoded JWT role in memory, retain coverage for realistic synthetic inputs and never echo matched content. Test files stay in scope.
 - The assistant chat route shares an authenticated handler factory across three methods. Check each method and its enforced early return. A file-level search for an auth import cannot protect an additional unguarded method.
+
+## 2026-12-21 — Consent and private QA
+
+- Missing consent query input became an empty authorization ID during router normalization, causing a 307 before the client-only guard ran. Validate before SSR routing and test absent, blank, repeated and populated IDs.
+- A visible server-rendered form could accept interaction before React attached the login handler. A first browser attempt timed out despite successful Auth API login. Gate submit on hydration, wait for the enabled button and verify the returned identity. Test signed playback independently of login page navigation. Always verify fixture deletion in the cleanup path.
+- A successful zero-row projection checks selectable column names. It cannot prove equality of database routines, triggers or authorization policies. Keep those checks separate.
