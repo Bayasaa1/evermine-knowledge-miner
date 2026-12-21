@@ -221,3 +221,7 @@ Read the cost policy before dispatch. The release passed both live gates. Provid
 ## 2026-12-21 — Phase 1
 
 EV-001 through EV-003 verified within the scope in PROJECT_MEMORY. Worker credentials unavailable. Phase 2 remains planned.
+
+## 2026-12-21 — Phase 2
+
+EV-004 through EV-006 implemented, built, tested (`v-20261221-0443-evermind-v2-phase2`, commit `caa2fec9`), and live-verified on `https://evermind.pages.dev`. External Claude API key remained unconfigured in `.env.local` (`cloud: false`, 0 tokens spent). Phase 3 (`EV-007`, `EV-008`) remains queued.

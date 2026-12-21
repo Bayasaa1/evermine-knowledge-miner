@@ -42,3 +42,9 @@ The shared source inventory alone exceeded the compact review budget. Include on
 - Limiting player creation still mounted 394 cards. Window the cards themselves, keep stable slot keys, and preserve full scroll height with spacers. A rejected play promise needs a user gesture. Invalidate stale promises on pause and unmount.
 - After the production SHA changed, old HTML still requested retired chunks and produced transient 404 responses. Verify both routes with fresh contexts after propagation. Keep failures visible until the complete browser gate passes.
 - Use identical routes and profile settings for script counts. Log decoded body size separately from network transfer size.
+
+## 2026-12-21 — Phase 2
+
+- Adding `validateSearch` on a TanStack Start route (`chats.assistant.tsx`) with required keys whose types include `undefined` makes `search` mandatory on every existing `<Link to="/chats/assistant">` call site across the app. Omit absent keys cleanly so `search` stays optional while enabling typed handoff links from `mining-monitor.tsx`.
+- Slicing raw JSON (`JSON.stringify(...).slice(...)`) inside `assistant-chat.server.ts` wastes context budget on JSON punctuation and hides older relevant records behind newer filler. Extract structured readable snippets with explicit source citations and score against tokenized queries with a bounded recency tie-breaker.
+- Joint `Promise.all` initializers in control-center components (`agent-runner.tsx`) wipe working sections when one endpoint fails. Always isolate independent reads via `Promise.allSettled` with per-panel retry actions, and guard mutating connector controls with synchronous write locks.

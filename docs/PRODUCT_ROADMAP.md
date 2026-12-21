@@ -10,9 +10,9 @@
 
 ## Phase 2 — Intelligence
 
-4. EV-004 [Claude] Planned. src/components/agent-runner.tsx silently catches a joint initial fetch. Isolate connector and run failures. Simulate offline connectors and verify history stays usable, with retry and no duplicate writes in connectors-hub.tsx.
-5. EV-005 [Claude] Planned. src/lib/assistant-chat.server.ts selects recent records then truncates JSON. Rank relevant owner-scoped context within budget. Test cited older matches and exclusion of other users.
-6. EV-006 [Antigravity] Planned. src/components/mining-monitor.tsx slices past jobs at 12. Paginate, show progress and surface retry in mining-master-controls.tsx. Verify 13+ jobs and idempotent resume.
+4. EV-004 [Claude] Verified. `agent-runner.tsx` uses `Promise.allSettled` partial loading with isolated Connectors/Runs errors & retries, Connected/Degraded/Offline badges, live step progress, and tool execution history; `connectors-hub.tsx` adds load retry and synchronous write locks. Unit tests verify offline connector isolation & duplicate lock prevention.
+5. EV-005 [Claude] Verified. `assistant-chat.server.ts` queries Mind vaults/outlines in parallel, scores older owner-scoped matches within budget, formats readable cited excerpts, and enforces strict `user_id` isolation. Unit tests prove older relevant matches win cleanly and foreign rows are excluded.
+6. EV-006 [Antigravity] Verified. `mining-monitor.tsx` replaces the 12-item history cap with paginated full history, processed checkpoint stats, duplicate source warnings, per-job/master retry wiring in `mining-master-controls.tsx`, and direct Assistant Chat handoff (`chats.assistant.tsx`). Unit tests cover 15+ jobs, duplicate detection, and handoff prompts. External Claude review stopped before dispatch (`cloud: false`, 0 tokens). See `v-20261221-0443-evermind-v2-phase2` in `VERSION_LOG`.
 
 ## Phase 3 — Reliability
 

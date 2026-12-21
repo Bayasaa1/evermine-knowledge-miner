@@ -50,3 +50,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://f6cc5bcf.evermind.pages.dev
 - Windowed mobile feed and added playback recovery, readable controls and email-first login.
 - Verified 42 scripts per profile across home and auth, down from 155. External Claude review unavailable.
+
+## v-20261221-0443-evermind-v2-phase2
+
+- UTC 2026-12-21T04:45:46.928Z
+- Commit caa2fec977c55dcba20c4020b41bdaed0927c5d1
+- Deployment https://evermind.pages.dev
+- Upgraded agent and connector resilience, query-ranked Assistant memory, and paginated mining controls.
+- Verified EV-004, EV-005 and EV-006 locally and on Pages production; external Claude API key unavailable locally (0 tokens).
