@@ -53,3 +53,9 @@ The shared source inventory alone exceeded the compact review budget. Include on
 
 - Public health probes should never run `count: "exact"` on live tables; `.select("id").limit(1)` with `AbortSignal` checks connectivity with bounded work. Place timing/outcome observability (`Server-Timing`, `X-Health-Probe`) in HTTP headers instead of expanding strict JSON payloads or exposing error text.
 - Combining Prettier formatting with logic rules in a single ESLint config hides real defects behind CRLF/line-wrap noise. Keep `eslint.logic.config.js` as the CI-enforced logic gate (`0 errors`) and retain legacy type/refresh items as warnings so new regressions fail immediately.
+
+## 2026-12-21 — EV-009 AI Council
+
+- Always pass `skipIds = []` as the 3rd argument when calling `resolveUserAiKey(userId, role, [], { providerId })`; placing options in the 3rd slot fails strict TypeScript and would skip key selection silently.
+- Multi-AI chat rooms must parse `@mention` tags strictly from user prompts (never from prior AI outputs) and hard-cap `roundtable` mode to 1 sequential round plus at most 1 synthesis turn so cross-model loops can never drain BYOK quotas.
+- New API routes must place `const auth = await guardApi(...)` and `if (auth instanceof Response) return auth;` explicitly in every method handler to satisfy the AST guard audit in `scripts/security-scan.mjs`.

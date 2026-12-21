@@ -229,3 +229,7 @@ EV-004 through EV-006 implemented, built, tested (`v-20261221-0443-evermind-v2-p
 ## 2026-12-21 — Phase 3 (Evermind v2 8/8 Verified)
 
 EV-007 and EV-008 implemented, built, tested (`v-20261221-0455-evermind-v2-phase3`, commit `c04bdb84`), and live-verified on `https://evermind.pages.dev` (`Server-Timing` + `X-Health-Probe`, `lint:logic` 0 errors in CI). All 8 roadmap items (`EV-001` through `EV-008`) are now Verified.
+
+## 2026-12-21 — EV-009 AI Council
+
+Evermind AI Council shipped at `/chats/council` and `/api/ai-council` (`v-20261221-0503-evermind-v2-ev009`, commit `8259c9cc`), live-verified on `https://evermind.pages.dev` (401 unauthenticated API, 200 SSR room). Reuses `chat_messages` (`council:hub`), BYOK keys, and `EV-005` ranked Mind context with zero DB migrations.

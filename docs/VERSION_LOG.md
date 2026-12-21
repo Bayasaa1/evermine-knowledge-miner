@@ -66,3 +66,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Replaced exact-count health probe with bounded query and added safe latency headers.
 - Split logic ESLint into CI gate with zero errors while preserving generated MCP handlers; Evermind v2 roadmap 8/8 Verified.
+
+## v-20261221-0503-evermind-v2-ev009
+
+- UTC 2026-12-21T05:05:28.686Z
+- Commit 8259c9ccd3cbb815cb90da862db0a2ae57e02ea5
+- Deployment https://evermind.pages.dev
+- Added Evermind AI Council room (/chats/council) with Gemini, Claude, ChatGPT and Antigravity.
+- Verified @mention routing, 1-round roundtable cap, BYOK key fallback, EV-005 Mind context and live production checks.
