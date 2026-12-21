@@ -83,3 +83,12 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Stacked landscape 16:9 video feed from top with captions and metadata below the frame.
 - Added circular translucent rail backdrops and moved LanguageSelector out of the mobile dock.
 - Verified local gates, mobile screenshots, and live Pages deployment (Chromium emulation).
+
+## v-20261221-1311-astra-master-nvidia-ux
+
+- UTC 2026-12-21T13:13:14.718Z
+- Commit 0d3ccb9cd83e67908fe72ff93c97ba954c22f6f8
+- Deployment https://evermind.pages.dev
+- Astra leads sequential work with Helium-only Antigravity and optional NVIDIA advice.
+- Added NVIDIA NIM BYOK and a fifth Council seat. Restored Google button and simplified feed controls.
+- Production SHA, database, API and mobile browser checks passed. Google OAuth remains disabled in Supabase.

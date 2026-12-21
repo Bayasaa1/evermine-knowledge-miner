@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-21 · v-20261221-1311-astra-master-nvidia-ux
+
+Released 0d3ccb9cd83e67908fe72ff93c97ba954c22f6f8 to https://evermind.pages.dev. CI, Pages build, lint (111 warnings), security scan, type checks, 669 app and 18 script tests passed with 9 skips. Both live checks passed in Chromium emulation. After 21 seconds both rails remained visible with transparent glyphs, no feed language selector and visible Google buttons on auth. Google sign-in needs Supabase provider enablement. No native device, private playback, external model or independent worker review was available. NVIDIA and Helium routing used mocked tests.
+
 Astra alone orchestrates sequential tasks on cloudflare-live. Antigravity uses Helium ONLY. NVIDIA advice is optional. See AGENTS.md.
 ## 2026-12-21 · Mobile 16:9 Feed Layout Polish (`cloudflare-live`, `v-20261221-1242-feed-mobile-polish`)
 

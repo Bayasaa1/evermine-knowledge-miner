@@ -105,3 +105,5 @@ Release `v-20261221-1242-feed-mobile-polish`, commit `f4297e07735b32ebcbece5d0c3
 ## 2026-12-21 — Astra and NVIDIA
 
 Astra owns sequential routing and release. Helium is pinned for Antigravity. NVIDIA_API_KEY is optional for advisory CLI calls only. The app uses owner-scoped user_ai_keys for NVIDIA NIM via Settings → API Manager, with a fixed server endpoint. Council supports five seats and one round plus synthesis. Profile holds language selection. Google OAuth needs provider enablement on mkkrcfiyckjgxqfuexqu.
+
+Released v-20261221-1311-astra-master-nvidia-ux at https://evermind.pages.dev with commit 0d3ccb9cd83e67908fe72ff93c97ba954c22f6f8. Live SHA, DB and Chromium smoke checks passed. No worker credentials or authenticated media fixtures available.
