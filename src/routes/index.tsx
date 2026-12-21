@@ -10,6 +10,7 @@ import {
   MessageCircle,
   MessageSquare,
   Play,
+  Pause,
   Share2,
   Star,
   Captions,
@@ -51,7 +52,8 @@ import { capabilitiesFor, primaryActionFor, type Capability } from "@/lib/capabi
 import { cancelMind, listPurchases, purchaseMind } from "@/lib/purchases";
 import { formatMoney, type PlanLength } from "@/lib/subscription";
 import { useAuth } from "@/hooks/use-auth";
-import { setChromeVisible } from "@/hooks/use-chrome-visible";
+import { loadAccountHandles } from "@/lib/account-handles";
+import { setChromeVisible, useChromeVisible } from "@/hooks/use-chrome-visible";
 import { Button } from "@/components/ui/button";
 import { PopoverContent } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
@@ -445,7 +447,7 @@ function HomeFeed() {
   const { lang } = useLang();
   const c = pickCopy(FEED_COPY, lang);
   const {
-    data: allItems = [],
+    data: clips = [],
     isLoading,
     isFetching,
     isError,
@@ -460,6 +462,19 @@ function HomeFeed() {
     networkMode: "always",
     retry: false,
   });
+  // Paint playable rows immediately. Optional public usernames hydrate separately.
+  const owners = useMemo(() => [...new Set(clips.map(c => c.ownerId).filter((id): id is string => !!id))], [clips]);
+  const { data: handles } = useQuery({
+    queryKey: ["home-feed", "handles", owners],
+    queryFn: ({ signal }) => loadAccountHandles(owners, signal),
+    enabled: owners.length > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const allItems = useMemo(() => clips.map(item => {
+    const handle = item.ownerId && handles?.get(item.ownerId);
+    return handle ? { ...item, accountHandle: handle, handle: "@" + handle } : item;
+  }), [clips, handles]);
   const { data: selectedEpisodes = [] } = useQuery({
     queryKey: ["search-selected-project", selectedVideo.project],
     queryFn: () => selectedVideo.project ? loadProjectEpisodes(selectedVideo.project) : Promise.resolve([]),
@@ -523,7 +538,6 @@ function HomeFeed() {
   }, [queryClient]);
 
   const [muted, setMuted] = useState(true);
-  // Mute button fades away with the rest of the on-screen controls.
 
   const [slot, setActive] = useState(0);
   const {active,start,end}=feedWindow(items.length,slot);
@@ -1070,15 +1084,8 @@ function useFeedCard({
   // and the subtitles go there so nothing ever covers the picture.
   const isLandscape = !!(item.youtubeId || item.embedUrl);
 
-  // Taps toggle secondary controls. The action rail stays available.
-  const [chrome, setChrome] = useState(true);
-  const showChrome = useCallback((show: boolean) => {
-    setChrome(show);
-    setChromeVisible(show);
-  }, []);
-  useEffect(() => {
-    if (isActive) showChrome(true);
-  }, [isActive, showChrome]);
+  const chrome = useChromeVisible();
+  const [controlsHost, setControlsHost] = useState<HTMLDivElement | null>(null);
 
   // Caption expansion and long creator names must also move subtitles clear.
   useEffect(() => {
@@ -1105,7 +1112,7 @@ function useFeedCard({
     const dy = event.clientY - start.y;
     if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.3) {
       // A plain tap (not a swipe) shows or hides the controls.
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) showChrome(!chrome);
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) setChromeVisible(!chrome);
       return;
     }
     onProjectSwipe(dx > 0 ? "newer" : "older");
@@ -1297,6 +1304,7 @@ function useFeedCard({
     ...(isLandscape && near && item.poster ? { backdrop: item.poster } : {}),
     series: !!episode,
     chrome,
+    controlsRef: setControlsHost,
     stageRef,
     infoRef,
     actions,
@@ -1324,6 +1332,8 @@ function useFeedCard({
           )
         ) : item.youtubeId && isActive && inView ? (
           <YouTubeStage
+            controlsHost={controlsHost}
+            controlsVisible={chrome}
             videoId={item.youtubeId}
             active={isActive}
             muted={muted}
@@ -1363,7 +1373,6 @@ function useFeedCard({
             muted={muted}
             loop
             playsInline
-            onClick={toggle}
             onTimeUpdate={(event) => setNow(event.currentTarget.currentTime)}
             onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
             data-feed-video
@@ -1377,7 +1386,7 @@ function useFeedCard({
           />
         )}
 
-        {isActive && !paused && item.src && !item.youtubeId && !item.embedUrl && (
+        {chrome && isActive && !paused && item.src && !item.youtubeId && !item.embedUrl && (
           playback.state==="waiting" ? (
             <Loader2 role="status" aria-label={lang==="mn"?"Ачаалж байна":"Buffering"} className="pointer-events-none absolute inset-0 z-20 m-auto size-9 animate-spin text-white" />
           ) : playback.state!=="idle" && (
@@ -1387,14 +1396,14 @@ function useFeedCard({
             </button>
           )
         )}
-        {paused && item.src && !item.youtubeId && (
+        {chrome && isActive && item.src && !item.youtubeId && !item.embedUrl && playback.state === "idle" && (
           <button
             type="button"
             onClick={toggle}
-            aria-label="Play"
-            className="absolute inset-0 z-20 flex items-center justify-center bg-black/20"
+            aria-label={paused ? "Play" : "Pause"}
+            className="absolute left-3 top-4 z-20 grid size-11 place-items-center rounded-full bg-black/40"
           >
-            <Play className="h-14 w-14 opacity-80" />
+            {paused ? <Play /> : <Pause />}
           </button>
         )}
       </>
@@ -1512,7 +1521,7 @@ function useFeedCard({
       </div>
     ),
     episodes:
-      isActive && episode ? (
+      chrome && isActive && episode ? (
         <EpisodeIndicatorDots
           current={episode.index}
           total={episode.total}

@@ -20,6 +20,7 @@ export type FeedViewProps = {
     ComponentPropsWithRef<"section">,
     "id" | "ref" | "onPointerDown" | "onPointerUp" | "onPointerCancel"
   >;
+  controlsRef?: Ref<HTMLDivElement>;
   stageRef: Ref<HTMLDivElement>;
   infoRef: Ref<HTMLDivElement>;
   wide: boolean;

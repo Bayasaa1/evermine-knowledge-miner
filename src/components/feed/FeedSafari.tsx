@@ -4,7 +4,11 @@ import type { FeedAction, FeedViewProps } from "./feed-view";
 import styles from "./FeedSafari.module.css";
 
 export function SafariViewport({ children, ...props }: React.ComponentProps<"main">) {
-  return <main {...props} className={styles["viewport"]}>{children}</main>;
+  return (
+    <main {...props} className={styles["viewport"]}>
+      {children}
+    </main>
+  );
 }
 
 function SafariAction({ action }: { action: FeedAction }) {
@@ -36,6 +40,13 @@ function SafariAction({ action }: { action: FeedAction }) {
 }
 
 export function FeedSafari(p: FeedViewProps) {
+  const rail = (
+    <div data-feed-rail inert={!p.chrome} className={styles["rail"]}>
+      {p.actions.map((action) => (
+        <SafariAction action={action} key={action.id} />
+      ))}
+    </div>
+  );
   const subtitleEl = p.subtitle ? (
     <p
       data-feed-subtitle
@@ -67,15 +78,19 @@ export function FeedSafari(p: FeedViewProps) {
       )}
       {p.wide ? (
         <div className={styles["wideStack"]}>
+          <div ref={p.infoRef} data-feed-info className={styles["infoWide"]} inert={!p.chrome}>
+            {p.info}
+          </div>
           <div ref={p.stageRef} data-feed-stage className={styles["wide"]}>
             {p.media}
           </div>
-          <div className={styles["belowVideo"]}>
-            {subtitleEl}
-            {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
-            <div ref={p.infoRef} data-feed-info className={styles["infoWide"]} inert={!p.chrome}>
-              {p.info}
+          <div className={styles["footer"]}>
+            <div className={styles["belowVideo"]}>
+              {subtitleEl}
+              <div ref={p.controlsRef} data-player-controls inert={!p.chrome} />
+              {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
             </div>
+            {rail}
           </div>
         </div>
       ) : (
@@ -91,11 +106,7 @@ export function FeedSafari(p: FeedViewProps) {
         </>
       )}
       <div className={`feed-bottom-scrim ${styles["scrim"]}`} />
-      <div data-feed-rail className={styles["rail"]}>
-        {p.actions.map((action) => (
-          <SafariAction action={action} key={action.id} />
-        ))}
-      </div>
+      {!p.wide && rail}
       {p.episodes}
       {p.seek && (
         <div className={styles["seek"]} inert={!p.chrome}>

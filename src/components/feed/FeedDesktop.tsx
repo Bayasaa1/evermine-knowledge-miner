@@ -50,6 +50,7 @@ export function FeedDesktop({
   wide,
   series,
   chrome,
+  controlsRef,
   stageRef,
   media,
   subtitle,
@@ -106,6 +107,7 @@ export function FeedDesktop({
 
       {/* Right action rail — floating icon buttons that fade with everything else */}
       <div
+        inert={!chrome}
         data-feed-rail
         className={`absolute right-2 z-30 flex w-12 max-h-[calc(100dvh-14rem)] overflow-y-auto [scrollbar-width:none] flex-col items-center gap-2 md:gap-4 transition-opacity duration-500 ${chromeCls}`}
         style={{ bottom: "calc(env(safe-area-inset-bottom) + 10rem)" }}
@@ -116,6 +118,7 @@ export function FeedDesktop({
       </div>
       <div
         ref={infoRef}
+        inert={!chrome}
         data-feed-info
         className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-20 md:pr-16 transition-opacity duration-500 ${chromeCls}`}
         style={{
@@ -126,9 +129,11 @@ export function FeedDesktop({
       >
         {info}
       </div>
+      <div ref={controlsRef} data-player-controls className="absolute inset-x-16 top-5 z-30" inert={!chrome} />
       {episodes}
       {seek && (
         <div
+          inert={!chrome}
           className={`pointer-events-none absolute inset-x-0 z-30 px-4 transition-opacity duration-500 ${chromeCls}`}
           style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
         >

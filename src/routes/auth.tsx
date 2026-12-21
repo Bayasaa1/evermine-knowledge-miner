@@ -23,7 +23,6 @@ const AUTH_COPY = {
     sentBodyAfter: ". Open it on this device to reach your Mind Vaults.",
     differentEmail: "Use a different email",
     google: "Continue with Google",
-    googleDisabled: "Google sign-in is currently unavailable. Please use email.",
     apple: "Continue with Apple",
     or: "or",
     yourName: "Your name",
@@ -55,7 +54,6 @@ const AUTH_COPY = {
     sentBodyAfter: " хаяг руу холбоос илгээлээ. Mind Vault руугаа орохын тулд энэ төхөөрөмж дээрээ нээнэ үү.",
     differentEmail: "Өөр имэйл ашиглах",
     google: "Google-ээр үргэлжлүүлэх",
-    googleDisabled: "Google нэвтрэлт одоогоор идэвхгүй байна. Имэйлээр нэвтэрнэ үү.",
     apple: "Apple-аар үргэлжлүүлэх",
     or: "эсвэл",
     yourName: "Таны нэр",
@@ -87,7 +85,6 @@ const AUTH_COPY = {
     sentBodyAfter: " 주소로 보냈습니다. 이 기기에서 열어 Mind Vault에 접속하세요.",
     differentEmail: "다른 이메일 사용",
     google: "Google로 계속하기",
-    googleDisabled: "현재 Google 로그인을 사용할 수 없습니다. 이메일을 사용하세요.",
     apple: "Apple로 계속하기",
     or: "또는",
     yourName: "이름",
@@ -160,7 +157,7 @@ function AuthPage() {
       alive = false;
     };
   }, []);
-  const [providers,setProviders]=useState({google:null as boolean | null,apple:false});
+  const [providers,setProviders]=useState({google:false,apple:false});
   useEffect(()=>{
     const apikey=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
     if(!apikey)return;
@@ -171,7 +168,7 @@ function AuthPage() {
     }).then(async response=>{
       if(!response.ok)return;
       const {external}=await response.json();
-      if(!controller.signal.aborted)setProviders({google:external?.google ?? null,apple:external?.apple===true});
+      if(!controller.signal.aborted)setProviders({google:external?.google === true,apple:external?.apple===true});
     }).catch(()=>{ /* Keep email available when provider discovery fails. */ });
     return ()=>controller.abort();
   },[]);
@@ -236,10 +233,6 @@ function AuthPage() {
   };
 
   const social = async (provider: "google" | "apple") => {
-    if (provider === "google" && providers.google === false) {
-      setFailure(c.googleDisabled);
-      return;
-    }
     setFailure("");
     setBusy(provider);
     try {
@@ -383,9 +376,9 @@ function AuthPage() {
                   {mode === "magic" ? c.submitMagic : mode === "signup" ? c.submitSignup : c.submitSignin}
                 </button>
               </form>
-              <div className="mt-5 border-t pt-4">
+              {(providers.google || providers.apple) && <div className="mt-5 border-t pt-4">
               <div className="space-y-2">
-                <button
+                {providers.google && <button
                   onClick={() => social("google")}
                   disabled={busy !== null}
                   className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-muted/70 disabled:opacity-50"
@@ -410,7 +403,7 @@ function AuthPage() {
                     </svg>
                   )}
                   {c.google}
-                </button>
+                </button>}
                 {providers.apple && <button
                   onClick={() => social("apple")}
                   disabled={busy !== null}
@@ -427,7 +420,7 @@ function AuthPage() {
                 </button>}
               </div>
 
-              </div>
+              </div>}
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <button

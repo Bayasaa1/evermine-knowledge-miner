@@ -43,8 +43,10 @@ export function BottomNav({ lang }: { lang?: Lang }) {
 
   return (
     <>
-      <MiningStatusPill lang={resolvedLang} />
+      {chrome && <MiningStatusPill lang={resolvedLang} />}
       <div
+        inert={!chrome}
+        data-feed-dock
         style={{ bottom: "calc(8px + env(safe-area-inset-bottom))" }}
         className={`pointer-events-none fixed inset-x-0 z-50 flex justify-center px-3 transition-opacity duration-500 ${
           chrome ? "opacity-100" : "opacity-0"

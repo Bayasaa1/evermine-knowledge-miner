@@ -4,7 +4,11 @@ import type { FeedAction, FeedViewProps } from "./feed-view";
 import styles from "./FeedAndroid.module.css";
 
 export function AndroidViewport({ children, ...props }: React.ComponentProps<"main">) {
-  return <main {...props} className={styles["viewport"]}>{children}</main>;
+  return (
+    <main {...props} className={styles["viewport"]}>
+      {children}
+    </main>
+  );
 }
 
 function AndroidAction({ action }: { action: FeedAction }) {
@@ -35,6 +39,13 @@ function AndroidAction({ action }: { action: FeedAction }) {
 }
 
 export function FeedAndroid(p: FeedViewProps) {
+  const rail = (
+    <div data-feed-rail inert={!p.chrome} className={styles["rail"]}>
+      {p.actions.map((action) => (
+        <AndroidAction key={action.id} action={action} />
+      ))}
+    </div>
+  );
   const subtitleEl = p.subtitle ? (
     <p
       data-feed-subtitle
@@ -66,15 +77,19 @@ export function FeedAndroid(p: FeedViewProps) {
       )}
       {p.wide ? (
         <div className={styles["cinema"]}>
+          <div data-feed-info className={styles["infoWide"]} ref={p.infoRef} inert={!p.chrome}>
+            {p.info}
+          </div>
           <div data-feed-stage ref={p.stageRef} className={styles["stage"]}>
             {p.media}
           </div>
-          <div className={styles["belowVideo"]}>
-            {subtitleEl}
-            {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
-            <div data-feed-info className={styles["infoWide"]} ref={p.infoRef} inert={!p.chrome}>
-              {p.info}
+          <div className={styles["footer"]}>
+            <div className={styles["belowVideo"]}>
+              {subtitleEl}
+              <div ref={p.controlsRef} data-player-controls inert={!p.chrome} />
+              {p.markers && <div className={styles["markersWide"]}>{p.markers}</div>}
             </div>
+            {rail}
           </div>
         </div>
       ) : (
@@ -92,11 +107,7 @@ export function FeedAndroid(p: FeedViewProps) {
         </>
       )}
       <div className={`feed-bottom-scrim ${styles["shade"]}`} />
-      <div data-feed-rail className={styles["rail"]}>
-        {p.actions.map((action) => (
-          <AndroidAction key={action.id} action={action} />
-        ))}
-      </div>
+      {!p.wide && rail}
       {p.episodes}
       {p.seek && (
         <div className={styles["seek"]} inert={!p.chrome}>

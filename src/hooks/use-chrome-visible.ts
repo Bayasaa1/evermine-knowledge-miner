@@ -1,23 +1,23 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-/**
- * Shared "are the on-screen controls showing?" flag.
- *
- * The bottom dock follows manual taps on a feed card. The action rail stays visible.
- */
-const EVENT = "evermind:chrome";
-
-export function setChromeVisible(visible: boolean) {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(EVENT, { detail: visible }));
+// Feed cards and the app shell read the same snapshot, including on remount.
+let visible = true;
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
-
+export function setChromeVisible(next: boolean) {
+  if (typeof window === "undefined" || visible === next) return;
+  visible = next;
+  listeners.forEach((listener) => listener());
+}
 export function useChromeVisible() {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const onChange = (event: Event) => setVisible(!!(event as CustomEvent).detail);
-    window.addEventListener(EVENT, onChange);
-    return () => window.removeEventListener(EVENT, onChange);
-  }, []);
-  return visible;
+  return useSyncExternalStore(
+    subscribe,
+    () => visible,
+    () => true,
+  );
 }

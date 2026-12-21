@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { memo, useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { EntityImage } from "@/components/entity-image";
@@ -82,6 +83,8 @@ function claimAudio(owner: { stop: () => void }) {
 }
 
 function YouTubeStageImpl({
+  controlsVisible,
+  controlsHost,
   videoId,
   active,
   muted,
@@ -94,6 +97,8 @@ function YouTubeStageImpl({
   onPrev,
   onNext,
 }: {
+  controlsVisible?: boolean;
+  controlsHost?: HTMLDivElement | null;
   /** Jump to the previous / next video of the same project (creator's order). */
   onPrev?: (() => void) | undefined;
   onNext?: (() => void) | undefined;
@@ -262,6 +267,7 @@ function YouTubeStageImpl({
   const [showUi, setShowUi] = useState(false);
   const hideTimer = useRef<number | null>(null);
   const flashUi = () => {
+    if (controlsVisible !== undefined) return;
     setShowUi(true);
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setShowUi(false), 3000);
@@ -271,11 +277,11 @@ function YouTubeStageImpl({
   // ~6s whenever playback starts. Keep our row up (with an opaque centre button
   // of the same size) for that window so theirs is always covered.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || controlsVisible !== undefined) return;
     setShowUi(true);
     if (hideTimer.current) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => setShowUi(false), 3000);
-  }, [playing]);
+  }, [playing, controlsVisible]);
   const skip = (delta: number) => {
     const p = player.current;
     if (p) {
@@ -290,65 +296,12 @@ function YouTubeStageImpl({
   };
 
 
-  if (failed) {
-    return (
-      <div className="absolute inset-0 overflow-hidden bg-black">
-        <EntityImage kind="video"
-          src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
-          imageClassName="opacity-80"
-        />
-        <button type="button" className="absolute inset-x-0 top-1/2 z-[8] mx-auto mt-8 h-11 w-fit rounded-full bg-black/80 px-5 text-white" onClick={()=>{setFailed(false);setReady(false);setPlaying(false);setBlocked(false);retry(n=>n+1)}}>Retry</button>
-        <a
-          href={`https://www.youtube.com/watch?v=${videoId}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="absolute inset-0 z-[6] flex items-center justify-center"
-        >
-          <span className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm">
-            <ExternalLink className="h-4 w-4" /> Watch on YouTube
-          </span>
-        </a>
-      </div>
-    );
-  }
-
-  return (
-    <div className="absolute inset-0 overflow-hidden">
-      {/* YouTube paints its own title bar, channel avatar and "More videos"
-          strip inside the frame. Blow the frame up slightly and clip it, so
-          those bands fall outside the visible picture. */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+  const showPlay = paused || (!!controlsHost && !playing);
+  const controls = (
         <div
-          ref={holder}
-          className="absolute inset-x-0 top-1/2 h-[160%] w-full -translate-y-1/2 [&>iframe]:h-full [&>iframe]:w-full"
-        />
-      </div>
-      {/* While paused, YouTube paints its own logo and "More videos" grid over
-          the frame. Cover it with the still image so the stage stays ours. */}
-      {!playing && (
-        <div
-          className="pointer-events-none absolute inset-0 z-[4] bg-neutral-950 bg-cover bg-center"
-          style={{ backgroundImage: `url(https://i.ytimg.com/vi/${videoId}/hqdefault.jpg)` }}
-        />
-      )}
-      <button
-        type="button"
-        aria-label="Show controls"
-        onClick={() => {
-          if (showUi && !paused) setShowUi(false);
-          else flashUi();
-        }}
-        className="absolute inset-0 z-[6] h-full w-full"
-      />
-      {active && !paused && !playing && !showUi && (
-        <button type="button" className="absolute inset-0 z-[8] m-auto h-12 w-fit rounded-full bg-black/80 px-5 text-white" disabled={!ready}
-          onClick={()=>{player.current?.playVideo();setBlocked(false)}}>
-          {ready && blocked ? "▶ Play" : ready ? "▶ Play · Buffering…" : "Loading…"}
-        </button>
-      )}
-      {(showUi || paused) && (
-        <div
-          className="pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2 px-2"
+          className={controlsHost
+            ? "flex items-center justify-center gap-1 py-1 [&_button]:size-11"
+            : "pointer-events-none absolute inset-0 z-[7] flex items-center justify-center gap-2 px-2"}
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
@@ -373,11 +326,15 @@ function YouTubeStageImpl({
           </button>
           <button
             type="button"
-            aria-label={paused ? "Play video" : "Pause video"}
-            onClick={(e) => { e.stopPropagation(); onToggle?.(); flashUi(); }}
+            aria-label={showPlay ? "Play video" : "Pause video"}
+            onClick={(e) => { e.stopPropagation(); if (controlsHost && !paused && !playing) {
+                player.current?.playVideo();
+                setBlocked(false);
+              } else onToggle?.();
+              flashUi(); }}
             className="pointer-events-auto flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-black text-white"
           >
-            {paused ? <Play className="h-6 w-6 fill-current" /> : <Pause className="h-6 w-6 fill-current" />}
+            {showPlay ? <Play className="h-6 w-6 fill-current" /> : <Pause className="h-6 w-6 fill-current" />}
           </button>
           <button
             type="button"
@@ -399,7 +356,69 @@ function YouTubeStageImpl({
             </button>
           )}
         </div>
+  );
+
+  if (failed) {
+    return (
+      <div className="absolute inset-0 overflow-hidden bg-black">
+        <EntityImage kind="video"
+          src={`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
+          imageClassName="opacity-80"
+        />
+        {controlsVisible !== false && <>
+        <button type="button" className="absolute inset-x-0 top-1/2 z-[8] mx-auto mt-8 h-11 w-fit rounded-full bg-black/80 px-5 text-white" onClick={()=>{setFailed(false);setReady(false);setPlaying(false);setBlocked(false);retry(n=>n+1)}}>Retry</button>
+        <a
+          href={`https://www.youtube.com/watch?v=${videoId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="absolute inset-0 z-[6] flex items-center justify-center"
+        >
+          <span className="flex items-center gap-2 rounded-full bg-black/80 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm">
+            <ExternalLink className="h-4 w-4" /> Watch on YouTube
+          </span>
+        </a>
+        </>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      {/* YouTube paints its own title bar, channel avatar and "More videos"
+          strip inside the frame. Blow the frame up slightly and clip it, so
+          those bands fall outside the visible picture. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div
+          ref={holder}
+          className="absolute inset-x-0 top-1/2 h-[160%] w-full -translate-y-1/2 [&>iframe]:h-full [&>iframe]:w-full"
+        />
+      </div>
+      {/* While paused, YouTube paints its own logo and "More videos" grid over
+          the frame. Cover it with the still image so the stage stays ours. */}
+      {!playing && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[4] bg-neutral-950 bg-cover bg-center"
+          style={{ backgroundImage: `url(https://i.ytimg.com/vi/${videoId}/hqdefault.jpg)` }}
+        />
       )}
+      {controlsVisible === undefined && <button
+        type="button"
+        aria-label="Show controls"
+        onClick={() => {
+          if (showUi && !paused) setShowUi(false);
+          else flashUi();
+        }}
+        className="absolute inset-0 z-[6] h-full w-full"
+      />}
+      {controlsVisible === undefined && active && !paused && !playing && !showUi && (
+        <button type="button" className="absolute inset-0 z-[8] m-auto h-12 w-fit rounded-full bg-black/80 px-5 text-white" disabled={!ready}
+          onClick={()=>{player.current?.playVideo();setBlocked(false)}}>
+          {ready && blocked ? "▶ Play" : ready ? "▶ Play · Buffering…" : "Loading…"}
+        </button>
+      )}
+      {controlsVisible === undefined
+        ? (showUi || paused) && controls
+        : controlsVisible && controlsHost && createPortal(controls, controlsHost)}
     </div>
   );
 }

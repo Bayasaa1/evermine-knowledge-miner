@@ -68,3 +68,9 @@ The shared source inventory alone exceeded the compact review budget. Include on
 ## 2026-12-21 — Feed visibility and authentication
 
 Idle timers, inert attributes and CSS all affected rail access. Test the secondary controls hidden state on both platforms. Asymmetric episode margins shifted the dot strip off center. Check equal insets on narrow displays. Supabase settings returned external.google=false, so show an email alternative when the Google button cannot start OAuth.
+
+## 2026-12-21 — Feed tap ownership
+
+Independent dock events, card state and player timers diverged. Keep one external visibility store and move YouTube transport outside the picture. Verify a second tap restores controls without replacing the player. Optional username lookup previously delayed public clips by up to 1200ms. Hydrate handles after first render. Display OAuth actions only after positive provider discovery.
+
+The old 44px episode targets overlapped the scrubber by 22px. Reserve 46px above the dock for the range input before placing the 24px dot row. Test selection with a known playback duration.

@@ -50,13 +50,13 @@ for (const [platform, Viewport, Card] of [
     );
     assert.match(html, /src="\/poster.jpg"/);
     assert.match(html, /data-wide="true"/);
-    assert.doesNotMatch(html, /data-feed-rail[^>]* inert=""/);
+    assert.match(html, /data-feed-rail[^>]* inert=""/);
     assert.match(html, /<video\b/);
     assert.match(html, /Caption<\/p>/);
     const stageIdx = html.indexOf("data-feed-stage");
     const subIdx = html.indexOf("data-feed-subtitle");
     const infoIdx = html.indexOf("data-feed-info");
-    assert.ok(stageIdx >= 0 && subIdx > stageIdx && infoIdx > subIdx);
+    assert.ok(infoIdx >= 0 && stageIdx > infoIdx && subIdx > stageIdx);
   });
 }
 
@@ -66,4 +66,30 @@ test("mobile dock leaves language selection to profile", () => {
   assert.ok(navMatch);
   assert.doesNotMatch(navMatch[0], /<LanguageSelector/);
   assert.doesNotMatch(dock, /<LanguageSelector/);
+});
+
+import { EpisodeIndicatorDots } from "../episode-indicator-dots";
+
+test("episode window keeps absolute numbers and scales only continuation edges", () => {
+  function dots(current: number, total: number) {
+    return renderToStaticMarkup(
+      <EpisodeIndicatorDots current={current} total={total} lang="en" onSelect={() => {}} />,
+    );
+  }
+  assert.equal(dots(1, 1), "");
+  assert.equal(dots(4, 7).includes("scale-"), false);
+  for (const [current, first, edges] of [
+    [1, 1, 1],
+    [9, 6, 2],
+    [20, 14, 1],
+  ] as const) {
+    const html = dots(current, 20);
+    assert.equal(html.match(/<button/g)?.length, 7);
+    assert.equal(html.match(/scale-\[0\.6\]/g)?.length, edges);
+    assert.match(
+      html,
+      new RegExp('aria-label="Episode ' + current + ' of 20" aria-current="true"'),
+    );
+    assert.equal(Number(html.match(/Episode (\d+)/)?.[1]), first);
+  }
 });

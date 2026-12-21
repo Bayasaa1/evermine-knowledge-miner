@@ -9,8 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { currentOwnerId, NOT_SIGNED_IN } from "@/lib/owner";
 import type { Json } from "@/integrations/supabase/types";
 import type { CreationCategory } from "@/lib/creation-category";
-import { loadAccountHandles } from "@/lib/account-handles";
-import { readFeedRows, withFeedDeadline, type FeedOrder } from "@/lib/feed-request";
+import { readFeedRows, type FeedOrder } from "@/lib/feed-request";
 
 export type ContentKind = "VISUAL_CONTENT" | "TRAINING_ONLY";
 export type SubtitleCue = { timestamp: string; speech: string; speaker: string; role: string };
@@ -297,24 +296,11 @@ export async function listPublicVisualContentLight(
   limit = 200,
   signal?: AbortSignal,
 ): Promise<PublicFeedRow[]> {
-  const rows = await readFeedRows(
+  return readFeedRows(
     (orderBy, request) => publicClips({ orderBy, limit, signal: request }),
     signal,
   );
-  if (!rows.length) return [];
-  // Handles are optional. A slow or missing RPC must not block playable clips.
-  const owners = rows.map((row) => row.project?.user_id ?? row.user_id);
-  const handles = await withFeedDeadline(
-    (request) => loadAccountHandles(owners, request),
-    1200,
-    signal,
-  ).catch(() => new Map<string, string>());
-  if (signal?.aborted) throw signal.reason;
-  return rows.map((row) => {
-    const handle = handles.get(row.project?.user_id ?? row.user_id);
-    if (!row.project || !handle) return row;
-    return { ...row, project: { ...row.project, account_handle: handle } };
-  });
+
 }
 
 /** Every published episode of one project, in the creator's sequence order. */
