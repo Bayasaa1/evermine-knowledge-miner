@@ -1,3 +1,11 @@
+# Better Lovable v3
+
+## Multi-Agent Delegation Protocol
+
+Astra supervises. Read the four startup documents below, DESIGN_SYSTEM for UI and PRODUCT_ROADMAP for phase work. Respect read-only modes. For [GOAL] Execute Roadmap Phase N, scope the named phase, check npm run agents:status, use evermind-supervisor-devops, assign bounded questions and independently validate results. Astra alone merges, runs the full security and QA gates, tags, pushes and deploys.
+
+Antigravity owns frontend craft, full repository context, Safari and Android UI, design and video. Claude owns backend, database, security and AI agent logic. Request independent agent:claude -- --review before major releases when configured. Resolve Critical findings before release. If unavailable, record the missing review and perform local checks. Use evermind-connectors-webmcp across roles. Follow docs/CONNECTORS_ARCHITECTURE.md. Workers return evidence and proposals only. Never push, deploy, access main or ever-mind.dev, or send secrets to workers. Keep both skill directories synchronized with npm run skills:sync.
+
 # Super-Lovable v2
 
 This section governs every task and takes precedence over any conflicting v1 or historical instructions below. Preserve the older notes for context. A mode limits what is authorized. No slash command, handoff or completion rule overrides a read-only mode.

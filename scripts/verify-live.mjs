@@ -29,9 +29,23 @@ async function api(path, status, method = "GET") {
 }
 async function view(browser, device, platform) {
   const ctx = await browser.newContext({ ...devices[device], serviceWorkers: "block" });
+  // Anonymous HTTP smoke test. Never open authenticated realtime channels.
+  await ctx.routeWebSocket("**/*", (socket) => socket.close());
+  console.log(platform, "anonymous HTTP only, realtime and third-party resources excluded");
   const page = await ctx.newPage();
   let errors = 0,
     serverErrors = 0;
+  const blocked = new Set();
+  page.on("console", (msg) => {
+    if (msg.type() !== "error") return;
+    if (
+      blocked.has(msg.location().url) &&
+      msg.text().startsWith("Failed to load resource: net::ERR_FAILED")
+    )
+      return;
+    errors++;
+    failures.add(platform + " console error");
+  });
   page.on("response", (r) => {
     if (r.status() >= 500) {
       serverErrors++;
@@ -48,8 +62,10 @@ async function view(browser, device, platform) {
   await ctx.route("**/*", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
-    if (![site, db].includes(url.origin) || !["GET", "HEAD", "OPTIONS"].includes(req.method()))
+    if (![site, db].includes(url.origin) || !["GET", "HEAD", "OPTIONS"].includes(req.method())) {
+      blocked.add(req.url());
       return route.abort();
+    }
     try {
       const headers = {};
       for (const [k, v] of Object.entries(req.headers()))
@@ -106,6 +122,7 @@ async function view(browser, device, platform) {
     ["/auth", "form:has(input[type=email]) button[type=submit]:enabled"],
   ]) {
     try {
+      const started = performance.now();
       const response = await page.goto(site + path, {
         waitUntil: "domcontentloaded",
         timeout: 45000,
@@ -118,6 +135,40 @@ async function view(browser, device, platform) {
         await card.locator("[data-feed-rail]").waitFor({ state: "attached" });
       }
       await page.waitForLoadState("load", { timeout: 25000 });
+      const readyMs = Math.round(performance.now() - started);
+
+      const layout = await page.evaluate(
+        async (excluded) => {
+          await document.fonts.ready;
+          const visible = [...document.images].filter((img) => {
+            const r = img.getBoundingClientRect();
+            return (
+              r.width > 0 &&
+              r.height > 0 &&
+              r.bottom > 0 &&
+              r.top < innerHeight &&
+              r.right > 0 &&
+              r.left < innerWidth
+            );
+          });
+          const checked = visible.filter((img) => !excluded.includes(img.currentSrc || img.src));
+          const results = await Promise.allSettled(
+            checked.map((img) =>
+              Promise.race([img.decode(), new Promise((_, reject) => setTimeout(reject, 5000))]),
+            ),
+          );
+          return {
+            excludedImages: visible.length - checked.length,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            broken: results.filter((r) => r.status === "rejected").length,
+          };
+        },
+        [...blocked].filter((url) => ![site, db].includes(new URL(url).origin)),
+      );
+      console.log(platform, path, { readyMs, ...layout });
+      check(layout.overflow <= 1, platform + path + " overflow");
+      check(layout.broken === 0, platform + path + " broken image");
+      check(readyMs <= 20000, platform + path + " slow readiness");
       check(scripts > 0 && styles > 0, platform + " JS/CSS");
     } catch {
       failures.add(platform + " rendering " + path);
