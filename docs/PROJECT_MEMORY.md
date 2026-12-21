@@ -59,3 +59,11 @@ GitHub CI and Pages succeeded. Local typecheck, scoped lint, build, security sca
 ## Claude budget — 2026-12-21 UTC
 
 v-20261221-0418-claude-budget at ef17f6567a7c0d751759c68ce1ec8ffd110a5bb7 deployed to https://dfd198e7.evermind.pages.dev. CI, Pages, both live gates, typecheck, build, lint and security passed. Local tests 669 passed, 9 skipped. See AGENTS.md for CLAUDE_TASK_ID and the two-call policy. Claude uses fixed models now. Cloud usage and cache handling tested with mocks only. A single ping invocation stopped before dispatch because no API credential was present. The requested version header and deep model remain unverified.
+
+## Evermind v2 Phase 1 — 2026-12-21 UTC
+
+Release v-20261221-0430-evermind-v2-phase1, 13f61f6203b327732bb9a3f9cd324dfd008dd44e, https://f6cc5bcf.evermind.pages.dev. Astra implemented Phase 1 locally. Neither worker runtime was configured. One Claude review invocation stopped before dispatch. Full diff exceeds the 18k input limit. No provider usage. No database or credential changes.
+
+index.tsx uses a fixed-height window, three nearby media slots and one active card. use-playback.ts owns retry and blocked play. Shared RequestState handles feed statuses and auth errors. Auth discovers enabled providers from public Supabase settings. Keep email available on discovery failure. Optional dialogs are lazy, and Vite groups shared initial client modules.
+
+CI, typecheck, production build, security scan, 655 Bun and 16 Node tests passed with nine skips. Scoped logic lint had one Fast Refresh warning. Live and browser passed after propagation. Same-session Chromium profiles before and after measured home readiness 5637 to 3163 ms and 3943 to 2751 ms. Combined decoded JS bytes across home and auth fell from 2448179 to 2172881 per profile. These are proxy observations. Playback exercised via synthetic video, not native devices or third-party streaming. External posters and realtime remain outside the HTTP smoke test.

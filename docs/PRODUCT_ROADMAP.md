@@ -4,9 +4,9 @@
 
 ## Phase 1 — Mobile speed and polish
 
-1. EV-001 [Antigravity] Planned. src/routes/index.tsx maps every item and swallows play rejection. Window cards while preserving scroll snap. On 100 items keep at most 7 cards, three nearby players and one audible player. Confirm retry after blocked autoplay, pause on chat and recovery after seek.
-2. EV-002 [Antigravity] Planned. src/components/feed/FeedSafari.module.css and FeedAndroid.module.css use 9px labels and different bottom offsets. Apply DESIGN_SYSTEM with 44px touch targets. Check no rail, seek or caption collisions at 360×640, iPhone and Pixel sizes.
-3. EV-003 [Astra] Planned. src/routes/auth.tsx gates provider buttons on busy state only. Verify provider availability before showing OAuth. Profile src/routes/__root.tsx and vite.config.ts chunks. Preserve email hydration and reduce cold JS bytes against a recorded baseline.
+1. EV-001 [Antigravity] Verified. Live feed of 394 slots rendered 4 initial cards and at most 7 through scrolling. Synthetic Chromium playback harness tested denied autoplay, waiting, retry and one playing video across 14 transitions per profile.
+2. EV-002 [Antigravity] Verified. Both mobile profiles passed 12px rail text, 44px minimum rail controls and overflow checks. Extra 360×640 scroll check passed. No native device or external stream certification.
+3. EV-003 [Astra] Verified. Email remained enabled after hydration. Supabase reported both OAuth providers inactive and the page showed neither. Combined script requests fell from 155 to 42. See v-20261221-0430-evermind-v2-phase1 in VERSION_LOG.
 
 ## Phase 2 — Intelligence
 

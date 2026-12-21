@@ -217,3 +217,7 @@ Read docs/PRODUCT_ROADMAP.md and docs/CONNECTORS_ARCHITECTURE.md. v-20261221-041
 ## 2026-12-21 — Claude budget
 
 Read the cost policy before dispatch. The release passed both live gates. Provider validation remains pending credentials.
+
+## 2026-12-21 — Phase 1
+
+EV-001 through EV-003 verified within the scope in PROJECT_MEMORY. Worker credentials unavailable. Phase 2 remains planned.

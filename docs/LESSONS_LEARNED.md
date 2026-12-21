@@ -36,3 +36,9 @@ Append dated evidence, root cause and prevention after non-trivial fixes. Never 
 ## 2026-12-21 — Claude context
 
 The shared source inventory alone exceeded the compact review budget. Include only explicit source files or selected diffs. A full 21k diff failed closed and a scoped dry run passed. Check scope before spending. Keep the CLI entry point free of a top-level await cycle when the shared worker loads provider policy.
+
+## 2026-12-21 — Phase 1
+
+- Limiting player creation still mounted 394 cards. Window the cards themselves, keep stable slot keys, and preserve full scroll height with spacers. A rejected play promise needs a user gesture. Invalidate stale promises on pause and unmount.
+- After the production SHA changed, old HTML still requested retired chunks and produced transient 404 responses. Verify both routes with fresh contexts after propagation. Keep failures visible until the complete browser gate passes.
+- Use identical routes and profile settings for script counts. Log decoded body size separately from network transfer size.

@@ -42,3 +42,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://dfd198e7.evermind.pages.dev
 - Bound Claude input, tiered output, repeat calls and token reporting.
 - Verified production and mock provider behavior. Missing credentials prevented the live ping.
+
+## v-20261221-0430-evermind-v2-phase1
+
+- UTC 2026-12-21T04:33:38.024Z
+- Commit 13f61f6203b327732bb9a3f9cd324dfd008dd44e
+- Deployment https://f6cc5bcf.evermind.pages.dev
+- Windowed mobile feed and added playback recovery, readable controls and email-first login.
+- Verified 42 scripts per profile across home and auth, down from 155. External Claude review unavailable.
