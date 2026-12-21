@@ -26,3 +26,9 @@ Append dated evidence, root cause and prevention after non-trivial fixes. Never 
 - Missing consent query input became an empty authorization ID during router normalization, causing a 307 before the client-only guard ran. Validate before SSR routing and test absent, blank, repeated and populated IDs.
 - A visible server-rendered form could accept interaction before React attached the login handler. A first browser attempt timed out despite successful Auth API login. Gate submit on hydration, wait for the enabled button and verify the returned identity. Test signed playback independently of login page navigation. Always verify fixture deletion in the cleanup path.
 - A successful zero-row projection checks selectable column names. It cannot prove equality of database routines, triggers or authorization policies. Keep those checks separate.
+
+## 2026-12-21 — Studio and browser scope
+
+- The anonymous proxy blocks third-party thumbnails and the browser could not establish trusted Supabase realtime TLS. Counting their blocked requests as application errors misclassified the HTTP test. Explicitly isolate WebSockets and count excluded external images. Keep in-scope image decoding, 5xx and console failures fatal. Verify external playback and realtime separately in a permitted environment.
+- The staged reviewer initially matched its own binary and PEM detection code. Anchor binary markers and constrain PEM labels. Dry-run the actual staged diff and reject malformed or truncated reviews.
+- A skip-worktree production environment file was absent locally. Read the tracked public build settings in memory and stream the test input through a temporary pipe. Never recreate credential files on disk.

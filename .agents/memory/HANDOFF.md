@@ -209,3 +209,7 @@ Read the leading v2 section in AGENTS.md and docs/LESSONS_LEARNED.md first. Rele
 ## 2026-12-21 · Private QA
 
 d65a0a78 passed real temporary-user and signed WebM playback tests. Cleanup verified. See the release log and memory for scope. Catalog comparison still needs SUPABASE_ACCESS_TOKEN through secure environment injection. Do not replay migration histories.
+
+## 2026-12-21 — Studio release
+
+Read docs/PRODUCT_ROADMAP.md and docs/CONNECTORS_ARCHITECTURE.md. v-20261221-0411-multi-agent-studio passed CI and both live gates. Run npm run agents:status first. Provider calls were mocked and the bridges tested in dry mode. Phase 1 remains queued.

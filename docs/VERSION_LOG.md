@@ -26,3 +26,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://2d5410e7.evermind.pages.dev
 - Aligned incomplete consent requests and gated email submission on hydration.
 - Verified 51 table projections, authenticated API reads, signed playback and cleanup. Catalog audit pending.
+
+## v-20261221-0411-multi-agent-studio
+
+- UTC 2026-12-21T04:13:34.818Z
+- Commit f4430a218767daf37404a07dc1b8a063b7128eeb
+- Deployment https://85bb3bb5.evermind.pages.dev
+- Installed Better Lovable v3 advisory workers, four mirrored skills and MCP configuration.
+- Verified both mobile HTTP profiles and published the three-phase roadmap.
