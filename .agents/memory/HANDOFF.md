@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-21 · v-20261221-1413-google-oauth-build
+
+Deployed 8db954f10b504ff4e5c4ca38a0b644e8aa574f7b to https://evermind.pages.dev. CI, build, types, lint (111 warnings), security and live checks passed. Browser verification passed on rerun after a script 404 during deployment. 674 app tests and 21 scripts passed with 9 skips. Local Playwright with intercepted OAuth requests verified a single exchange, denial, session persistence and home redirect. Live mobile emulation confirmed the button and callback retry. Supabase external.google=false. Follow README Google setup when the three operator credentials are available. Real Google login, hardware and external worker review were unavailable.
+
 ## 2026-12-21 · v-20261221-1352-settings-language-vault-cleanup
 
 Released 99d1d2ad57884dbf030c799bac12779067e47f8a on https://evermind.pages.dev. Profile → Settings owns language choice. Removed duplicate Vault shortcuts. Kept legacy routes and data. Ranking audit is in docs/PROJECT_MEMORY.md. CI, build, type checks, security, lint (111 warnings), 670 app tests and 18 script tests passed with 9 skipped. Live and browser checks passed. Anonymous Chromium iPhone 13 and Pixel 7 emulation verified language persistence. No authenticated data or native hardware checks.

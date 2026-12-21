@@ -130,3 +130,5 @@ Released v-20261221-1352-settings-language-vault-cleanup at https://evermind.pag
 ## 2026-12-21 — Google OAuth
 
 The Google button remains on /auth even when disabled. The browser uses PKCE and /auth/callback owns its single exchange. The SDK continues to process other auth links. The Google web client must redirect to the Supabase Auth callback. See README for the operator-only auth:enable-google command. Never expose management credentials to Pages.
+
+Released v-20261221-1413-google-oauth-build at https://evermind.pages.dev (8db954f10b504ff4e5c4ca38a0b644e8aa574f7b). External Google is still disabled. The environment lacked all three operator variables. No live configuration mutation occurred. Intercepted browser tests verified PKCE and session creation. Live checks confirmed a visible button and missing-code recovery.

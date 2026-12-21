@@ -110,3 +110,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Moved language selection from Profile to Settings and removed duplicate Vault navigation.
 - Preserved legacy links and user data. Documented effective ranking inputs without changing the algorithm.
 - Verified canonical SHA, database health, mobile feed and email forms.
+
+## v-20261221-1413-google-oauth-build
+
+- UTC 2026-12-21T14:15:02.398Z
+- Commit 8db954f10b504ff4e5c4ca38a0b644e8aa574f7b
+- Deployment https://evermind.pages.dev
+- Google button, explicit PKCE callback and one-command setup for Supabase.
+- Verified production SHA, mobile auth and callback recovery. Mock provider exchange passed. Google provider disabled pending credentials.
