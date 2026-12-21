@@ -26,6 +26,7 @@ import { Route as VaultsRouteImport } from './routes/vaults'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AdminControlSessionRouteImport } from './routes/admin/control-session'
 import { Route as ApiAgentRunRouteImport } from './routes/api/agent-run'
+import { Route as ApiAiCouncilRouteImport } from './routes/api/ai-council'
 import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant-chat'
 import { Route as ApiChatAttachRouteImport } from './routes/api/chat-attach'
 import { Route as ApiConnectorsRouteImport } from './routes/api/connectors'
@@ -44,6 +45,7 @@ import { Route as ApiVoiceCloneRouteImport } from './routes/api/voice-clone'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
 import { Route as ChatsRoomIdRouteImport } from './routes/chats.$roomId'
 import { Route as ChatsAssistantRouteImport } from './routes/chats.assistant'
+import { Route as ChatsCouncilRouteImport } from './routes/chats.council'
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
 import { Route as PersonaIdRouteImport } from './routes/persona.$id'
 import { Route as ProjectIdRouteImport } from './routes/project.$id'
@@ -142,6 +144,11 @@ const ApiAgentRunRoute = ApiAgentRunRouteImport.update({
   path: '/api/agent-run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAiCouncilRoute = ApiAiCouncilRouteImport.update({
+  id: '/api/ai-council',
+  path: '/api/ai-council',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAssistantChatRoute = ApiAssistantChatRouteImport.update({
   id: '/api/assistant-chat',
   path: '/api/assistant-chat',
@@ -232,6 +239,11 @@ const ChatsAssistantRoute = ChatsAssistantRouteImport.update({
   path: '/chats/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ChatsCouncilRoute = ChatsCouncilRouteImport.update({
+  id: '/chats/council',
+  path: '/chats/council',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OauthConsentRoute = OauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
@@ -309,6 +321,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/ai-council': typeof ApiAiCouncilRoute
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
@@ -326,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/chats/council': typeof ChatsCouncilRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
@@ -357,6 +371,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/ai-council': typeof ApiAiCouncilRoute
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
@@ -374,6 +389,7 @@ export interface FileRoutesByTo {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/chats/council': typeof ChatsCouncilRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
@@ -406,6 +422,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/admin/control-session': typeof AdminControlSessionRoute
   '/api/agent-run': typeof ApiAgentRunRoute
+  '/api/ai-council': typeof ApiAiCouncilRoute
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
@@ -423,6 +440,7 @@ export interface FileRoutesById {
   '/api/voice-clone': typeof ApiVoiceCloneRoute
   '/chats/$roomId': typeof ChatsRoomIdRoute
   '/chats/assistant': typeof ChatsAssistantRoute
+  '/chats/council': typeof ChatsCouncilRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/persona/$id': typeof PersonaIdRoute
   '/project/$id': typeof ProjectIdRoute
@@ -456,6 +474,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/ai-council'
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
@@ -473,6 +492,7 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/chats/council'
     | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
@@ -504,6 +524,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/ai-council'
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
@@ -521,6 +542,7 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/chats/council'
     | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
@@ -552,6 +574,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource'
     | '/admin/control-session'
     | '/api/agent-run'
+    | '/api/ai-council'
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
@@ -569,6 +592,7 @@ export interface FileRouteTypes {
     | '/api/voice-clone'
     | '/chats/$roomId'
     | '/chats/assistant'
+    | '/chats/council'
     | '/oauth/consent'
     | '/persona/$id'
     | '/project/$id'
@@ -601,6 +625,7 @@ export interface RootRouteChildren {
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   AdminControlSessionRoute: typeof AdminControlSessionRoute
   ApiAgentRunRoute: typeof ApiAgentRunRoute
+  ApiAiCouncilRoute: typeof ApiAiCouncilRoute
   ApiAssistantChatRoute: typeof ApiAssistantChatRoute
   ApiChatAttachRoute: typeof ApiChatAttachRoute
   ApiConnectorsRoute: typeof ApiConnectorsRouteWithChildren
@@ -618,6 +643,7 @@ export interface RootRouteChildren {
   ApiVoiceCloneRoute: typeof ApiVoiceCloneRoute
   ChatsRoomIdRoute: typeof ChatsRoomIdRoute
   ChatsAssistantRoute: typeof ChatsAssistantRoute
+  ChatsCouncilRoute: typeof ChatsCouncilRoute
   OauthConsentRoute: typeof OauthConsentRoute
   PersonaIdRoute: typeof PersonaIdRoute
   ProjectIdRoute: typeof ProjectIdRoute
@@ -752,6 +778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAgentRunRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/ai-council': {
+      id: '/api/ai-council'
+      path: '/api/ai-council'
+      fullPath: '/api/ai-council'
+      preLoaderRoute: typeof ApiAiCouncilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/assistant-chat': {
       id: '/api/assistant-chat'
       path: '/api/assistant-chat'
@@ -878,6 +911,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatsAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/chats/council': {
+      id: '/chats/council'
+      path: '/chats/council'
+      fullPath: '/chats/council'
+      preLoaderRoute: typeof ChatsCouncilRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/oauth/consent': {
       id: '/oauth/consent'
       path: '/oauth/consent'
@@ -989,6 +1029,7 @@ const rootRouteChildren: RootRouteChildren = {
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   AdminControlSessionRoute: AdminControlSessionRoute,
   ApiAgentRunRoute: ApiAgentRunRoute,
+  ApiAiCouncilRoute: ApiAiCouncilRoute,
   ApiAssistantChatRoute: ApiAssistantChatRoute,
   ApiChatAttachRoute: ApiChatAttachRoute,
   ApiConnectorsRoute: ApiConnectorsRouteWithChildren,
@@ -1006,6 +1047,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVoiceCloneRoute: ApiVoiceCloneRoute,
   ChatsRoomIdRoute: ChatsRoomIdRoute,
   ChatsAssistantRoute: ChatsAssistantRoute,
+  ChatsCouncilRoute: ChatsCouncilRoute,
   OauthConsentRoute: OauthConsentRoute,
   PersonaIdRoute: PersonaIdRoute,
   ProjectIdRoute: ProjectIdRoute,

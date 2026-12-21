@@ -11,6 +11,7 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { toast } from "sonner";
 import { StoryBar } from "@/components/story-bar";
 import { EntityImage } from "@/components/entity-image";
 import { ASSISTANT_HUB_COPY, ASSISTANT_HUB_THREAD_ID } from "@/lib/assistant-hub";
+import { AI_COUNCIL_COPY } from "@/lib/ai-council";
 import { imageIdentity, type ImageKind } from "@/lib/avatar-image";
 import { TalkToMindModal } from "@/components/talk-to-mind-modal";
 import { useAuth } from "@/hooks/use-auth";
@@ -681,6 +683,27 @@ function ChatsPage() {
                   {when(assistantPreview.at, lang)}
                 </span>
               )}
+            </Link>
+            <Link
+              to="/chats/council"
+              className="mt-1.5 flex w-full items-center gap-3 rounded-2xl border border-border bg-card/70 px-3 py-2.5 transition-colors hover:bg-muted/60"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300">
+                <Users className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-semibold text-foreground">
+                    {pickCopy(AI_COUNCIL_COPY, lang).title}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                    {pickCopy(AI_COUNCIL_COPY, lang).badge}
+                  </span>
+                </span>
+                <span className="mt-0.5 line-clamp-1 block text-xs text-muted-foreground">
+                  {pickCopy(AI_COUNCIL_COPY, lang).pinnedSubtitle}
+                </span>
+              </span>
             </Link>
           </div>
         )}

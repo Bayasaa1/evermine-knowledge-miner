@@ -1,0 +1,333 @@
+export const COUNCIL_THREAD_ID = "council:hub";
+export const MAX_COUNCIL_MINDS = 4;
+export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
+
+export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity";
+export type CouncilMode = "mention" | "roundtable";
+export type CouncilProviderKey = "gemini" | "anthropic" | "openai";
+
+export type CouncilMemberDef = {
+  id: CouncilMemberId;
+  handle: string;
+  aliases: string[];
+  requiredProvider: CouncilProviderKey;
+  label: string;
+  shortLabel: string;
+  role: { en: string; mn: string; ko: string };
+  badgeClass: string;
+  avatarClass: string;
+  accentBorderClass: string;
+};
+
+export const COUNCIL_MEMBERS: CouncilMemberDef[] = [
+  {
+    id: "gemini",
+    handle: "@gemini",
+    aliases: ["gemini"],
+    requiredProvider: "gemini",
+    label: "Gemini",
+    shortLabel: "GM",
+    role: {
+      en: "Strategy & Synthesis",
+      mn: "Стратеги ба Нэгтгэл",
+      ko: "전략 및 종합",
+    },
+    badgeClass: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+    avatarClass: "bg-sky-500/15 text-sky-700 ring-sky-500/30 dark:text-sky-300",
+    accentBorderClass: "border-sky-500/30",
+  },
+  {
+    id: "claude",
+    handle: "@claude",
+    aliases: ["claude", "anthropic"],
+    requiredProvider: "anthropic",
+    label: "Claude",
+    shortLabel: "CL",
+    role: {
+      en: "Deep Architecture & Critical Review",
+      mn: "Архитектур ба Шүүмж",
+      ko: "아키텍처 및 심층 리뷰",
+    },
+    badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    avatarClass: "bg-amber-500/15 text-amber-700 ring-amber-500/30 dark:text-amber-300",
+    accentBorderClass: "border-amber-500/30",
+  },
+  {
+    id: "chatgpt",
+    handle: "@chatgpt",
+    aliases: ["chatgpt", "astra", "openai", "gpt"],
+    requiredProvider: "openai",
+    label: "ChatGPT / Astra",
+    shortLabel: "GP",
+    role: {
+      en: "Execution & Step-by-Step Planning",
+      mn: "Гүйцэтгэл ба Төлөвлөлт",
+      ko: "실행 및 단계별 계획",
+    },
+    badgeClass: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    avatarClass: "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300",
+    accentBorderClass: "border-emerald-500/30",
+  },
+  {
+    id: "antigravity",
+    handle: "@antigravity",
+    aliases: ["antigravity", "agy"],
+    requiredProvider: "gemini",
+    label: "Antigravity",
+    shortLabel: "AG",
+    role: {
+      en: "Codebase & UI/UX Specialist",
+      mn: "Код ба UI/UX Мэргэжилтэн",
+      ko: "코드베이스 및 UI/UX 전문가",
+    },
+    badgeClass: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    avatarClass: "bg-violet-500/15 text-violet-700 ring-violet-500/30 dark:text-violet-300",
+    accentBorderClass: "border-violet-500/30",
+  },
+];
+
+export const COUNCIL_MEMBER_IDS = COUNCIL_MEMBERS.map((m) => m.id) as CouncilMemberId[];
+
+export function getCouncilMember(id: CouncilMemberId): CouncilMemberDef {
+  return COUNCIL_MEMBERS.find((m) => m.id === id) ?? COUNCIL_MEMBERS[0]!;
+}
+
+export type CouncilMemberStatus = {
+  id: CouncilMemberId;
+  label: string;
+  handle: string;
+  requiredProvider: CouncilProviderKey;
+  ready: boolean;
+  providerId: string | null;
+  model: string | null;
+  reason: "ready" | "missing_key";
+};
+
+export type CouncilMessageMeta = {
+  member: CouncilMemberId;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  mode: CouncilMode;
+  roundId?: string;
+  status: "ok" | "error" | "needs_key";
+  isSynthesis?: boolean;
+  error?: string;
+  prompt?: string;
+};
+
+export type CouncilStoredMessage = {
+  id: string;
+  role: "user" | "agent";
+  body: string;
+  lang: string;
+  created_at: string;
+  meta: CouncilMessageMeta | null;
+  text: string;
+};
+
+const COUNCIL_META_PREFIX = "[[ev-council:";
+const COUNCIL_META_SUFFIX = "]]\n";
+
+export function encodeCouncilMessage(meta: CouncilMessageMeta, text: string): string {
+  return `${COUNCIL_META_PREFIX}${JSON.stringify(meta)}${COUNCIL_META_SUFFIX}${text}`;
+}
+
+export function decodeCouncilMessage(rawBody: string): {
+  meta: CouncilMessageMeta | null;
+  text: string;
+} {
+  if (!rawBody.startsWith(COUNCIL_META_PREFIX)) {
+    return { meta: null, text: rawBody };
+  }
+  const endIdx = rawBody.indexOf(COUNCIL_META_SUFFIX);
+  if (endIdx < 0) {
+    return { meta: null, text: rawBody };
+  }
+  try {
+    const jsonText = rawBody.slice(COUNCIL_META_PREFIX.length, endIdx);
+    const parsed = JSON.parse(jsonText) as Partial<CouncilMemberId & CouncilMessageMeta>;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      !COUNCIL_MEMBER_IDS.includes(parsed.member as CouncilMemberId)
+    ) {
+      return { meta: null, text: rawBody };
+    }
+    const mode: CouncilMode = parsed.mode === "roundtable" ? "roundtable" : "mention";
+    const status =
+      parsed.status === "error" || parsed.status === "needs_key" ? parsed.status : "ok";
+    const meta: CouncilMessageMeta = {
+      member: parsed.member as CouncilMemberId,
+      mode,
+      status,
+      ...(typeof parsed.model === "string" && parsed.model ? { model: parsed.model } : {}),
+      ...(typeof parsed.inputTokens === "number" ? { inputTokens: parsed.inputTokens } : {}),
+      ...(typeof parsed.outputTokens === "number" ? { outputTokens: parsed.outputTokens } : {}),
+      ...(typeof parsed.roundId === "string" ? { roundId: parsed.roundId } : {}),
+      ...(parsed.isSynthesis === true ? { isSynthesis: true } : {}),
+      ...(typeof parsed.error === "string" ? { error: parsed.error } : {}),
+      ...(typeof parsed.prompt === "string" ? { prompt: parsed.prompt } : {}),
+    };
+    return { meta, text: rawBody.slice(endIdx + COUNCIL_META_SUFFIX.length) };
+  } catch {
+    return { meta: null, text: rawBody };
+  }
+}
+
+/** Extracts explicitly tagged `@member` handles from a user prompt only. */
+export function parseCouncilMentions(prompt: string): CouncilMemberId[] {
+  const found: CouncilMemberId[] = [];
+  const lower = prompt.toLowerCase();
+  for (const match of lower.matchAll(/(?:^|[\s,.;:!?()[\]])@([a-z0-9_-]+)/g)) {
+    const token = match[1];
+    if (!token) continue;
+    const member = COUNCIL_MEMBERS.find((m) => m.aliases.includes(token));
+    if (member && !found.includes(member.id)) {
+      found.push(member.id);
+    }
+  }
+  return found;
+}
+
+/**
+ * Resolves the exact ordered list of members who may respond to one user prompt.
+ * Never inspects AI replies, preventing cross-model infinite loops.
+ */
+export function resolveCouncilTargets(
+  prompt: string,
+  mode: CouncilMode,
+  selectedMembers: CouncilMemberId[],
+): CouncilMemberId[] {
+  const validSelected = COUNCIL_MEMBER_IDS.filter((id) => selectedMembers.includes(id));
+  const mentioned = parseCouncilMentions(prompt);
+  if (mode === "mention") {
+    if (mentioned.length > 0) return mentioned;
+    return validSelected.slice(0, 4);
+  }
+  // Roundtable always runs 1 bounded round across the selected active members.
+  return (validSelected.length > 0 ? validSelected : COUNCIL_MEMBER_IDS).slice(0, 4);
+}
+
+export const AI_COUNCIL_COPY = {
+  en: {
+    title: "AI Council",
+    badge: "4-AI Room",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) & Antigravity together",
+    navHint: "Multi-AI Council",
+    modeLabel: "Turn mode",
+    modeMention: "@mention",
+    modeRoundtable: "Roundtable (1 round max)",
+    modeMentionHint: "Only tagged (@gemini, @claude, @chatgpt, @antigravity) or checked AIs reply.",
+    modeRoundtableHint:
+      "Selected ready AIs reply sequentially once, reading prior replies, then conclude with a brief synthesis.",
+    ready: "Ready",
+    needsKey: "Need API Key",
+    addKey: "Add key",
+    mindPickerLabel: "Minds in context",
+    attachMinds: "Attach Minds",
+    clearMinds: "No Minds",
+    searchMindsPh: "Search Minds…",
+    noMindsFound: "No matching Minds",
+    mindLimitReached: "Attach up to 4 Minds at once.",
+    welcomeTitle: "Welcome to the Evermind AI Council",
+    welcomeBody:
+      "Bring Gemini, Claude, ChatGPT / Astra, and Antigravity into one room grounded in your Minds. Only the AIs you tag or select reply — strict 1-round cost protection.",
+    composerPh: "Tag @gemini @claude @chatgpt @antigravity or start a 1-round roundtable…",
+    send: "Send",
+    sending: "Convening…",
+    retry: "Retry",
+    retrying: "Retrying…",
+    synthesis: "Synthesis",
+    tokens: (inTok: number, outTok: number) => `${inTok} in / ${outTok} out`,
+    roundTokens: (total: number) => `Round tokens: ${total}`,
+    clearChat: "Clear room",
+    clearConfirm: "Clear all AI Council messages?",
+    clearedToast: "Council room cleared",
+    signIn: "Sign in to open AI Council",
+    loading: "Loading AI Council…",
+    requestFailed: "Council request failed",
+    noReadyTargets: "None of the selected models have an active API key yet.",
+    openAssistant: "Assistant Hub",
+  },
+  mn: {
+    title: "AI Зөвлөл",
+    badge: "4-AI Өрөө",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) ба Antigravity нэг дор",
+    navHint: "Олон-AI Зөвлөл",
+    modeLabel: "Хариулах горим",
+    modeMention: "@mention",
+    modeRoundtable: "Дугуй ширээ (1 тойрог)",
+    modeMentionHint: "Зөвхөн дурдсан (@gemini, @claude, @chatgpt, @antigravity) эсвэл сонгосон AI-ууд хариулна.",
+    modeRoundtableHint:
+      "Сонгосон бэлэн AI-ууд өмнөх хариуг уншиж дараалан 1 удаа хариулаад товч нэгтгэл гаргана.",
+    ready: "Бэлэн",
+    needsKey: "API түлхүүр хэрэгтэй",
+    addKey: "Түлхүүр нэмэх",
+    mindPickerLabel: "Оролцож буй Mind-ууд",
+    attachMinds: "Mind холбох",
+    clearMinds: "Mind-гүй",
+    searchMindsPh: "Mind хайх…",
+    noMindsFound: "Тохирох Mind алга",
+    mindLimitReached: "Нэг дор хамгийн ихдээ 4 Mind холбоно.",
+    welcomeTitle: "Evermind AI Зөвлөлд тавтай морил",
+    welcomeBody:
+      "Gemini, Claude, ChatGPT / Astra болон Antigravity-г өөрийн Mind мэдлэг дээр нэг өрөөнд хэлэлцүүлээрэй. Хамгийн ихдээ 1 тойрог ажиллах тул зардалд аюулгүй.",
+    composerPh: "@gemini @claude @chatgpt @antigravity гэж дурдах эсвэл асуултаа бичнэ үү…",
+    send: "Илгээх",
+    sending: "Хэлэлцэж байна…",
+    retry: "Дахин оролдох",
+    retrying: "Дахин ачаалж байна…",
+    synthesis: "Нэгтгэл",
+    tokens: (inTok: number, outTok: number) => `${inTok} ор / ${outTok} гар`,
+    roundTokens: (total: number) => `Тойргийн токен: ${total}`,
+    clearChat: "Өрөө цэвэрлэх",
+    clearConfirm: "AI Зөвлөлийн бүх мессежийг цэвэрлэх үү?",
+    clearedToast: "Өрөө цэвэрлэгдлээ",
+    signIn: "AI Зөвлөлийг нээхийн тулд нэвтэрнэ үү",
+    loading: "AI Зөвлөлийг ачаалж байна…",
+    requestFailed: "AI Зөвлөлийн хүсэлт амжилтгүй боллоо",
+    noReadyTargets: "Сонгосон загваруудад идэвхтэй API түлхүүр алга байна.",
+    openAssistant: "Туслах Төв",
+  },
+  ko: {
+    title: "AI 카운슬",
+    badge: "4-AI 룸",
+    pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra) 및 Antigravity 합동 회의",
+    navHint: "멀티 AI 카운슬",
+    modeLabel: "응답 모드",
+    modeMention: "@mention",
+    modeRoundtable: "라운드테이블 (최대 1회)",
+    modeMentionHint: "태그된(@gemini, @claude, @chatgpt, @antigravity) 또는 선택된 AI만 답변합니다.",
+    modeRoundtableHint:
+      "선택된 활성 AI들이 이전 답변을 읽고 순차적으로 1회만 답변한 뒤 핵심 요약을 제시합니다.",
+    ready: "준비됨",
+    needsKey: "API 키 필요",
+    addKey: "키 추가",
+    mindPickerLabel: "컨텍스트 마인드",
+    attachMinds: "마인드 연결",
+    clearMinds: "마인드 없음",
+    searchMindsPh: "마인드 검색…",
+    noMindsFound: "일치하는 마인드 없음",
+    mindLimitReached: "한 번에 최대 4개의 마인드를 연결할 수 있습니다.",
+    welcomeTitle: "Evermind AI 카운슬에 오신 것을 환영합니다",
+    welcomeBody:
+      "Gemini, Claude, ChatGPT / Astra, Antigravity가 내 마인드를 바탕으로 한 방에서 토론합니다. 질문당 최대 1라운드만 실행되어 비용이 안전합니다.",
+    composerPh: "@gemini @claude @chatgpt @antigravity 태그 또는 질문을 입력하세요…",
+    send: "보내기",
+    sending: "토론 중…",
+    retry: "다시 시도",
+    retrying: "재시도 중…",
+    synthesis: "종합 요약",
+    tokens: (inTok: number, outTok: number) => `입력 ${inTok} / 출력 ${outTok}`,
+    roundTokens: (total: number) => `라운드 토큰: ${total}`,
+    clearChat: "방 비우기",
+    clearConfirm: "AI 카운슬 메시지를 모두 삭제할까요?",
+    clearedToast: "대화방이 비워졌습니다",
+    signIn: "AI 카운슬을 열려면 로그인하세요",
+    loading: "AI 카운슬 불러오는 중…",
+    requestFailed: "AI 카운슬 요청에 실패했습니다",
+    noReadyTargets: "선택한 모델에 활성 API 키가 없습니다.",
+    openAssistant: "어시스턴트 허브",
+  },
+} as const;

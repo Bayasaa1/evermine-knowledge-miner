@@ -678,6 +678,7 @@ export async function generateRoleTextOnce(
     maxTokens?: number;
     model?: string;
     disableThinking?: boolean;
+    anthropicVersion?: string;
   },
 ): Promise<RoleTextRun> {
   const { readUsageTokens } = await import("@/lib/ai-usage.server");
@@ -720,7 +721,7 @@ export async function generateRoleTextOnce(
       headers: {
         "Content-Type": "application/json",
         "x-api-key": resolved.apiKey,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": opts.anthropicVersion ?? "2023-06-01",
       },
       body: JSON.stringify({
         model,

@@ -1,0 +1,617 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  KeyRound,
+  Loader2,
+  LogIn,
+  MessageSquare,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Sparkles,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+
+import { MessageResponse } from "@/components/ai-elements/message";
+import { LanguageSelector } from "@/components/language-selector";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/hooks/use-auth";
+import { apiFetch } from "@/lib/api-fetch";
+import {
+  AI_COUNCIL_COPY,
+  COUNCIL_MEMBERS,
+  MAX_COUNCIL_MINDS,
+  getCouncilMember,
+  type CouncilMemberId,
+  type CouncilMemberStatus,
+  type CouncilMode,
+  type CouncilStoredMessage,
+} from "@/lib/ai-council";
+import {
+  filterAssistantMinds,
+  toggleSelectedMindId,
+  type AssistantMindItem,
+} from "@/lib/assistant-hub";
+import { pickCopy, useLang } from "@/lib/i18n";
+
+export const Route = createFileRoute("/chats/council")({
+  head: () => ({
+    meta: [
+      { title: "AI Council — Evermind" },
+      {
+        name: "description",
+        content:
+          "Discuss with Gemini, Claude, ChatGPT (Astra), and Antigravity together in one room grounded in your Minds.",
+      },
+    ],
+  }),
+  component: AiCouncilPage,
+});
+
+function AiCouncilPage() {
+  const { lang } = useLang();
+  const t = pickCopy(AI_COUNCIL_COPY, lang);
+  const { isAuthenticated, loading: authLoading, userId } = useAuth();
+
+  const [messages, setMessages] = useState<CouncilStoredMessage[]>([]);
+  const [members, setMembers] = useState<CouncilMemberStatus[]>(
+    COUNCIL_MEMBERS.map((m) => ({
+      id: m.id,
+      label: m.label,
+      handle: m.handle,
+      requiredProvider: m.requiredProvider,
+      ready: false,
+      providerId: null,
+      model: null,
+      reason: "missing_key",
+    })),
+  );
+  const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(["gemini", "claude"]);
+  const [selectedMindIds, setSelectedMindIds] = useState<string[]>([]);
+  const [mode, setMode] = useState<CouncilMode>("mention");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [mindQuery, setMindQuery] = useState("");
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [retryingKey, setRetryingKey] = useState<string | null>(null);
+  const [lastRoundTokens, setLastRoundTokens] = useState<number | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const initializedSelectionRef = useRef(false);
+
+  const loadWorkspace = useCallback(async () => {
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch("/api/ai-council");
+      const data = (await res.json().catch(() => ({}))) as {
+        messages?: CouncilStoredMessage[];
+        members?: CouncilMemberStatus[];
+        availableMinds?: AssistantMindItem[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? t.requestFailed);
+      setMessages(data.messages ?? []);
+      const nextMembers = data.members ?? [];
+      if (nextMembers.length) {
+        setMembers(nextMembers);
+        if (!initializedSelectionRef.current) {
+          initializedSelectionRef.current = true;
+          const readyIds = nextMembers.filter((m) => m.ready).map((m) => m.id);
+          setSelectedMembers(readyIds.length ? readyIds : ["gemini"]);
+        }
+      }
+      setAvailableMinds(data.availableMinds ?? []);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, t.requestFailed]);
+
+  useEffect(() => {
+    void loadWorkspace();
+    const onKeys = () => void loadWorkspace();
+    window.addEventListener("evermind:ai-keys-changed", onKeys);
+    return () => window.removeEventListener("evermind:ai-keys-changed", onKeys);
+  }, [loadWorkspace]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length]);
+
+  const filteredMinds = useMemo(
+    () => filterAssistantMinds(availableMinds, mindQuery),
+    [availableMinds, mindQuery],
+  );
+
+  const toggleMember = (id: CouncilMemberId) => {
+    setSelectedMembers((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((x) => x !== id)
+          : prev
+        : [...prev, id],
+    );
+  };
+
+  const insertMention = (handle: string) => {
+    setInput((prev) => {
+      const trimmed = prev.trimEnd();
+      if (trimmed.toLowerCase().includes(handle.toLowerCase())) return prev;
+      return trimmed ? `${trimmed} ${handle} ` : `${handle} `;
+    });
+  };
+
+  const handleToggleMind = (mindId: string) => {
+    const res = toggleSelectedMindId(selectedMindIds, mindId, MAX_COUNCIL_MINDS);
+    if (res.limitReached) {
+      toast.error(t.mindLimitReached);
+      return;
+    }
+    setSelectedMindIds(res.next);
+  };
+
+  const send = async () => {
+    const text = input.trim();
+    if (!text || sending) return;
+    setSending(true);
+    setInput("");
+    try {
+      const uiLang = lang === "mn" || lang === "ko" ? lang : "en";
+      const res = await apiFetch("/api/ai-council", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send",
+          message: text,
+          mode,
+          selectedMembers,
+          selectedMindIds,
+          lang: uiLang,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        messages?: CouncilStoredMessage[];
+        members?: CouncilMemberStatus[];
+        usage?: { totalTokens?: number };
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? t.requestFailed);
+      if (data.messages?.length) {
+        setMessages((prev) => [...prev, ...data.messages!]);
+      }
+      if (data.members?.length) setMembers(data.members);
+      if (typeof data.usage?.totalTokens === "number") {
+        setLastRoundTokens(data.usage.totalTokens);
+      }
+    } catch (err) {
+      setInput(text);
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const retryMember = async (msg: CouncilStoredMessage) => {
+    const memberId = msg.meta?.member;
+    const prompt = msg.meta?.prompt;
+    if (!memberId || !prompt || retryingKey) return;
+    setRetryingKey(msg.id);
+    try {
+      const uiLang = lang === "mn" || lang === "ko" ? lang : "en";
+      const res = await apiFetch("/api/ai-council", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "retry",
+          message: prompt,
+          mode: msg.meta?.mode ?? mode,
+          retryMemberId: memberId,
+          selectedMembers: [memberId],
+          selectedMindIds,
+          lang: uiLang,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        messages?: CouncilStoredMessage[];
+        usage?: { totalTokens?: number };
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? t.requestFailed);
+      if (data.messages?.length) {
+        setMessages((prev) => [...prev, ...data.messages!]);
+      }
+      if (typeof data.usage?.totalTokens === "number") {
+        setLastRoundTokens(data.usage.totalTokens);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setRetryingKey(null);
+    }
+  };
+
+  const clearRoom = async () => {
+    if (!window.confirm(t.clearConfirm)) return;
+    try {
+      const res = await apiFetch("/api/ai-council", { method: "DELETE" });
+      if (!res.ok) throw new Error(t.requestFailed);
+      setMessages([]);
+      setLastRoundTokens(null);
+      toast.success(t.clearedToast);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    }
+  };
+
+  if (!authLoading && !isAuthenticated) {
+    return (
+      <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col items-center justify-center gap-4 px-4 text-center">
+        <Users className="h-10 w-10 text-primary" />
+        <h1 className="text-lg font-semibold text-foreground">{t.title}</h1>
+        <p className="text-sm text-muted-foreground">{t.signIn}</p>
+        <Link
+          to="/auth"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+        >
+          <LogIn className="h-4 w-4" />
+          {t.signIn}
+        </Link>
+      </div>
+    );
+  }
+
+  const readyCount = members.filter((m) => m.ready).length;
+
+  return (
+    <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              to="/chats"
+              aria-label="Back"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-base font-semibold">{t.title}</h1>
+                <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  {t.badge}
+                </span>
+              </div>
+              <p className="truncate text-xs text-muted-foreground">
+                {readyCount}/4 {t.ready}
+                {lastRoundTokens !== null ? ` · ${t.roundTokens(lastRoundTokens)}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              to="/chats/assistant"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.openAssistant}</span>
+            </Link>
+            <LanguageSelector variant="inline" compact className="hidden sm:flex" />
+            <button
+              type="button"
+              onClick={() => void clearRoom()}
+              aria-label={t.clearChat}
+              title={t.clearChat}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Turn mode switch + member key status */}
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
+              {(["mention", "roundtable"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors ${
+                    mode === m
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {m === "mention" ? t.modeMention : t.modeRoundtable}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPickerOpen((o) => !o)}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              {selectedMindIds.length > 0
+                ? `${t.attachMinds} (${selectedMindIds.length})`
+                : t.attachMinds}
+            </button>
+            <Link
+              to="/keys"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              {t.addKey}
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {members.map((status) => {
+              const def = getCouncilMember(status.id);
+              const selected = selectedMembers.includes(status.id);
+              return (
+                <button
+                  key={status.id}
+                  type="button"
+                  onClick={() => toggleMember(status.id)}
+                  className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                    selected
+                      ? `${def.accentBorderClass} bg-card ring-1 ring-primary/20`
+                      : "border-border bg-muted/20 opacity-70"
+                  }`}
+                >
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ring-1 ${def.avatarClass}`}
+                  >
+                    {def.shortLabel}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1">
+                      <span className="truncate text-xs font-semibold text-foreground">
+                        {def.label}
+                      </span>
+                      {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
+                    </span>
+                    <span
+                      className={`block truncate text-[10px] ${
+                        status.ready
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {status.ready ? t.ready : t.needsKey}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {mode === "mention" ? t.modeMentionHint : t.modeRoundtableHint}
+          </p>
+        </div>
+
+        {pickerOpen && (
+          <div className="mt-2 space-y-2 rounded-xl border border-border bg-card p-2.5">
+            <div className="flex items-center gap-2">
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
+                value={mindQuery}
+                onChange={(e) => setMindQuery(e.target.value)}
+                placeholder={t.searchMindsPh}
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+              {selectedMindIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMindIds([])}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                >
+                  {t.clearMinds}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                aria-label="Close"
+                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
+              {filteredMinds.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{t.noMindsFound}</p>
+              ) : (
+                filteredMinds.map((m) => {
+                  const active = selectedMindIds.includes(m.mindId);
+                  return (
+                    <button
+                      key={m.mindId}
+                      type="button"
+                      onClick={() => handleToggleMind(m.mindId)}
+                      className={`inline-flex min-h-[34px] items-center gap-1 rounded-full border px-2.5 text-xs ${
+                        active
+                          ? "border-primary bg-primary/10 font-medium text-primary"
+                          : "border-border bg-background text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <Plus className="h-3 w-3" />
+                      {m.name}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="flex-1 space-y-3 px-3 py-4 pb-28 sm:px-4">
+        {loading ? (
+          <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            {t.loading}
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="mx-auto max-w-md space-y-3 rounded-2xl border border-border bg-card p-6 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Users className="h-6 w-6" />
+            </div>
+            <h2 className="text-base font-semibold text-foreground">{t.welcomeTitle}</h2>
+            <p className="text-sm text-muted-foreground">{t.welcomeBody}</p>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            if (msg.role === "user") {
+              return (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
+                    <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                  </div>
+                </div>
+              );
+            }
+            const memberDef = getCouncilMember(msg.meta?.member ?? "gemini");
+            const isError = msg.meta?.status === "error";
+            const isMissingKey = msg.meta?.status === "needs_key";
+            return (
+              <div
+                key={msg.id}
+                className={`flex items-start gap-2.5 rounded-2xl border bg-card p-3 ${memberDef.accentBorderClass}`}
+              >
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ring-1 ${memberDef.avatarClass}`}
+                >
+                  {memberDef.shortLabel}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-semibold text-foreground">{memberDef.label}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${memberDef.badgeClass}`}>
+                      {pickCopy(memberDef.role, lang)}
+                    </span>
+                    {msg.meta?.isSynthesis && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                        {t.synthesis}
+                      </span>
+                    )}
+                    {msg.meta?.model && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                        {msg.meta.model}
+                      </span>
+                    )}
+                    {msg.meta?.status === "ok" && (
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
+                        {t.tokens(msg.meta.inputTokens ?? 0, msg.meta.outputTokens ?? 0)}
+                      </span>
+                    )}
+                  </div>
+
+                  {isMissingKey ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs">
+                      <span className="flex items-center gap-1.5 text-foreground">
+                        <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        {msg.meta?.error || t.needsKey}
+                      </span>
+                      <Link
+                        to="/keys"
+                        className="inline-flex min-h-[34px] items-center rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground"
+                      >
+                        {t.addKey}
+                      </Link>
+                    </div>
+                  ) : isError ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-2.5 text-xs">
+                      <span className="flex items-center gap-1.5 break-words text-destructive">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        {msg.meta?.error || t.requestFailed}
+                      </span>
+                      {msg.meta?.prompt && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={retryingKey === msg.id}
+                          onClick={() => void retryMember(msg)}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          {retryingKey === msg.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          )}
+                          {retryingKey === msg.id ? t.retrying : t.retry}
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="prose prose-sm max-w-none text-foreground dark:prose-invert">
+                      <MessageResponse>{msg.text}</MessageResponse>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={endRef} />
+      </main>
+
+      <footer className="sticky bottom-0 z-20 border-t border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:px-4">
+        <div className="mb-1.5 flex flex-wrap gap-1.5">
+          {COUNCIL_MEMBERS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => insertMention(m.handle)}
+              className={`inline-flex min-h-[32px] items-center rounded-full px-2.5 text-[11px] font-medium transition-opacity hover:opacity-85 ${m.badgeClass}`}
+            >
+              {m.handle}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-end gap-2">
+          <textarea
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={t.composerPh}
+            disabled={sending}
+            className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2 text-base text-foreground outline-none focus:border-primary"
+          />
+          <Button
+            type="button"
+            disabled={sending || !input.trim()}
+            onClick={() => void send()}
+            className="h-11 shrink-0 gap-1.5 px-4"
+          >
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            <span className="hidden sm:inline">{sending ? t.sending : t.send}</span>
+          </Button>
+        </div>
+      </footer>
+    </div>
+  );
+}

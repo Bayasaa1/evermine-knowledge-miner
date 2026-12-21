@@ -34,8 +34,9 @@ import {
   type AssistantMindItem,
   type AssistantProviderChoice,
 } from "@/lib/assistant-hub";
+import { AI_COUNCIL_COPY } from "@/lib/ai-council";
 import { pickCopy, useLang } from "@/lib/i18n";
-import { Cpu } from "lucide-react";
+import { Cpu, Users } from "lucide-react";
 
 export const Route = createFileRoute("/chats/assistant")({
   validateSearch: (search: Record<string, unknown>): { prompt?: string; mindId?: string } => ({
@@ -278,6 +279,13 @@ function AssistantHubPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <Link
+            to="/chats/council"
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{pickCopy(AI_COUNCIL_COPY, lang).title}</span>
+          </Link>
           {mode === "chat" && messages.length > 0 && (
             <Button
               type="button"

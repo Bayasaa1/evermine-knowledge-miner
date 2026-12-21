@@ -1,0 +1,59 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { guardApi } from "@/lib/api-guard.server";
+import { aiErrorResponse } from "@/lib/user-ai.server";
+import {
+  CouncilError,
+  clearCouncilThread,
+  loadCouncilWorkspace,
+  sendCouncilMessage,
+  type SendCouncilInput,
+} from "@/lib/ai-council.server";
+
+export const Route = createFileRoute("/api/ai-council")({
+  server: {
+    handlers: {
+      GET: async ({ request }) => {
+        const auth = await guardApi(request, "ai-council", 30);
+        if (auth instanceof Response) return auth;
+        try {
+          return Response.json(await loadCouncilWorkspace(auth.userId));
+        } catch (err) {
+          if (err instanceof CouncilError) {
+            return Response.json({ error: err.message }, { status: err.status });
+          }
+          return aiErrorResponse(err);
+        }
+      },
+      POST: async ({ request }) => {
+        const auth = await guardApi(request, "ai-council", 15);
+        if (auth instanceof Response) return auth;
+        let body: SendCouncilInput | null = null;
+        try {
+          body = (await request.json()) as SendCouncilInput;
+        } catch {
+          return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+        }
+        try {
+          return Response.json(await sendCouncilMessage(auth.userId, body));
+        } catch (err) {
+          if (err instanceof CouncilError) {
+            return Response.json({ error: err.message }, { status: err.status });
+          }
+          return aiErrorResponse(err);
+        }
+      },
+      DELETE: async ({ request }) => {
+        const auth = await guardApi(request, "ai-council", 10);
+        if (auth instanceof Response) return auth;
+        try {
+          return Response.json(await clearCouncilThread(auth.userId));
+        } catch (err) {
+          if (err instanceof CouncilError) {
+            return Response.json({ error: err.message }, { status: err.status });
+          }
+          return aiErrorResponse(err);
+        }
+      },
+    },
+  },
+});
