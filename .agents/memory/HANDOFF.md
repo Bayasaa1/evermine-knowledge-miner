@@ -1,5 +1,9 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-21 · v-20261221-1352-settings-language-vault-cleanup
+
+Released 99d1d2ad57884dbf030c799bac12779067e47f8a on https://evermind.pages.dev. Profile → Settings owns language choice. Removed duplicate Vault shortcuts. Kept legacy routes and data. Ranking audit is in docs/PROJECT_MEMORY.md. CI, build, type checks, security, lint (111 warnings), 670 app tests and 18 script tests passed with 9 skipped. Live and browser checks passed. Anonymous Chromium iPhone 13 and Pixel 7 emulation verified language persistence. No authenticated data or native hardware checks.
+
 ## 2026-12-21 · v-20261221-1337-feed-layout-dots-controls
 
 Released 99df9e18c8da7f12f43312befb8c023b0ecbab8c to https://evermind.pages.dev. This replaces the always-visible rail and Google button. Verified CI, production SHA and DB, both live checks, shared tap state and hidden disabled Google action. Local checks passed with 670 app tests, 18 script tests, 9 skipped, 111 lint warnings and zero security findings. Chromium emulation used simulated YouTube playback and a 12-episode fixture for caption layout, player controls and dot selection. Live anonymous checks excluded third-party media. Native hardware and independent worker review unavailable.

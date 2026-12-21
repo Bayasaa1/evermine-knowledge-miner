@@ -101,3 +101,12 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Centered seven-dot episode window, metadata above wide videos and subtitles below.
 - Synchronized dock, rail and playback controls. Deferred account handles and hid disabled OAuth buttons.
 - Verified production SHA, database, APIs, email forms and mobile layouts.
+
+## v-20261221-1352-settings-language-vault-cleanup
+
+- UTC 2026-12-21T13:54:43.501Z
+- Commit 99d1d2ad57884dbf030c799bac12779067e47f8a
+- Deployment https://evermind.pages.dev
+- Moved language selection from Profile to Settings and removed duplicate Vault navigation.
+- Preserved legacy links and user data. Documented effective ranking inputs without changing the algorithm.
+- Verified canonical SHA, database health, mobile feed and email forms.
