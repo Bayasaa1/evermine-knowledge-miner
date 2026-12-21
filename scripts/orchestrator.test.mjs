@@ -61,21 +61,64 @@ test("mock providers enforce model output caps and discard truncated replies", a
   let truncated = false;
   t.mock.method(globalThis, "fetch", async (url, opts) => {
     const body = JSON.parse(opts.body);
+    if (url.includes("anthropic.com"))
+      assert.equal(opts.headers["anthropic-version"], "2026-10-21");
     const claude = new URL(url).hostname === "api.anthropic.com";
     assert.equal(opts.redirect, "error");
     assert.equal(
       claude ? body.max_tokens : body.generationConfig.maxOutputTokens,
-      claude ? 2048 : 4096,
+      claude ? 1200 : 4096,
     );
     const text = "scope verified";
     return Response.json(
       claude
-        ? { stop_reason: truncated ? "max_tokens" : "end_turn", content: [{ text }] }
+        ? {
+            stop_reason: truncated ? "max_tokens" : "end_turn",
+            usage: { input_tokens: 7, output_tokens: 2 },
+            content: [{ type: "text", text }],
+          }
         : { candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] },
     );
   });
-  for (const name of ["antigravity", "claude"])
-    assert.equal(await run(name, { task: "inspect" }), "scope verified");
+  assert.equal(await run("antigravity", { task: "inspect" }), "scope verified");
+  const body = payload("system", "inspect");
+  assert.equal(await messages(body), "scope verified");
   truncated = true;
-  await assert.rejects(run("claude", { task: "inspect" }));
+  await assert.rejects(messages(body));
+});
+
+import { payload, messages, reserve } from "./orchestrator/claude.mjs";
+import { allowed } from "./orchestrator/worker.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("Claude context and tiers", () => {
+  for (const path of [
+    "package-lock.json",
+    "a/pnpm-lock.yaml",
+    "bun.lock",
+    "dist/test.ts",
+    ".qa-artifacts/x",
+    "src/routeTree.gen.ts",
+    "src/generated/q.ts",
+  ])
+    assert.equal(allowed(path), false);
+  assert.ok(allowed("scripts/orchestrator/worker.mjs"));
+  assert.throws(() => payload("a", "b".repeat(18000)));
+  assert.equal(payload("a", "b").system[0].cache_control.type, "ephemeral");
+  const deep = payload("a", "b", { deep: true });
+  assert.equal(deep.model, "claude-opus-5-5");
+  assert.equal(deep.max_tokens, 2048);
+  const ping = payload("a", "b", { ping: true });
+  assert.equal(ping.max_tokens, 32);
+  assert.equal(ping.system, undefined);
+});
+test("Claude refuses duplicate, retry and third call", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "claude-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  reserve(dir, "phase", "first", {});
+  assert.throws(() => reserve(dir, "phase", "first", {}));
+  assert.throws(() => reserve(dir, "phase", "retry", { GITHUB_RUN_ATTEMPT: "2" }));
+  reserve(dir, "phase", "second", {});
+  assert.throws(() => reserve(dir, "phase", "third", {}));
 });

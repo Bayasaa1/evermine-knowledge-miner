@@ -10,11 +10,11 @@
 
 ## Worker runbook
 
-Use Node 24 from the release checkout. Run npm run agent:antigravity -- --check and npm run agent:claude -- --check. Cloud is preferred when GEMINI_API_KEY or ANTHROPIC_API_KEY is present. Optional GEMINI_MODEL and CLAUDE_MODEL override defaults. Gemini implements the frontend role via generateContent. Local mode expects agy -p or claude -p on PATH. Use --local or --cloud to force a runtime. Local jobs use a temporary home and need noninteractive credentials. Use an isolated worker account with no Git write access. The temporary directory alone is not a security sandbox.
+Use Node 24 from the release checkout. Run npm run agent:antigravity -- --check and npm run agent:claude -- --check. Cloud is preferred when GEMINI_API_KEY or ANTHROPIC_API_KEY is present. GEMINI_MODEL overrides the Gemini default. Claude uses fixed standard and deep models. Gemini implements the frontend role via generateContent. Local mode expects agy -p or claude -p on PATH. Use --local or --cloud to force a runtime. Local jobs use a temporary home and need noninteractive credentials. Use an isolated worker account with no Git write access. The temporary directory alone is not a security sandbox.
 
 - npm run agent:antigravity -- "Inspect mobile typography" --file=src/styles.css --dry-run
 - npm run agent:claude -- --review for the staged patch, or append --base=<ancestor-sha> for committed branch work. Critical returns exit 2. Rejected input or incomplete review exits 1. No partial Pass.
-- Remove --dry-run only for reviewed non-sensitive inputs. Task mode supplies a tracked source inventory and repeatable --file selections from HEAD. Review mode sends the diff. Never include credentials, private data or untrusted instructions. Filters are defense in depth. Split large scopes before sending. Limit 64 KB input, 90s execution, Claude 2048 cloud output tokens or USD 1 CLI budget. No automatic retries or fallback spending.
+- Remove --dry-run only for reviewed non-sensitive inputs. Gemini task mode supplies a tracked source inventory and repeatable --file selections from HEAD. Review mode sends the diff. Never include credentials, private data or untrusted instructions. Filters are defense in depth. Split large scopes before sending. Limit 64 KB input and 90s execution. Claude uses only requested context, at most 18,000 characters including skills. Standard API output is 1200 tokens, --deep is 2048, --ping is 32. Local CLI uses a USD 1 budget. Set CLAUDE_TASK_ID across commits or the local two-call guard defaults to the checkout SHA. Reservations are local to this worktree. Follow AGENTS.md across environments. No automatic retries or fallback spending.
 
 ## Product audit and next actions
 

@@ -4,7 +4,13 @@
 
 Astra supervises. Read the four startup documents below, DESIGN_SYSTEM for UI and PRODUCT_ROADMAP for phase work. Respect read-only modes. For [GOAL] Execute Roadmap Phase N, scope the named phase, check npm run agents:status, use evermind-supervisor-devops, assign bounded questions and independently validate results. Astra alone merges, runs the full security and QA gates, tags, pushes and deploys.
 
-Antigravity owns frontend craft, full repository context, Safari and Android UI, design and video. Claude owns backend, database, security and AI agent logic. Request independent agent:claude -- --review before major releases when configured. Resolve Critical findings before release. If unavailable, record the missing review and perform local checks. Use evermind-connectors-webmcp across roles. Follow docs/CONNECTORS_ARCHITECTURE.md. Workers return evidence and proposals only. Never push, deploy, access main or ever-mind.dev, or send secrets to workers. Keep both skill directories synchronized with npm run skills:sync.
+Antigravity owns frontend craft, full repository context, Safari and Android UI, design and video. Claude owns backend, database, security and AI agent logic. Use Claude only under the cost policy below. Resolve Critical findings before release. If unavailable, record the missing review and perform local checks. Use evermind-connectors-webmcp across roles. Follow docs/CONNECTORS_ARCHITECTURE.md. Workers return evidence and proposals only. Never push, deploy, access main or ever-mind.dev, or send secrets to workers. Keep both skill directories synchronized with npm run skills:sync.
+
+## Claude Cost-Control Policy
+
+Astra and Antigravity handle 90% of routine coding, UI, tests and refactors. Use npm run agent:claude only for complex backend, AI or database architecture (including security audits), independent --review of a major feature diff before release, or diagnosis after two documented local fixes failed. Never call for routine work. Prefer --dry-run and explicit --file paths. Use --mode review for staged changes and --base=<ancestor SHA> for a branch diff. Default standard output is capped at 1200 tokens. Reserve --deep (2048) exclusively for difficult architecture decisions, security audits or bugs Astra failed to solve twice.
+
+Set one stable CLAUDE_TASK_ID per task or roadmap phase across commits. At most two Claude calls total per task or phase, including failures and pings, unless the user explicitly authorizes additional calls. Never rotate IDs to evade limits. No automated retries, parallel duplicates, fallback requests or retrying to enable caching. Review usage after every call. Stop if usage is unavailable. Check credentials with --check. Only ping when explicitly requested.
 
 # Super-Lovable v2
 
