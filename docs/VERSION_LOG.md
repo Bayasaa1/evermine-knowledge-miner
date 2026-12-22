@@ -126,3 +126,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Resolve completed Minds before queueing, lease work and final saves. Page through history, read saved results and retain the existing video model order.
 - CI, security, type checks, tests, Pages build, live SHA and anonymous mobile checks passed. Signed-in mining and live model failover remain unverified.
+
+## v-20261222-0537-founder-council-claude-bridge
+
+- UTC 2026-12-22T05:40:10.036Z
+- Commit f3ad5bd3062051d28550680f3c8ce5ad92c8d2ab
+- Deployment https://evermind.pages.dev
+- Locked Council Room to verified founder account with RLS migration 0083 and 403 API checks.
+- Connected Claude secret fallback, added Debate Action Plans with Approve & Run, and shipped local council-bridge.

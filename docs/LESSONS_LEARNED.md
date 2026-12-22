@@ -89,3 +89,8 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 
 - A queue snapshot can lag a final Mind even with identical worker code. Check the actual deployment target first. Match owner, persona, project, URL and final result before mining. Keep partial saves eligible, preserve archived and inline checkpoints, and test the lease race. A displayed completion count alone cannot establish that two private databases match.
 - Usage events isolated video 404 responses to the fallback model. Compare provider errors by model before changing the chain. Keep the approved order and report the original retry signal when an unavailable fallback would mask it. Zero new requests during observation does not prove a successful provider call.
+
+## 2026-12-22 — Founder Council lockdown & bridge
+
+- Never trust client-editable `user_metadata.email_verified` for founder authorization; verify `auth.getUser(token)` (`email_confirmed_at`) server-side and `auth.users.email_confirmed_at IS NOT NULL` inside a `SECURITY DEFINER` Postgres helper (`public.is_council_founder()`). Use an `AS RESTRICTIVE` policy on `chat_messages` so locking `council:hub` cannot disturb regular chat rooms.
+- When passing options to `resolveUserAiKey`, always supply `skipIds = []` as the 3rd argument. When running structured `debate` tests, match explicit role directives (`DEBATE ROLE — ARCHITECT`) rather than raw words repeated in prior-round transcripts.

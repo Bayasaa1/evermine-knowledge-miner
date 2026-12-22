@@ -260,3 +260,7 @@ EV-007 and EV-008 implemented, built, tested (`v-20261221-0455-evermind-v2-phase
 ## 2026-12-21 — EV-009 AI Council
 
 Evermind AI Council shipped at `/chats/council` and `/api/ai-council` (`v-20261221-0503-evermind-v2-ev009`, commit `8259c9cc`), live-verified on `https://evermind.pages.dev` (401 unauthenticated API, 200 SSR room). Reuses `chat_messages` (`council:hub`), BYOK keys, and `EV-005` ranked Mind context with zero DB migrations.
+
+## 2026-12-22 — Founder Council Command Center & Local Bridge
+
+Locked Council Room strictly to verified `bayasaa61@gmail.com` (UI + API 403 + `0083_founder_council_tasks.sql` RLS), connected Claude env secret fallback (`claude-sonnet-4-6` / `claude-opus-4-6`), added `debate` mode (`Architect -> Critic -> Builder`) with `Approve & Run` -> `council_tasks`, and shipped `scripts/council-bridge.ts` (`bun run council:bridge`). Tag `v-20261222-0537-founder-council-claude-bridge` (`f3ad5bd3`) live-verified on `https://evermind.pages.dev`. Operator must apply `0083_founder_council_tasks.sql` and configure `ANTHROPIC_API_KEY`.

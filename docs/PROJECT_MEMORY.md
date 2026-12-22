@@ -141,3 +141,13 @@ Released v-20261221-1352-settings-language-vault-cleanup at https://evermind.pag
 The Google button remains on /auth even when disabled. The browser uses PKCE and /auth/callback owns its single exchange. The SDK continues to process other auth links. The Google web client must redirect to the Supabase Auth callback. See README for the operator-only auth:enable-google command. Never expose management credentials to Pages.
 
 Released v-20261221-1413-google-oauth-build at https://evermind.pages.dev (8db954f10b504ff4e5c4ca38a0b644e8aa574f7b). External Google is still disabled. The environment lacked all three operator variables. No live configuration mutation occurred. Intercepted browser tests verified PKCE and session creation. Live checks confirmed a visible button and missing-code recovery.
+
+## 2026-12-22 — Founder Council Command Center & Local Bridge
+
+Release v-20261222-0537-founder-council-claude-bridge, commit f3ad5bd3062051d28550680f3c8ce5ad92c8d2ab, deployed at https://evermind.pages.dev (`/api/ai-council` and `/api/council-tasks` return 401 unauthenticated, `/chats/council` returns 200 SSR).
+
+Council Room is now strictly locked to verified `bayasaa61@gmail.com` across UI (`chats.index.tsx`, `chats.assistant.tsx`, `chats.council.tsx`), API (`assertCouncilFounder` verifying `auth.getUser(token)` email + `email_confirmed_at`), and DB migration `drizzle/migrations/0083_founder_council_tasks.sql` (`is_council_founder()` SECURITY DEFINER + `council_tasks` RLS + restrictive `chat_messages` policy for `council:hub`). No Supabase Edge Functions exist in this repo; Council runs on Cloudflare Pages SSR/API routes.
+
+`@claude` now supports both user BYOK (`user_ai_keys`) and server/Pages secret `ANTHROPIC_API_KEY` with configurable `CLAUDE_COUNCIL_MODEL` / `ANTHROPIC_MODEL` (default `claude-sonnet-4-6`, option `claude-opus-4-6`, `anthropic-version: 2026-10-21`). Structured `debate` mode runs `Architect -> Critic -> Builder` (capped 1–3 rounds) returning an approval-gated `ActionPlan` that queues into `council_tasks` (hard-locked to `cloudflare-live`) only when the founder clicks `Approve & Run`. Local execution bridge: `scripts/council-bridge.ts` (`bun run council:bridge`).
+
+Manual operator steps remaining (credentials absent locally): apply `drizzle/migrations/0083_founder_council_tasks.sql` in Supabase SQL Editor and add `ANTHROPIC_API_KEY` (plus optional `CLAUDE_COUNCIL_MODEL`) to Cloudflare Pages / Supabase secrets and `.env.local` for local bridge.
