@@ -190,7 +190,7 @@ export const PROVIDERS: ProviderInfo[] = [
     placeholder: "sk-ant-…",
     keyUrl: "https://console.anthropic.com/settings/keys",
     baseUrl: "https://api.anthropic.com",
-    testModel: "claude-3-5-haiku-latest",
+    testModel: "claude-sonnet-4-6",
     costPer1k: 0.0008,
     good: "Deepest reasoning on nuance, tone and long material.",
   },

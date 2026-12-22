@@ -2,6 +2,7 @@ import { isValidUuid } from "./mind-id";
 import { isAllowedAiEndpoint, isSafeCustomAiEndpoint } from "@/lib/safe-endpoint";
 import { quotaKeyBackoffMs } from "./mining-control";
 import { runVideoMiningModels } from "@/lib/video-mining-models";
+import { runtimeValue } from "@/lib/worker-context.server";
 /**
  * Per-user AI access — the one place every server-side AI call gets its
  * credentials from. Nothing here ever touches the platform's shared AI
@@ -654,18 +655,79 @@ async function liveProviderModel(
   }
 }
 
-/** Turns a provider failure into a short sentence a person can act on. */
-async function errorDetail(res: Response): Promise<string> {
-  const raw = (await res.text().catch(() => "")).slice(0, 400);
+export const ANTHROPIC_API_VERSION = "2026-10-21";
+export const DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
+export const DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+export const DEFAULT_NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1";
+export const PROVIDER_REQUEST_TIMEOUT_MS = 45_000;
+
+export function normalizeAnthropicMessages(
+  messages: RoleTextMessage[] | undefined,
+  fallbackPrompt: string,
+): { role: "user" | "assistant"; content: string }[] {
+  const source = messages?.length ? messages : [{ role: "user" as const, content: fallbackPrompt }];
+  const merged: { role: "user" | "assistant"; content: string }[] = [];
+  for (const m of source) {
+    const text = typeof m.content === "string" ? m.content.trim() : "";
+    if (!text) continue;
+    const role: "user" | "assistant" = m.role === "assistant" ? "assistant" : "user";
+    const last = merged[merged.length - 1];
+    if (last && last.role === role) {
+      last.content += "\n\n" + text;
+    } else {
+      merged.push({ role, content: text });
+    }
+  }
+  while (merged.length > 0 && merged[0]!.role !== "user") {
+    merged.shift();
+  }
+  if (merged.length === 0) {
+    return [{ role: "user", content: fallbackPrompt.trim() || "Hello" }];
+  }
+  return merged;
+}
+
+export function formatSanitizedProviderError(
+  provider: string,
+  status: number,
+  rawBody: string,
+  secretKey?: string,
+): string {
+  const raw = rawBody.slice(0, 600);
+  let errType = "";
   let message = raw;
   try {
-    const parsed = JSON.parse(raw) as { error?: { message?: string } | string; message?: string };
-    const inner = typeof parsed.error === "string" ? parsed.error : parsed.error?.message;
-    message = inner ?? parsed.message ?? raw;
+    const parsed = JSON.parse(raw) as {
+      error?: { message?: string; type?: string } | string;
+      message?: string;
+      type?: string;
+    };
+    if (typeof parsed.error === "object" && parsed.error) {
+      errType = typeof parsed.error.type === "string" ? parsed.error.type.trim() : "";
+      message = typeof parsed.error.message === "string" ? parsed.error.message : raw;
+    } else if (typeof parsed.error === "string") {
+      message = parsed.error;
+    } else if (typeof parsed.message === "string") {
+      message = parsed.message;
+    }
+    if (!errType && typeof parsed.type === "string") errType = parsed.type.trim();
   } catch {
-    /* keep the bounded raw text */
+    /* keep bounded raw text */
   }
-  return `HTTP ${res.status} — ${message || "no details returned"}`;
+  let cleanMsg = message.replace(/\s+/g, " ").trim().slice(0, 260) || "no details returned";
+  if (secretKey && secretKey.length >= 6) cleanMsg = cleanMsg.replaceAll(secretKey, "[redacted]");
+  cleanMsg = cleanMsg.replace(
+    /\b(?:sk-[\w-]{8,}|nvapi-[\w-]{8,}|AIza[\w-]{8,}|Bearer\s+[\w.-]{8,})\b/gi,
+    "[redacted]",
+  );
+  const label = errType ? `${provider} HTTP ${status} (${errType})` : `${provider} HTTP ${status}`;
+  return `${label}: ${cleanMsg}`;
+}
+
+/** Turns a provider failure into a short sanitized sentence without leaking secrets. */
+async function errorDetail(res: Response, provider = "provider", secretKey?: string): Promise<string> {
+  const raw = (await res.text().catch(() => "")).slice(0, 600);
+  return formatSanitizedProviderError(provider, res.status, raw, secretKey);
 }
 
 export async function generateRoleTextOnce(
@@ -717,31 +779,36 @@ export async function generateRoleTextOnce(
   if (resolved.provider === "anthropic") {
     const model =
       selected ??
-      sanitizeModelId(process.env["CLAUDE_COUNCIL_MODEL"] || process.env["ANTHROPIC_MODEL"]) ??
-      "claude-sonnet-4-6";
+      sanitizeModelId(runtimeValue("CLAUDE_COUNCIL_MODEL") || runtimeValue("ANTHROPIC_MODEL")) ??
+      DEFAULT_CLAUDE_MODEL;
     const res = await request("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
         "x-api-key": resolved.apiKey,
-        "anthropic-version": opts.anthropicVersion ?? "2023-06-01",
+        "anthropic-version": opts.anthropicVersion ?? ANTHROPIC_API_VERSION,
       },
       body: JSON.stringify({
         model,
         max_tokens: opts.maxTokens ?? 2048,
-        system: opts.system,
-        messages: opts.messages?.length ? opts.messages : [{ role: "user", content: opts.prompt }],
+        ...(opts.system?.trim() ? { system: opts.system } : {}),
+        messages: normalizeAnthropicMessages(opts.messages, opts.prompt),
       }),
     });
     if (!res.ok)
       throw new GeminiHttpError(
         res.status,
-        `Claude: ${(await errorDetail(res)).replaceAll(resolved.apiKey, "[redacted]")}`,
+        await errorDetail(res, "anthropic", resolved.apiKey),
       );
-    const body = (await res.json()) as { content?: { text?: string }[] };
+    const body = (await res.json()) as { content?: { type?: string; text?: string }[] };
     return {
       model,
-      text: (body.content ?? []).map((part) => part.text ?? "").join(""),
+      text: (body.content ?? [])
+        .filter((part) => !part.type || part.type === "text")
+        .map((part) => part.text ?? "")
+        .join(""),
       ...readUsageTokens(body),
     };
   }
@@ -758,7 +825,7 @@ export async function generateRoleTextOnce(
   const base = url.origin + url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
   const model =
     selected ??
-    (nim ? config?.model : undefined) ??
+    (nim ? sanitizeModelId(runtimeValue("NVIDIA_MODEL")) ?? config?.model : undefined) ??
     (custom
       ? null
       : await liveProviderModel({ ...resolved, model: null }, base, config?.model ?? "", request));
@@ -772,6 +839,7 @@ export async function generateRoleTextOnce(
   const cap = Math.min(opts.maxTokens ?? 2048, 4096);
   const res = await request(base + "/chat/completions" + url.search, {
     redirect: "error",
+    signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
     method: "POST",
     headers: {
       ...(router ? { "HTTP-Referer": "https://evermind.pages.dev", "X-Title": "Evermind" } : {}),
@@ -795,7 +863,7 @@ export async function generateRoleTextOnce(
   if (!res.ok)
     throw new GeminiHttpError(
       res.status,
-      `${resolved.provider}: ${(await errorDetail(res)).replaceAll(resolved.apiKey, "[redacted]")}`,
+      await errorDetail(res, resolved.provider, resolved.apiKey),
     );
   const body = (await res.json()) as {
     choices?: {
@@ -939,10 +1007,14 @@ export async function generateRoleText(
         const rest = limitCooldown(error, resolved.id);
         await markKeyUnavailable(resolved.id, rest.status, rest.until);
       }
+      const status = httpStatusOf(error);
       if (
-        httpStatusOf(error) === 403 ||
-        (error instanceof UserAiError && error.httpStatus === 403) ||
-        httpStatusOf(error) === 422
+        status === 400 ||
+        status === 401 ||
+        status === 403 ||
+        status === 404 ||
+        status === 422 ||
+        (error instanceof UserAiError && error.httpStatus === 403)
       )
         throw error;
       skipped.push(resolved.id);

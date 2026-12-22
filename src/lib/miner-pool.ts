@@ -360,23 +360,34 @@ export async function testMinerKey(choice: MinerChoice, apiKey: string): Promise
   if (choice.id === "claude") {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: AbortSignal.timeout(20_000),
       headers: {
         "Content-Type": "application/json",
         "x-api-key": key,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": "2026-10-21",
         "anthropic-dangerous-direct-browser-access": "true",
       },
       body: JSON.stringify({
-        model: "claude-3-5-haiku-latest",
+        model: "claude-sonnet-4-6",
         max_tokens: 8,
         messages: [{ role: "user", content: "Reply with exactly: ok" }],
       }),
     });
     if (!res.ok) {
+      let errType = "";
+      let errMsg = "";
+      try {
+        const parsed = (await res.json()) as { error?: { type?: string; message?: string } };
+        errType = parsed.error?.type ?? "";
+        errMsg = (parsed.error?.message ?? "").replaceAll(key, "[redacted]").slice(0, 160);
+      } catch {
+        /* ignore non-JSON body */
+      }
+      const suffix = errType ? ` (${errType})` : "";
       throw new Error(
         res.status === 401 || res.status === 403
-          ? `Claude rejected this key (HTTP ${res.status}). Check it and try again.`
-          : `Claude test failed (HTTP ${res.status}).`,
+          ? `Claude rejected this key (HTTP ${res.status}${suffix}). ${errMsg || "Check the key type and try again."}`
+          : `Claude test failed (HTTP ${res.status}${suffix}). ${errMsg}`,
       );
     }
     return;

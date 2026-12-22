@@ -376,13 +376,14 @@ async function testKey(
     }
 
     if (provider.id === "anthropic") {
-      const targetModel = chosenModel || provider.testModel;
+      const targetModel = chosenModel || provider.testModel || "claude-sonnet-4-6";
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: {
           "Content-Type": "application/json",
           "x-api-key": key,
-          "anthropic-version": "2023-06-01",
+          "anthropic-version": "2026-10-21",
           "anthropic-dangerous-direct-browser-access": "true",
         },
         body: JSON.stringify({
@@ -392,10 +393,20 @@ async function testKey(
         }),
       });
       if (res.ok) return { ok: true, model: targetModel };
+      const raw = (await res.text().catch(() => "")).slice(0, 400);
+      let detail = raw.slice(0, 180);
+      try {
+        const parsed = JSON.parse(raw) as { error?: { type?: string; message?: string } };
+        if (parsed.error?.type || parsed.error?.message) {
+          detail = [parsed.error.type, parsed.error.message].filter(Boolean).join(": ");
+        }
+      } catch {
+        /* keep bounded text */
+      }
       return {
         ok: false,
         status: res.status,
-        detail: (await res.text().catch(() => "")).slice(0, 200),
+        detail: detail.replaceAll(key, "[redacted]").slice(0, 200),
       };
     }
 

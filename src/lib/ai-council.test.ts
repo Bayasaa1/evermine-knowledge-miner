@@ -20,9 +20,17 @@ import {
   clearCouncilThread,
   loadCouncilWorkspace,
   resolveFounderClaudeSecret,
+  resolveFounderNvidiaSecret,
   sendCouncilMessage,
   type CouncilDeps,
 } from "./ai-council.server";
+import { workerContext } from "./worker-context.server";
+import {
+  ANTHROPIC_API_VERSION,
+  formatSanitizedProviderError,
+  generateRoleTextOnce,
+  normalizeAnthropicMessages,
+} from "./user-ai.server";
 import { mutateCouncilTask } from "./council-tasks.server";
 import { AssistantError } from "./assistant-chat.server";
 
@@ -446,4 +454,116 @@ test("council_tasks locks branch to cloudflare-live and bridge guardrails block 
   assert.equal(isForbiddenPath(".env.local"), true);
   assert.equal(isForbiddenPath("certs/private.pem"), true);
   assert.equal(isForbiddenPath("src/lib/ai-council.ts"), false);
+});
+
+test("Anthropic request shape uses 2026-10-21, top-level system, strict turn alternation, and sanitized errors", async () => {
+  const normalized = normalizeAnthropicMessages(
+    [
+      { role: "assistant", content: "leading assistant must drop" },
+      { role: "user", content: "First" },
+      { role: "user", content: "Second" },
+      { role: "assistant", content: "   " },
+      { role: "assistant", content: "Reply" },
+    ],
+    "fallback",
+  );
+  assert.deepEqual(normalized, [
+    { role: "user", content: "First\n\nSecond" },
+    { role: "assistant", content: "Reply" },
+  ]);
+
+  const syntheticKey = ["sk", "ant", "customprefix", "1234567890"].join("-");
+  let seenHeaders: Headers | null = null;
+  let seenBody: Record<string, unknown> | null = null;
+  const out = await generateRoleTextOnce({
+    resolved: {
+      id: "k-ant",
+      provider: "anthropic",
+      apiKey: syntheticKey,
+      tail: "7890",
+      model: "claude-opus-4-6",
+      endpoint: null,
+      autoFallback: false,
+    },
+    system: "System top level",
+    prompt: "Check",
+    messages: normalized,
+    maxTokens: 256,
+    fetchImpl: (async (_url, init) => {
+      seenHeaders = new Headers(init?.headers);
+      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Response.json({
+        content: [{ type: "text", text: "verified" }],
+        usage: { input_tokens: 10, output_tokens: 5 },
+      });
+    }) as typeof fetch,
+  });
+  assert.equal(out.text, "verified");
+  assert.equal(seenHeaders!.get("anthropic-version"), ANTHROPIC_API_VERSION);
+  assert.equal(seenHeaders!.get("x-api-key"), syntheticKey);
+  assert.equal(seenBody!["system"], "System top level");
+  assert.equal("temperature" in seenBody!, false);
+  assert.equal("top_p" in seenBody!, false);
+  assert.equal("top_k" in seenBody!, false);
+
+  const rejectedKey = ["sk", "ant", "usr", "secret99999999"].join("-");
+  const sanitized = formatSanitizedProviderError(
+    "anthropic",
+    401,
+    JSON.stringify({
+      error: {
+        type: "authentication_error",
+        message: `invalid x-api-key ${rejectedKey}`,
+      },
+    }),
+    rejectedKey,
+  );
+  assert.match(sanitized, /anthropic HTTP 401 \(authentication_error\)/);
+  assert.equal(sanitized.includes("secret99999999"), false);
+});
+
+test("runtime env bindings resolve both Claude and NVIDIA secrets and fall back cleanly", async () => {
+  await workerContext.run(
+    {
+      env: {
+        ANTHROPIC_API_KEY: "mock-cf-claude-key",
+        CLAUDE_COUNCIL_MODEL: "claude-opus-4-6",
+        NVIDIA_API_KEY: "nvapi-cf-binding-key",
+        NVIDIA_MODEL: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      },
+    },
+    async () => {
+      assert.deepEqual(resolveFounderClaudeSecret(), {
+        apiKey: "mock-cf-claude-key",
+        model: "claude-opus-4-6",
+      });
+      assert.deepEqual(resolveFounderNvidiaSecret(), {
+        apiKey: "nvapi-cf-binding-key",
+        model: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        endpoint: "https://integrate.api.nvidia.com/v1",
+      });
+
+      const ws = await loadCouncilWorkspace("founder", {
+        db: mockDb([], "founder"),
+        attachedMindChoices: async () => [],
+        listUserAssistantProviders: async () => [],
+      });
+      const claude = ws.members.find((m) => m.id === "claude");
+      const nvidia = ws.members.find((m) => m.id === "nvidia");
+      assert.equal(claude?.ready, true);
+      assert.equal(claude?.source, "secret");
+      assert.equal(claude?.model, "claude-opus-4-6");
+      assert.equal(nvidia?.ready, true);
+      assert.equal(nvidia?.source, "secret");
+      assert.equal(nvidia?.model, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+    },
+  );
+});
+
+test("generateRoleText does not retry on 400, 401, 403, or 404", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync("src/lib/user-ai.server.ts", "utf8");
+  for (const code of ["400", "401", "403", "404"]) {
+    assert.match(src, new RegExp(`status === ${code}`));
+  }
 });

@@ -25,7 +25,10 @@ import { loadSelectedMindsContext, type AssistantMindChoice } from "./assistant-
 import { recordAiUsage } from "./ai-usage.server";
 import { MINDS } from "./minds";
 import { requestClient } from "@/integrations/supabase/request.server";
+import { runtimeValue } from "@/lib/worker-context.server";
 import {
+  DEFAULT_NVIDIA_ENDPOINT,
+  DEFAULT_NVIDIA_MODEL,
   generateRoleTextOnce,
   listUserAssistantProviders,
   resolveUserAiKey,
@@ -65,16 +68,32 @@ export async function assertCouncilFounder(
   }
 }
 
-export function resolveFounderClaudeSecret(env: Record<string, string | undefined> = process.env): {
+function readSecret(name: string, env?: Record<string, string | undefined>): string | undefined {
+  if (env) return env[name]?.trim() || undefined;
+  return runtimeValue(name);
+}
+
+export function resolveFounderClaudeSecret(env?: Record<string, string | undefined>): {
   apiKey: string;
   model: string;
 } | null {
-  const apiKey = env["ANTHROPIC_API_KEY"]?.trim();
+  const apiKey = readSecret("ANTHROPIC_API_KEY", env);
   if (!apiKey) return null;
   const model =
-    sanitizeModelId(env["CLAUDE_COUNCIL_MODEL"] || env["ANTHROPIC_MODEL"]) ??
+    sanitizeModelId(readSecret("CLAUDE_COUNCIL_MODEL", env) || readSecret("ANTHROPIC_MODEL", env)) ??
     COUNCIL_DEFAULT_CLAUDE_MODEL;
   return { apiKey, model };
+}
+
+export function resolveFounderNvidiaSecret(env?: Record<string, string | undefined>): {
+  apiKey: string;
+  model: string;
+  endpoint: string;
+} | null {
+  const apiKey = readSecret("NVIDIA_API_KEY", env);
+  if (!apiKey) return null;
+  const model = sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? DEFAULT_NVIDIA_MODEL;
+  return { apiKey, model, endpoint: DEFAULT_NVIDIA_ENDPOINT };
 }
 
 type RoleTextRun = Awaited<ReturnType<typeof generateRoleTextOnce>>;
@@ -124,9 +143,10 @@ const PERSONA_PROMPTS: Record<CouncilMemberId, string> = {
 
 function buildMemberStatuses(
   providers: ProviderRow[],
-  env: Record<string, string | undefined> = process.env,
+  env?: Record<string, string | undefined>,
 ): CouncilMemberStatus[] {
   const claudeSecret = resolveFounderClaudeSecret(env);
+  const nvidiaSecret = resolveFounderNvidiaSecret(env);
   return COUNCIL_MEMBERS.map((member) => {
     const match = providers.find((p) => p.provider === member.requiredProvider);
     if (match) {
@@ -151,6 +171,19 @@ function buildMemberStatuses(
         ready: true,
         providerId: "env:anthropic",
         model: claudeSecret.model,
+        reason: "ready",
+        source: "secret",
+      };
+    }
+    if (member.requiredProvider === "nvidia" && nvidiaSecret) {
+      return {
+        id: member.id,
+        label: member.label,
+        handle: member.handle,
+        requiredProvider: member.requiredProvider,
+        ready: true,
+        providerId: "env:nvidia",
+        model: nvidiaSecret.model,
         reason: "ready",
         source: "secret",
       };
@@ -217,16 +250,17 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
       kind: "builtin" as const,
     })),
   ];
-  const env = deps.env ?? process.env;
-  const members = buildMemberStatuses(providers, env);
+  const members = buildMemberStatuses(providers, deps.env);
   return {
     threadId: COUNCIL_THREAD_ID,
     messages,
     members,
     claudeConfigured: Boolean(members.find((m) => m.id === "claude")?.ready),
+    nvidiaConfigured: Boolean(members.find((m) => m.id === "nvidia")?.ready),
     claudeDefaultModel:
-      sanitizeModelId(env["CLAUDE_COUNCIL_MODEL"] || env["ANTHROPIC_MODEL"]) ??
-      COUNCIL_DEFAULT_CLAUDE_MODEL,
+      sanitizeModelId(
+        readSecret("CLAUDE_COUNCIL_MODEL", deps.env) || readSecret("ANTHROPIC_MODEL", deps.env),
+      ) ?? COUNCIL_DEFAULT_CLAUDE_MODEL,
     availableMinds: [...new Map(choices.map((m) => [m.mindId, m])).values()],
   };
 }
@@ -280,7 +314,9 @@ async function invokeCouncilMember(opts: {
         error:
           opts.member.id === "claude"
             ? "Claude API key needed in Supabase Secrets or run via Local Bridge."
-            : `Add a ${def.requiredProvider} API key in API Keys to enable ${def.label}.`,
+            : opts.member.id === "nvidia"
+              ? "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys."
+              : `Add a ${def.requiredProvider} API key in API Keys to enable ${def.label}.`,
         prompt: opts.prompt,
       },
       text: "",
@@ -289,7 +325,7 @@ async function invokeCouncilMember(opts: {
 
   const resolveKey = async (uid: string, pid: string): Promise<ResolvedUserKey> => {
     if (pid === "env:anthropic") {
-      const secret = resolveFounderClaudeSecret(opts.deps.env ?? process.env);
+      const secret = resolveFounderClaudeSecret(opts.deps.env);
       if (!secret) throw new CouncilError("Claude API key not configured.", 503);
       return {
         id: "env:anthropic",
@@ -298,6 +334,19 @@ async function invokeCouncilMember(opts: {
         tail: secret.apiKey.slice(-4),
         model: opts.claudeModelOverride ?? secret.model,
         endpoint: null,
+        autoFallback: false,
+      };
+    }
+    if (pid === "env:nvidia") {
+      const secret = resolveFounderNvidiaSecret(opts.deps.env);
+      if (!secret) throw new CouncilError("NVIDIA API key not configured.", 503);
+      return {
+        id: "env:nvidia",
+        provider: "nvidia",
+        apiKey: secret.apiKey,
+        tail: secret.apiKey.slice(-4),
+        model: secret.model,
+        endpoint: secret.endpoint,
         autoFallback: false,
       };
     }
@@ -367,7 +416,7 @@ async function invokeCouncilMember(opts: {
         userId: opts.userId,
         role: "assistant",
         provider: resolved.provider,
-        keyId: resolved.id === "env:anthropic" ? null : resolved.id,
+        keyId: resolved.id.startsWith("env:") ? null : resolved.id,
         keyTail: resolved.tail,
         model: run.model,
         subjectKind: "other",
@@ -494,7 +543,7 @@ export async function sendCouncilMessage(
     loadHistory(db, userId, 16),
   ]);
 
-  const statuses = buildMemberStatuses(providers, deps.env ?? process.env);
+  const statuses = buildMemberStatuses(providers, deps.env);
   const claudeModelOverride = sanitizeModelId(input.claudeModel) ?? undefined;
   const targets =
     action === "retry" &&

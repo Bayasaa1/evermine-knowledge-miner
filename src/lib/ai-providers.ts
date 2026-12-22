@@ -139,16 +139,17 @@ export async function chatCompletion(opts: ProviderChatOptions): Promise<string>
     if (!opts.apiKey) throw new ProviderError(401, "No Anthropic API key configured.");
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal: AbortSignal.timeout(45_000),
       headers: {
         "Content-Type": "application/json",
         "x-api-key": opts.apiKey,
-        "anthropic-version": "2023-06-01",
+        "anthropic-version": "2026-10-21",
         "anthropic-dangerous-direct-browser-access": "true",
       },
       body: JSON.stringify({
         model: opts.model,
         max_tokens: maxTokens,
-        system: opts.system,
+        ...(opts.system?.trim() ? { system: opts.system } : {}),
         messages: opts.messages.map((m) => ({ role: m.role, content: m.content })),
       }),
     });

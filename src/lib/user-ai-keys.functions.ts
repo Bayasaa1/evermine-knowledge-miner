@@ -78,6 +78,37 @@ async function verifyGeminiKey(apiKey: string): Promise<void> {
   );
 }
 
+async function verifyAnthropicKey(apiKey: string, model?: string | null): Promise<void> {
+  const { ANTHROPIC_API_VERSION, DEFAULT_CLAUDE_MODEL, formatSanitizedProviderError, sanitizeModelId } =
+    await import("./user-ai.server");
+  const { runtimeValue } = await import("@/lib/worker-context.server");
+  const targetModel =
+    sanitizeModelId(model) ??
+    sanitizeModelId(runtimeValue("CLAUDE_COUNCIL_MODEL") || runtimeValue("ANTHROPIC_MODEL")) ??
+    DEFAULT_CLAUDE_MODEL;
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": ANTHROPIC_API_VERSION,
+    },
+    body: JSON.stringify({
+      model: targetModel,
+      max_tokens: 4,
+      messages: [{ role: "user", content: "ok" }],
+    }),
+  });
+  if (res.ok) {
+    await res.body?.cancel();
+    return;
+  }
+  const raw = (await res.text().catch(() => "")).slice(0, 600);
+  throw new Error(formatSanitizedProviderError("anthropic", res.status, raw, apiKey));
+}
+
 export const saveUserAiKey = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) =>
@@ -104,6 +135,12 @@ export const saveUserAiKey = createServerFn({ method: "POST" })
     // Gemini is verified on save. Other engines are proved through the real
     // role test, which uses the same request and parser as the actual job.
     if (data.provider === "gemini") await verifyGeminiKey(apiKey);
+    if (data.provider === "anthropic") {
+      if (!/^sk-ant-[A-Za-z0-9_-]{8,}$/.test(apiKey)) {
+        throw new Error("Invalid Anthropic key format (expected sk-ant-...).");
+      }
+      await verifyAnthropicKey(apiKey, model);
+    }
     if (data.provider === "nvidia") {
       const response = await fetch("https://integrate.api.nvidia.com/v1/models", {
         headers: { Authorization: "Bearer " + apiKey },

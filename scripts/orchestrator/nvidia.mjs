@@ -14,7 +14,7 @@ export async function consult(task, deep = false) {
     signal: AbortSignal.timeout(90000),
     headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: deep ? models.deep : models.fast,
+      model: process.env.NVIDIA_MODEL?.trim() || (deep ? models.deep : models.fast),
       max_tokens: deep ? 2048 : 1024,
       messages: [
         { role: "system", content: "Advise Astra only. No actions or secrets." },

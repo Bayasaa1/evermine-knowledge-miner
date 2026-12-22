@@ -384,6 +384,7 @@ function AiCouncilPage() {
 
   const readyCount = members.filter((m) => m.ready).length;
   const claudeStatus = members.find((m) => m.id === "claude");
+  const nvidiaStatus = members.find((m) => m.id === "nvidia");
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col bg-background text-foreground">
@@ -501,12 +502,20 @@ function AiCouncilPage() {
             </Link>
           </div>
 
-          {claudeStatus && !claudeStatus.ready && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
-              <span className="flex items-center gap-1.5">
-                <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                {t.claudeSecretNeeded}
-              </span>
+          {((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready)) && (
+            <div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+              {claudeStatus && !claudeStatus.ready && (
+                <span className="flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                  {t.claudeSecretNeeded}
+                </span>
+              )}
+              {nvidiaStatus && !nvidiaStatus.ready && (
+                <span className="flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                  {t.nvidiaSecretNeeded}
+                </span>
+              )}
             </div>
           )}
 
