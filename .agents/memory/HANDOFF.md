@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-22 · Council Desktop Command Center, Non-Blocking Load & Flagship Models (`cloudflare-live`, `v-20261222-1632-council-desktop-ui-hang-fix`)
+
+- Applied `0083_founder_council_tasks.sql` live on Supabase `mkkrcfiyckjgxqfuexqu` (`council_tasks` + RLS + `is_council_founder()` + restrictive `chat_messages` verified). Upserted founder `user_ai_keys` BYOK rows (`anthropic`: `claude-opus-5-6`, `monthly_limit_usd = 100`; `nvidia`: `nvidia/nemotron-3-ultra-550b-a55b`) without touching 15 `gemini` keys or 7 `user_ai_roles` rows.
+- Fixed `Loading AI Council...` hang (`1800ms` catalog race + `2500ms` fetch timeout + `10s` client `AbortController` + `Retry` + `hasLoadedWorkspace` gating against false `0/5 Ready` flash).
+- Hid `BottomNav`, `ChatHeads`, and `lg:pl-60` on `/chats/council` (`src/routes/__root.tsx`) and rebuilt `src/routes/chats.council.tsx` into a full-viewport `h-dvh overflow-hidden flex flex-col` Desktop Command Center with zero top clipping, untruncated 5-agent row + active model IDs, and auto-growing bottom composer.
+- Flagship-first ranking helpers added (`rankAnthropicCouncilModels`, `rankNvidiaCouncilModels`, `rankGeminiCouncilModels` with `neon`/`ultra`/`carbon`/`pro` priority). Live benchmarks: `claude-opus-5-6` 200 (883ms), `nvidia/nemotron-3-ultra-550b-a55b` 200 (4469ms), `nvidia/nemotron-3.5-super-vl-120b-a12b` 200 (2052ms), `moonshotai/kimi-k3.1-pro` timeout (>20s).
+- Verification: `tsc --noEmit` (0 errors), `lint:logic` (0 errors, 111 warnings), `security-scan.mjs` (0 critical, 0 warnings), `bun test src/` (693 pass, 8 skip, 0 fail), `bun run build` (1.77s).
+
 ## 2026-12-22 · Council Agents, Models Upgrade & UI Fixes (`cloudflare-live`, `v-20261222-1414-council-agents-models-fix`)
 
 - Audited `0079_connectors_and_agent_runs.sql`, `0083_founder_council_tasks.sql` (not yet applied on live Supabase `mkkrcfiyckjgxqfuexqu`), `scripts/orchestrator/*`, `scripts/council-bridge.ts`, `/api/connectors`, `/api/agent-run`, `/api/ai-council`, and `/api/council-tasks`.

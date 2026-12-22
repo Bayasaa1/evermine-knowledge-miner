@@ -194,8 +194,9 @@ function RootComponent() {
   const { lang } = useLang();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const shellHeight = pathname === "/" ? "min-h-dvh" : "min-h-screen";
-  const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api");
+  const shellHeight = pathname === "/" || pathname.startsWith("/chats/council") ? "h-dvh" : "min-h-screen";
+  const isFullScreenCouncil = pathname.startsWith("/chats/council");
+  const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api") && !isFullScreenCouncil;
   const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
   // Global error interception feeding the System Diagnostic Assistant widget.
@@ -270,7 +271,7 @@ function RootComponent() {
         {showNav && <BottomNav lang={lang} />}
         <DiagnosticChatHost />
         <CheckoutHost />
-        <ChatHeads />
+        {!isFullScreenCouncil && <ChatHeads />}
       </ImageAccountContext.Provider>
     </QueryClientProvider>
   );

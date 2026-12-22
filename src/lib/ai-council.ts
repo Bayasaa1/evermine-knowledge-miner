@@ -3,15 +3,25 @@ export const COUNCIL_FOUNDER_EMAIL = "bayasaa61@gmail.com";
 export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
-export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
-export const COUNCIL_CLAUDE_MODEL_OPTIONS = ["claude-sonnet-4-6", "claude-opus-4-6"] as const;
-export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
+export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-fable-5-2",
+  "claude-haiku-5-5",
+  "claude-opus-4-8",
+  "claude-opus-4-6",
+  "claude-sonnet-4-6",
+] as const;
+export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
 export const COUNCIL_NVIDIA_MODEL_OPTIONS = [
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "moonshotai/kimi-k3.1-pro",
   "qwen/qwen4-35b-a3b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
 ] as const;
 export const COUNCIL_GEMINI_FALLBACK_OPTIONS = [
   "gemini-3.8-flash",
@@ -56,12 +66,50 @@ function parseGeminiVersion(name: string): number {
 
 function geminiTierScore(name: string): number {
   const lower = name.toLowerCase();
-  if (/(ultra|carbon)/.test(lower)) return 60;
-  if (/(pro|neon)/.test(lower)) return 50;
+  if (/(neon|ultra|carbon)/.test(lower)) return 70;
+  if (/\bpro\b|-pro/.test(lower)) return 55;
   if (/(helium|hydrogen|coder|code)/.test(lower)) return 45;
-  if (lower.includes("flash-lite")) return 15;
+  if (lower.includes("flash-lite")) return 10;
   if (lower.includes("flash")) return 35;
   return 20;
+}
+
+/** Filters & ranks Anthropic Claude model IDs strictly flagship-first (opus > sonnet > fable > haiku). */
+export function rankAnthropicCouncilModels(modelNames: string[]): string[] {
+  const parseVer = (id: string) => {
+    const m = /claude-(?:opus|sonnet|fable|haiku)-(\d+)(?:-(\d+))?/i.exec(id);
+    if (!m) return 0;
+    return Number(m[1]) + (m[2] ? Number(m[2]) / 10 : 0);
+  };
+  const tier = (id: string) => {
+    const l = id.toLowerCase();
+    if (l.includes("opus")) return 40;
+    if (l.includes("sonnet")) return 30;
+    if (l.includes("fable")) return 20;
+    if (l.includes("haiku")) return 10;
+    return 5;
+  };
+  return [...new Set(modelNames.map((m) => m.trim()).filter(Boolean))].sort((a, b) => {
+    const tDiff = tier(b) - tier(a);
+    if (tDiff !== 0) return tDiff;
+    return parseVer(b) - parseVer(a) || a.localeCompare(b);
+  });
+}
+
+/** Ranks NVIDIA NIM text model IDs flagship-first (ultra > super > pro > others > lightning). */
+export function rankNvidiaCouncilModels(modelNames: string[]): string[] {
+  const score = (id: string) => {
+    const l = id.toLowerCase();
+    if (l.includes("ultra")) return 60;
+    if (l.includes("super")) return 50;
+    if (l.includes("pro")) return 40;
+    if (l.includes("qwen4")) return 30;
+    if (l.includes("lightning")) return 15;
+    return 20;
+  };
+  return [...new Set(modelNames.map((m) => m.trim()).filter(Boolean))].sort(
+    (a, b) => score(b) - score(a) || a.localeCompare(b),
+  );
 }
 
 /** Filters & ranks Gemini API model IDs strongest-first for Council reasoning/coding. */
@@ -482,6 +530,10 @@ export const AI_COUNCIL_COPY = {
     clearedToast: "Council room cleared",
     signIn: "Sign in to open AI Council",
     loading: "Loading AI Council…",
+    loadingModels: "Checking active agents…",
+    loadTimeout: "Council took too long to respond. Please retry.",
+    loadRetry: "Retry",
+    composerHint: "Enter to send · Shift+Enter for new line",
     requestFailed: "Council request failed",
     noReadyTargets: "None of the selected models have an active API key yet.",
     openAssistant: "Assistant Hub",
@@ -561,6 +613,10 @@ export const AI_COUNCIL_COPY = {
     clearedToast: "Өрөө цэвэрлэгдлээ",
     signIn: "AI Зөвлөлийг нээхийн тулд нэвтэрнэ үү",
     loading: "AI Зөвлөлийг ачаалж байна…",
+    loadingModels: "Идэвхтэй агентуудыг шалгаж байна…",
+    loadTimeout: "AI Зөвлөл удаан хариулж байна. Дахин оролдоно уу.",
+    loadRetry: "Дахин оролдох",
+    composerHint: "Enter — илгээх · Shift+Enter — шинэ мөр",
     requestFailed: "AI Зөвлөлийн хүсэлт амжилтгүй боллоо",
     noReadyTargets: "Сонгосон загваруудад идэвхтэй API түлхүүр алга байна.",
     openAssistant: "Туслах Төв",
@@ -638,6 +694,10 @@ export const AI_COUNCIL_COPY = {
     clearedToast: "대화방이 비워졌습니다",
     signIn: "AI 카운슬을 열려면 로그인하세요",
     loading: "AI 카운슬 불러오는 중…",
+    loadingModels: "활성 에이전트 확인 중…",
+    loadTimeout: "응답 시간이 초과되었습니다. 다시 시도하세요.",
+    loadRetry: "다시 시도",
+    composerHint: "Enter 전송 · Shift+Enter 줄바꿈",
     requestFailed: "AI 카운슬 요청에 실패했습니다",
     noReadyTargets: "선택한 모델에 활성 API 키가 없습니다.",
     openAssistant: "어시스턴트 허브",

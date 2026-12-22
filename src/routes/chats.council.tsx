@@ -114,11 +114,15 @@ function AiCouncilPage() {
   const [mindQuery, setMindQuery] = useState("");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
+  const [hasLoadedWorkspace, setHasLoadedWorkspace] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [retryingKey, setRetryingKey] = useState<string | null>(null);
   const [lastRoundTokens, setLastRoundTokens] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const initializedSelectionRef = useRef(false);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const loadTasks = useCallback(async () => {
     if (!userId || !isFounder) return;
@@ -138,13 +142,19 @@ function AiCouncilPage() {
   }, [userId, isFounder]);
 
   const loadWorkspace = useCallback(async () => {
+    if (authLoading) return;
     if (!userId || !isFounder) {
       setLoading(false);
       return;
     }
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort("timeout"), 10_000);
     setLoading(true);
+    setWorkspaceError(null);
     try {
-      const res = await apiFetch("/api/ai-council");
+      const res = await apiFetch("/api/ai-council", { signal: controller.signal });
       const data = (await res.json().catch(() => ({}))) as {
         messages?: CouncilStoredMessage[];
         members?: CouncilMemberStatus[];
@@ -158,6 +168,7 @@ function AiCouncilPage() {
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? t.requestFailed);
+      if (controller.signal.aborted) return;
       setMessages(data.messages ?? []);
       if (data.claudeDefaultModel) setClaudeModel(data.claudeDefaultModel);
       if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
@@ -175,14 +186,26 @@ function AiCouncilPage() {
         }
       }
       setAvailableMinds(data.availableMinds ?? []);
+      setHasLoadedWorkspace(true);
+      setWorkspaceError(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.requestFailed);
+      if (controller.signal.aborted && loadAbortRef.current !== controller) return;
+      const isTimeout =
+        (err instanceof DOMException && err.name === "AbortError") ||
+        (err instanceof Error && /abort|timeout/i.test(err.message));
+      const msg = isTimeout ? t.loadTimeout : err instanceof Error ? err.message : t.requestFailed;
+      setWorkspaceError(msg);
+      toast.error(msg);
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeoutId);
+      if (loadAbortRef.current === controller) {
+        setLoading(false);
+      }
     }
-  }, [userId, isFounder, t.requestFailed]);
+  }, [authLoading, userId, isFounder, t.requestFailed, t.loadTimeout]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!isFounder) {
       setLoading(false);
       return;
@@ -190,8 +213,18 @@ function AiCouncilPage() {
     void Promise.allSettled([loadWorkspace(), loadTasks()]);
     const onKeys = () => void loadWorkspace();
     window.addEventListener("evermind:ai-keys-changed", onKeys);
-    return () => window.removeEventListener("evermind:ai-keys-changed", onKeys);
-  }, [isFounder, loadWorkspace, loadTasks]);
+    return () => {
+      window.removeEventListener("evermind:ai-keys-changed", onKeys);
+      loadAbortRef.current?.abort();
+    };
+  }, [authLoading, isFounder, loadWorkspace, loadTasks]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -419,16 +452,20 @@ function AiCouncilPage() {
   const readyCount = members.filter((m) => m.ready).length;
   const claudeStatus = members.find((m) => m.id === "claude");
   const nvidiaStatus = members.find((m) => m.id === "nvidia");
+  const showMissingKeyBanner =
+    hasLoadedWorkspace &&
+    ((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready));
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
+      <header className="shrink-0 border-b border-border bg-background/95 px-3 pb-2 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur sm:px-5">
+        <div className="mx-auto max-w-6xl space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Link
               to="/chats"
               aria-label="Back"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <ArrowLeft className="h-5 w-5" />
             </Link>
@@ -441,8 +478,11 @@ function AiCouncilPage() {
                 </span>
               </div>
               <p className="truncate text-xs text-muted-foreground">
-                {readyCount}/{COUNCIL_MEMBERS.length} {t.ready} · {COUNCIL_LOCKED_BRANCH}
-                {lastRoundTokens !== null ? ` · ${t.roundTokens(lastRoundTokens)}` : ""}
+                {!hasLoadedWorkspace
+                  ? `${t.loadingModels} · ${COUNCIL_LOCKED_BRANCH}`
+                  : `${readyCount}/${COUNCIL_MEMBERS.length} ${t.ready} · ${COUNCIL_LOCKED_BRANCH}${
+                      lastRoundTokens !== null ? ` · ${t.roundTokens(lastRoundTokens)}` : ""
+                    }`}
               </p>
             </div>
           </div>
@@ -454,7 +494,7 @@ function AiCouncilPage() {
                 setTasksOpen((o) => !o);
                 if (!tasksOpen) void loadTasks();
               }}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
             >
               <GitBranch className="h-3.5 w-3.5 text-primary" />
               <span className="hidden sm:inline">{t.tasksTitle}</span>
@@ -466,7 +506,7 @@ function AiCouncilPage() {
             </button>
             <Link
               to="/chats/assistant"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t.openAssistant}</span>
@@ -476,15 +516,16 @@ function AiCouncilPage() {
               onClick={() => void clearRoom()}
               aria-label={t.clearChat}
               title={t.clearChat}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        <div className="mt-2 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
               {(["mention", "roundtable", "debate"] as const).map((m) => (
                 <button
@@ -543,11 +584,19 @@ function AiCouncilPage() {
             </button>
             <Link
               to="/keys"
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <KeyRound className="h-3.5 w-3.5" />
               {t.addKey}
             </Link>
+          </div>
+          <p className="hidden truncate text-[11px] text-muted-foreground xl:block">
+            {mode === "mention"
+              ? t.modeMentionHint
+              : mode === "roundtable"
+                ? t.modeRoundtableHint
+                : t.modeDebateHint}
+          </p>
           </div>
 
           {modelsOpen && (
@@ -616,7 +665,7 @@ function AiCouncilPage() {
             </div>
           )}
 
-          {((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready)) && (
+          {showMissingKeyBanner && (
             <div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
               {claudeStatus && !claudeStatus.ready && (
                 <span className="flex items-center gap-1.5">
@@ -649,18 +698,22 @@ function AiCouncilPage() {
                       : status.id === "nvidia"
                         ? nvidiaModel
                         : status.model;
+              const shortModel = activeModel
+                ? activeModel.replace(/^nvidia\//, "").replace(/^moonshotai\//, "")
+                : null;
               const displayReady =
-                status.ready || (status.id === "antigravity" && antigravityMode === "bridge");
+                hasLoadedWorkspace &&
+                (status.ready || (status.id === "antigravity" && antigravityMode === "bridge"));
               return (
                 <button
                   key={status.id}
                   type="button"
                   title={`${def.label}${activeModel ? ` · ${activeModel}` : ""}`}
                   onClick={() => toggleMember(status.id)}
-                  className={`flex min-h-[48px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                    selected
+                  className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2 py-1 text-left transition-colors ${
+                    selected && hasLoadedWorkspace
                       ? `${def.accentBorderClass} bg-card ring-1 ring-primary/20`
-                      : "border-border bg-muted/20 opacity-70"
+                      : "border-border bg-muted/20 opacity-80"
                   }`}
                 >
                   <span
@@ -673,29 +726,33 @@ function AiCouncilPage() {
                       <span className="whitespace-nowrap text-[11px] font-semibold leading-tight text-foreground sm:text-xs">
                         {def.label}
                       </span>
-                      {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
+                      {selected && hasLoadedWorkspace && (
+                        <Check className="h-3 w-3 shrink-0 text-primary" />
+                      )}
                     </span>
                     <span
                       className={`block truncate text-[10px] ${
-                        displayReady
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-amber-600 dark:text-amber-400"
+                        !hasLoadedWorkspace
+                          ? "text-muted-foreground"
+                          : displayReady
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-amber-600 dark:text-amber-400"
                       }`}
                     >
-                      {status.id === "antigravity" && antigravityMode === "bridge"
-                        ? t.antigravityBridge
-                        : status.ready
-                          ? status.source === "secret"
-                            ? t.readySecret
-                            : t.ready
-                          : t.needsKey}
+                      {!hasLoadedWorkspace
+                        ? "…"
+                        : status.id === "antigravity" && antigravityMode === "bridge"
+                          ? t.antigravityBridge
+                          : status.ready
+                            ? shortModel || (status.source === "secret" ? t.readySecret : t.ready)
+                            : t.needsKey}
                     </span>
                   </span>
                 </button>
               );
             })}
           </div>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="truncate text-[11px] text-muted-foreground xl:hidden">
             {mode === "mention"
               ? t.modeMentionHint
               : mode === "roundtable"
@@ -705,7 +762,7 @@ function AiCouncilPage() {
         </div>
 
         {tasksOpen && (
-          <div className="mt-2 space-y-2 rounded-xl border border-border bg-card p-3">
+          <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <GitBranch className="h-3.5 w-3.5 text-primary" />
@@ -860,13 +917,29 @@ function AiCouncilPage() {
             </div>
           </div>
         )}
+        </div>
       </header>
 
-      <main className="flex-1 space-y-3 px-3 py-4 pb-28 sm:px-4">
-        {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            {t.loading}
+      <main className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5">
+        <div className="mx-auto max-w-5xl space-y-3 pb-4">
+        {loading && !hasLoadedWorkspace ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            <span>{t.loading}</span>
+          </div>
+        ) : workspaceError && !hasLoadedWorkspace ? (
+          <div className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-6 text-center">
+            <AlertTriangle className="h-6 w-6 text-destructive" />
+            <p className="text-sm font-medium text-foreground">{workspaceError}</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void loadWorkspace()}
+              className="min-h-[40px] gap-1.5"
+            >
+              <RefreshCw className="h-4 w-4" />
+              {t.loadRetry}
+            </Button>
           </div>
         ) : messages.length === 0 ? (
           <div className="mx-auto max-w-md space-y-3 rounded-2xl border border-border bg-card p-6 text-center">
@@ -1007,24 +1080,32 @@ function AiCouncilPage() {
           })
         )}
         <div ref={endRef} />
+        </div>
       </main>
 
-      <footer className="sticky bottom-0 z-20 border-t border-border bg-background/95 px-3 py-2.5 backdrop-blur sm:px-4">
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
+      <footer className="shrink-0 border-t border-border bg-background/95 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur sm:px-5">
+        <div className="mx-auto max-w-5xl">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
           {COUNCIL_MEMBERS.map((m) => (
             <button
               key={m.id}
               type="button"
               onClick={() => insertMention(m.handle)}
-              className={`inline-flex min-h-[32px] items-center rounded-full px-2.5 text-[11px] font-medium transition-opacity hover:opacity-85 ${m.badgeClass}`}
+              className={`inline-flex min-h-[28px] items-center rounded-full px-2.5 text-[11px] font-medium transition-opacity hover:opacity-85 ${m.badgeClass}`}
             >
               {m.handle}
             </button>
           ))}
+          </div>
+          <span className="hidden text-[10px] text-muted-foreground sm:inline">
+            {t.composerHint}
+          </span>
         </div>
         <div className="flex items-end gap-2">
           <textarea
-            rows={2}
+            ref={textareaRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -1035,7 +1116,7 @@ function AiCouncilPage() {
             }}
             placeholder={t.composerPh}
             disabled={sending}
-            className="min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2 text-base text-foreground outline-none focus:border-primary"
+            className="max-h-40 min-h-[44px] flex-1 resize-none rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-5 text-foreground outline-none focus:border-primary sm:text-base"
           />
           <Button
             type="button"
@@ -1046,6 +1127,7 @@ function AiCouncilPage() {
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             <span className="hidden sm:inline">{sending ? t.sending : t.send}</span>
           </Button>
+        </div>
         </div>
       </footer>
     </div>

@@ -36,7 +36,6 @@ import { requestClient } from "@/integrations/supabase/request.server";
 import { runtimeValue } from "@/lib/worker-context.server";
 import {
   DEFAULT_NVIDIA_ENDPOINT,
-  DEFAULT_NVIDIA_MODEL,
   generateRoleTextOnce,
   listUserAssistantProviders,
   resolveUserAiKey,
@@ -100,7 +99,8 @@ export function resolveFounderNvidiaSecret(env?: Record<string, string | undefin
 } | null {
   const apiKey = readSecret("NVIDIA_API_KEY", env);
   if (!apiKey) return null;
-  const model = sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? DEFAULT_NVIDIA_MODEL;
+  const model =
+    sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? COUNCIL_DEFAULT_NVIDIA_MODEL;
   return { apiKey, model, endpoint: DEFAULT_NVIDIA_ENDPOINT };
 }
 
@@ -171,7 +171,7 @@ async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
   try {
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
       headers: { "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(2500),
     });
     if (!res.ok) return cached?.models ?? [];
     const data = (await res.json()) as {
@@ -343,15 +343,31 @@ async function loadHistory(db: Db, userId: string, limit = 60): Promise<CouncilS
 
 export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {}) {
   const db = await database(deps);
-  const [messages, owned, providers, connectorCount] = await Promise.all([
-    loadHistory(db, userId, 60),
-    (deps.attachedMindChoices ?? attachedMindChoices)(userId),
+  const [messagesRes, ownedRes, providers, connectorRes] = await Promise.all([
+    loadHistory(db, userId, 60).then(
+      (v) => ({ ok: true as const, value: v }),
+      () => ({ ok: false as const, value: [] as CouncilStoredMessage[] }),
+    ),
+    (deps.attachedMindChoices ?? attachedMindChoices)(userId).then(
+      (v) => v,
+      () => [] as AssistantMindChoice[],
+    ),
     (deps.listUserAssistantProviders ?? listUserAssistantProviders)(userId),
-    deps.countUserConnectors
+    (deps.countUserConnectors
       ? deps.countUserConnectors(userId)
-      : loadEnabledConnectorCount(db, userId),
+      : loadEnabledConnectorCount(db, userId)
+    ).catch(() => 0),
   ]);
-  const availableGeminiModels = await resolveAvailableGeminiModels(userId, providers, deps);
+  const messages = messagesRes.value;
+  const owned = ownedRes;
+  const connectorCount = connectorRes;
+  // Non-blocking bounded catalog check (1800ms max) so GET /api/ai-council never stalls.
+  const availableGeminiModels = await Promise.race([
+    resolveAvailableGeminiModels(userId, providers, deps).catch(() => [] as string[]),
+    new Promise<string[]>((resolve) => {
+      setTimeout(() => resolve([]), 1800);
+    }),
+  ]);
   const gemDefaults = pickDefaultCouncilModels(
     availableGeminiModels,
     providers.find((p) => p.provider === "gemini")?.model ?? null,
@@ -368,6 +384,8 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
   const geminiModelOptions = availableGeminiModels.length
     ? gemDefaults.options
     : [...new Set([gemDefaults.gemini, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
+  const claudeByokModel = members.find((m) => m.id === "claude")?.model ?? null;
+  const nvidiaByokModel = members.find((m) => m.id === "nvidia")?.model ?? null;
   return {
     threadId: COUNCIL_THREAD_ID,
     messages,
@@ -376,15 +394,19 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     claudeConfigured: Boolean(members.find((m) => m.id === "claude")?.ready),
     nvidiaConfigured: Boolean(members.find((m) => m.id === "nvidia")?.ready),
     claudeDefaultModel:
+      sanitizeModelId(claudeByokModel) ??
       sanitizeModelId(
         readSecret("CLAUDE_COUNCIL_MODEL", deps.env) || readSecret("ANTHROPIC_MODEL", deps.env),
-      ) ?? COUNCIL_DEFAULT_CLAUDE_MODEL,
+      ) ??
+      COUNCIL_DEFAULT_CLAUDE_MODEL,
     geminiDefaultModel: gemDefaults.gemini,
     antigravityDefaultModel: gemDefaults.antigravity,
     geminiModelOptions,
     geminiModelsVerifiedLive: availableGeminiModels.length > 0,
     nvidiaDefaultModel:
-      sanitizeModelId(readSecret("NVIDIA_MODEL", deps.env)) ?? COUNCIL_DEFAULT_NVIDIA_MODEL,
+      sanitizeModelId(nvidiaByokModel) ??
+      sanitizeModelId(readSecret("NVIDIA_MODEL", deps.env)) ??
+      COUNCIL_DEFAULT_NVIDIA_MODEL,
     nvidiaModelOptions: [...COUNCIL_NVIDIA_MODEL_OPTIONS],
     availableMinds: [...new Map(choices.map((m) => [m.mindId, m])).values()],
   };

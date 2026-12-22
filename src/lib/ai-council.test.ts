@@ -17,7 +17,9 @@ import {
   isCouncilFounderUser,
   parseCouncilMentions,
   pickDefaultCouncilModels,
+  rankAnthropicCouncilModels,
   rankGeminiCouncilModels,
+  rankNvidiaCouncilModels,
   resolveCouncilTargets,
 } from "./ai-council";
 import {
@@ -777,4 +779,98 @@ test("Gemini Council turn falls back cleanly on 404 and NVIDIA uses reasoning-sa
   assert.equal(isMissingCouncilTasksTable({ code: "PGRST205" }), true);
   assert.equal(isMissingCouncilTasksTable({ code: "42P01" }), true);
   assert.equal(isMissingCouncilTasksTable({ code: "42501" }), false);
+});
+
+test("flagship-first ranking prioritizes Opus 5.6, Neon/Pro Gemini, and Ultra NVIDIA", () => {
+  assert.deepEqual(
+    rankAnthropicCouncilModels([
+      "claude-sonnet-4-6",
+      "claude-haiku-5-5",
+      "claude-opus-4-8",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
+      "claude-fable-5-2",
+    ]).slice(0, 3),
+    ["claude-opus-5-6", "claude-opus-4-8", "claude-sonnet-5-6"],
+  );
+  assert.deepEqual(
+    rankNvidiaCouncilModels([
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "moonshotai/kimi-k3.1-pro",
+    ]),
+    [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "moonshotai/kimi-k3.1-pro",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ],
+  );
+  assert.equal(
+    rankGeminiCouncilModels([
+      "models/gemini-3.1-flash-lite",
+      "models/gemini-3.8-flash",
+      "models/gemini-4-neon",
+      "models/gemini-2.5-pro",
+    ])[0],
+    "gemini-4-neon",
+  );
+});
+
+test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup", async () => {
+  const t0 = Date.now();
+  const ws = await loadCouncilWorkspace("founder", {
+    db: mockDb([], "founder"),
+    attachedMindChoices: async () => [],
+    countUserConnectors: async () => 0,
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-gem",
+        provider: "gemini",
+        label: "Gemini",
+        tail: "1111",
+        model: "gemini-3.1-flash-lite",
+        endpointHost: null,
+        costKind: "free-tier",
+        status: "ok",
+      },
+      {
+        id: "k-ant",
+        provider: "anthropic",
+        label: "Claude",
+        tail: "XgAA",
+        model: "claude-opus-5-6",
+        endpointHost: null,
+        costKind: "paid",
+        status: "ok",
+      },
+      {
+        id: "k-nv",
+        provider: "nvidia",
+        label: "NVIDIA NIM",
+        tail: "gilp",
+        model: "nvidia/nemotron-3-ultra-550b-a55b",
+        endpointHost: null,
+        costKind: "free-tier",
+        status: "ok",
+      },
+    ],
+    resolveProviderKey: async (_uid, pid) => ({
+      id: pid,
+      provider: "gemini",
+      apiKey: "mock",
+      tail: "1111",
+      model: "gemini-3.1-flash-lite",
+      endpoint: null,
+      autoFallback: false,
+    }),
+    listGeminiModels: async () =>
+      new Promise<string[]>((resolve) => setTimeout(() => resolve(["gemini-4-neon"]), 4000)),
+  });
+  const elapsed = Date.now() - t0;
+  assert.ok(elapsed < 2600, `Expected fast fallback under 2600ms, got ${elapsed}ms`);
+  assert.equal(ws.members.filter((m) => m.ready).length, 4);
+  assert.equal(ws.claudeDefaultModel, "claude-opus-5-6");
+  assert.equal(ws.nvidiaDefaultModel, "nvidia/nemotron-3-ultra-550b-a55b");
 });
