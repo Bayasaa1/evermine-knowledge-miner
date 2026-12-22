@@ -26,7 +26,8 @@
     "agent:antigravity": "node --use-env-proxy --use-system-ca scripts/orchestrator/antigravity.mjs",
     "agent:claude": "node --use-env-proxy --use-system-ca scripts/orchestrator/claude.mjs",
     "agents:status": "node --use-env-proxy --use-system-ca scripts/orchestrator/status.mjs",
-    "skills:sync": "node --use-env-proxy --use-system-ca scripts/orchestrator/skills.mjs"
+    "skills:sync": "node --use-env-proxy --use-system-ca scripts/orchestrator/skills.mjs",
+    "council:bridge": "bun scripts/council-bridge.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"

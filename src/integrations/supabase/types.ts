@@ -258,6 +258,64 @@ export type Database = {
         }
         Relationships: []
       }
+      council_tasks: {
+        Row: {
+          approved_at: string | null
+          commit_sha: string | null
+          created_at: string
+          debate_summary: string
+          finished_at: string | null
+          id: string
+          logs: string
+          release_tag: string | null
+          result_summary: string | null
+          started_at: string | null
+          status: string
+          target_branch: string
+          task_prompt: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          commit_sha?: string | null
+          created_at?: string
+          debate_summary?: string
+          finished_at?: string | null
+          id?: string
+          logs?: string
+          release_tag?: string | null
+          result_summary?: string | null
+          started_at?: string | null
+          status?: string
+          target_branch?: string
+          task_prompt: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          approved_at?: string | null
+          commit_sha?: string | null
+          created_at?: string
+          debate_summary?: string
+          finished_at?: string | null
+          id?: string
+          logs?: string
+          release_tag?: string | null
+          result_summary?: string | null
+          started_at?: string | null
+          status?: string
+          target_branch?: string
+          task_prompt?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       chat_room_members: {
         Row: {
           display_name: string

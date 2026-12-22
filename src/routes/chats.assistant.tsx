@@ -33,7 +33,7 @@ import {
   type AssistantMindItem,
   type AssistantProviderChoice,
 } from "@/lib/assistant-hub";
-import { AI_COUNCIL_COPY } from "@/lib/ai-council";
+import { AI_COUNCIL_COPY, isCouncilFounderUser } from "@/lib/ai-council";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { Cpu, Users } from "lucide-react";
 
@@ -69,7 +69,8 @@ type AssistantMessage = {
 function AssistantHubPage() {
   const { lang } = useLang();
   const t = pickCopy(ASSISTANT_HUB_COPY, lang);
-  const { isAuthenticated, loading: authLoading, userId } = useAuth();
+  const { isAuthenticated, loading: authLoading, user, userId } = useAuth();
+  const isFounder = isCouncilFounderUser(user);
   const searchParams = Route.useSearch();
   const appliedHandoffRef = useRef(false);
 
@@ -277,13 +278,15 @@ function AssistantHubPage() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <Link
-            to="/chats/council"
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{pickCopy(AI_COUNCIL_COPY, lang).title}</span>
-          </Link>
+          {isFounder && (
+            <Link
+              to="/chats/council"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{pickCopy(AI_COUNCIL_COPY, lang).title}</span>
+            </Link>
+          )}
           {mode === "chat" && messages.length > 0 && (
             <Button
               type="button"

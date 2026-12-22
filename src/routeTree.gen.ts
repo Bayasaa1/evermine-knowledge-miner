@@ -30,6 +30,7 @@ import { Route as ApiAiCouncilRouteImport } from './routes/api/ai-council'
 import { Route as ApiAssistantChatRouteImport } from './routes/api/assistant-chat'
 import { Route as ApiChatAttachRouteImport } from './routes/api/chat-attach'
 import { Route as ApiConnectorsRouteImport } from './routes/api/connectors'
+import { Route as ApiCouncilTasksRouteImport } from './routes/api/council-tasks'
 import { Route as ApiDiagnoseChatRouteImport } from './routes/api/diagnose-chat'
 import { Route as ApiExportBackupRouteImport } from './routes/api/export-backup'
 import { Route as ApiMindChatRouteImport } from './routes/api/mind-chat'
@@ -163,6 +164,11 @@ const ApiChatAttachRoute = ApiChatAttachRouteImport.update({
 const ApiConnectorsRoute = ApiConnectorsRouteImport.update({
   id: '/api/connectors',
   path: '/api/connectors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCouncilTasksRoute = ApiCouncilTasksRouteImport.update({
+  id: '/api/council-tasks',
+  path: '/api/council-tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDiagnoseChatRoute = ApiDiagnoseChatRouteImport.update({
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
+  '/api/council-tasks': typeof ApiCouncilTasksRoute
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
@@ -382,6 +389,7 @@ export interface FileRoutesByTo {
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
+  '/api/council-tasks': typeof ApiCouncilTasksRoute
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
@@ -434,6 +442,7 @@ export interface FileRoutesById {
   '/api/assistant-chat': typeof ApiAssistantChatRoute
   '/api/chat-attach': typeof ApiChatAttachRoute
   '/api/connectors': typeof ApiConnectorsRouteWithChildren
+  '/api/council-tasks': typeof ApiCouncilTasksRoute
   '/api/diagnose-chat': typeof ApiDiagnoseChatRoute
   '/api/export-backup': typeof ApiExportBackupRoute
   '/api/mind-chat': typeof ApiMindChatRoute
@@ -487,6 +496,7 @@ export interface FileRouteTypes {
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
+    | '/api/council-tasks'
     | '/api/diagnose-chat'
     | '/api/export-backup'
     | '/api/mind-chat'
@@ -538,6 +548,7 @@ export interface FileRouteTypes {
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
+    | '/api/council-tasks'
     | '/api/diagnose-chat'
     | '/api/export-backup'
     | '/api/mind-chat'
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/api/assistant-chat'
     | '/api/chat-attach'
     | '/api/connectors'
+    | '/api/council-tasks'
     | '/api/diagnose-chat'
     | '/api/export-backup'
     | '/api/mind-chat'
@@ -641,6 +653,7 @@ export interface RootRouteChildren {
   ApiAssistantChatRoute: typeof ApiAssistantChatRoute
   ApiChatAttachRoute: typeof ApiChatAttachRoute
   ApiConnectorsRoute: typeof ApiConnectorsRouteWithChildren
+  ApiCouncilTasksRoute: typeof ApiCouncilTasksRoute
   ApiDiagnoseChatRoute: typeof ApiDiagnoseChatRoute
   ApiExportBackupRoute: typeof ApiExportBackupRoute
   ApiMindChatRoute: typeof ApiMindChatRoute
@@ -817,6 +830,13 @@ declare module '@tanstack/react-router' {
       path: '/api/connectors'
       fullPath: '/api/connectors'
       preLoaderRoute: typeof ApiConnectorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/council-tasks': {
+      id: '/api/council-tasks'
+      path: '/api/council-tasks'
+      fullPath: '/api/council-tasks'
+      preLoaderRoute: typeof ApiCouncilTasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/diagnose-chat': {
@@ -1053,6 +1073,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAssistantChatRoute: ApiAssistantChatRoute,
   ApiChatAttachRoute: ApiChatAttachRoute,
   ApiConnectorsRoute: ApiConnectorsRouteWithChildren,
+  ApiCouncilTasksRoute: ApiCouncilTasksRoute,
   ApiDiagnoseChatRoute: ApiDiagnoseChatRoute,
   ApiExportBackupRoute: ApiExportBackupRoute,
   ApiMindChatRoute: ApiMindChatRoute,

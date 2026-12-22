@@ -715,7 +715,10 @@ export async function generateRoleTextOnce(
     return { model: usedModel, text, ...tokens };
   }
   if (resolved.provider === "anthropic") {
-    const model = selected ?? "claude-3-5-haiku-latest";
+    const model =
+      selected ??
+      sanitizeModelId(process.env["CLAUDE_COUNCIL_MODEL"] || process.env["ANTHROPIC_MODEL"]) ??
+      "claude-sonnet-4-6";
     const res = await request("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {

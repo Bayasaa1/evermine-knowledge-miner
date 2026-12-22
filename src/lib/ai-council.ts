@@ -1,10 +1,71 @@
 export const COUNCIL_THREAD_ID = "council:hub";
+export const COUNCIL_FOUNDER_EMAIL = "bayasaa61@gmail.com";
+export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
+export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
+export const COUNCIL_CLAUDE_MODEL_OPTIONS = ["claude-sonnet-4-6", "claude-opus-4-6"] as const;
+export const MAX_DEBATE_ROUNDS = 3;
 
 export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity" | "nvidia";
-export type CouncilMode = "mention" | "roundtable";
+export type CouncilMode = "mention" | "roundtable" | "debate";
+export type CouncilDebateRole = "architect" | "critic" | "builder";
+export type CouncilTaskStatus =
+  | "pending_approval"
+  | "queued"
+  | "running"
+  | "succeeded"
+  | "failed";
 export type CouncilProviderKey = "gemini" | "anthropic" | "openai" | "nvidia";
+
+export function isCouncilFounderEmail(
+  email: string | null | undefined,
+  emailVerified?: boolean | null,
+): boolean {
+  if (!email || emailVerified !== true) return false;
+  return email.trim().toLowerCase() === COUNCIL_FOUNDER_EMAIL;
+}
+
+export function isCouncilFounderUser(
+  user:
+    | {
+        email?: string | null | undefined;
+        email_confirmed_at?: string | null | undefined;
+        confirmed_at?: string | null | undefined;
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!user) return false;
+  const verified = Boolean(user.email_confirmed_at || user.confirmed_at);
+  return isCouncilFounderEmail(user.email, verified);
+}
+
+export type CouncilActionPlan = {
+  title: string;
+  taskPrompt: string;
+  debateSummary: string;
+  targetBranch: typeof COUNCIL_LOCKED_BRANCH;
+};
+
+export type CouncilTaskView = {
+  id: string;
+  userId: string;
+  title: string;
+  taskPrompt: string;
+  debateSummary: string;
+  targetBranch: string;
+  status: CouncilTaskStatus;
+  logs: string;
+  commitSha: string | null;
+  releaseTag: string | null;
+  resultSummary: string | null;
+  approvedAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type CouncilMemberDef = {
   id: CouncilMemberId;
@@ -113,6 +174,7 @@ export type CouncilMemberStatus = {
   providerId: string | null;
   model: string | null;
   reason: "ready" | "missing_key";
+  source?: "byok" | "secret" | "none";
 };
 
 export type CouncilMessageMeta = {
@@ -124,6 +186,8 @@ export type CouncilMessageMeta = {
   roundId?: string;
   status: "ok" | "error" | "needs_key";
   isSynthesis?: boolean;
+  debateRole?: CouncilDebateRole;
+  actionPlan?: CouncilActionPlan;
   error?: string;
   prompt?: string;
 };
@@ -166,9 +230,32 @@ export function decodeCouncilMessage(rawBody: string): {
     ) {
       return { meta: null, text: rawBody };
     }
-    const mode: CouncilMode = parsed.mode === "roundtable" ? "roundtable" : "mention";
+    const mode: CouncilMode =
+      parsed.mode === "roundtable" || parsed.mode === "debate" ? parsed.mode : "mention";
     const status =
       parsed.status === "error" || parsed.status === "needs_key" ? parsed.status : "ok";
+    const debateRole: CouncilDebateRole | undefined =
+      parsed.debateRole === "architect" ||
+      parsed.debateRole === "critic" ||
+      parsed.debateRole === "builder"
+        ? parsed.debateRole
+        : undefined;
+    const rawPlan = parsed.actionPlan;
+    const actionPlan: CouncilActionPlan | undefined =
+      rawPlan &&
+      typeof rawPlan === "object" &&
+      typeof rawPlan.title === "string" &&
+      typeof rawPlan.taskPrompt === "string"
+        ? {
+            title: rawPlan.title.slice(0, 140),
+            taskPrompt: rawPlan.taskPrompt.slice(0, 4000),
+            debateSummary:
+              typeof rawPlan.debateSummary === "string"
+                ? rawPlan.debateSummary.slice(0, 2000)
+                : "",
+            targetBranch: COUNCIL_LOCKED_BRANCH,
+          }
+        : undefined;
     const meta: CouncilMessageMeta = {
       member: parsed.member as CouncilMemberId,
       mode,
@@ -178,6 +265,8 @@ export function decodeCouncilMessage(rawBody: string): {
       ...(typeof parsed.outputTokens === "number" ? { outputTokens: parsed.outputTokens } : {}),
       ...(typeof parsed.roundId === "string" ? { roundId: parsed.roundId } : {}),
       ...(parsed.isSynthesis === true ? { isSynthesis: true } : {}),
+      ...(debateRole ? { debateRole } : {}),
+      ...(actionPlan ? { actionPlan } : {}),
       ...(typeof parsed.error === "string" ? { error: parsed.error } : {}),
       ...(typeof parsed.prompt === "string" ? { prompt: parsed.prompt } : {}),
     };
@@ -224,16 +313,46 @@ export function resolveCouncilTargets(
 export const AI_COUNCIL_COPY = {
   en: {
     title: "AI Council",
-    badge: "4-AI Room",
+    badge: "Founder · 5-AI",
+    founderBadge: "Founder Only",
+    founderOnlyTitle: "403 — Founder Command Center",
+    founderOnlyBody:
+      "Access to the AI Council Command Center is strictly locked to the verified founder account.",
+    backToChats: "Back to Chats",
     pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM & Antigravity together",
     navHint: "Multi-AI Council",
     modeLabel: "Turn mode",
     modeMention: "@mention",
     modeRoundtable: "Roundtable (1 round max)",
-    modeMentionHint: "Only tagged (@gemini, @claude, @chatgpt, @antigravity, @nvidia) or checked AIs reply.",
+    modeDebate: "Debate (Plan)",
+    modeMentionHint:
+      "Only tagged (@gemini, @claude, @chatgpt, @antigravity, @nvidia) or checked AIs reply.",
     modeRoundtableHint:
       "Selected ready AIs reply sequentially once, reading prior replies, then conclude with a brief synthesis.",
+    modeDebateHint:
+      "Structured roles: Architect proposes -> Critic reviews risks -> Builder outputs an Action Plan (1–3 rounds max, zero auto-execution).",
+    debateRole: {
+      architect: "Architect",
+      critic: "Critic",
+      builder: "Builder",
+    },
+    claudeSecretNeeded: "Claude API key needed in Supabase Secrets or run via Local Bridge",
+    actionPlanTitle: "Unified Action Plan",
+    branchLocked: "Branch locked: cloudflare-live",
+    approveAndRun: "Approve & Run",
+    approving: "Queueing…",
+    taskQueued: "Approved and queued for your local Astra bridge.",
+    tasksTitle: "Execution Tasks",
+    noTasks: "No approved execution tasks yet.",
+    taskStatus: {
+      pending_approval: "Pending Approval",
+      queued: "Queued",
+      running: "Running",
+      succeeded: "Succeeded",
+      failed: "Failed",
+    },
     ready: "Ready",
+    readySecret: "Ready · Secret",
     needsKey: "Need API Key",
     addKey: "Add key",
     mindPickerLabel: "Minds in context",
@@ -242,10 +361,10 @@ export const AI_COUNCIL_COPY = {
     searchMindsPh: "Search Minds…",
     noMindsFound: "No matching Minds",
     mindLimitReached: "Attach up to 4 Minds at once.",
-    welcomeTitle: "Welcome to the Evermind AI Council",
+    welcomeTitle: "Welcome to the Founder AI Council",
     welcomeBody:
-      "Bring Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, and Antigravity into one room grounded in your Minds. Only the AIs you tag or select reply — strict 1-round cost protection.",
-    composerPh: "Tag @gemini @claude @chatgpt @antigravity @nvidia or start a 1-round roundtable…",
+      "Bring Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, and Antigravity into one founder-only room grounded in your Minds. Approve Action Plans explicitly to queue them on cloudflare-live.",
+    composerPh: "Tag @gemini @claude @chatgpt @antigravity @nvidia or debate an improvement…",
     send: "Send",
     sending: "Convening…",
     retry: "Retry",
@@ -264,16 +383,46 @@ export const AI_COUNCIL_COPY = {
   },
   mn: {
     title: "AI Зөвлөл",
-    badge: "4-AI Өрөө",
+    badge: "Founder · 5-AI",
+    founderBadge: "Зөвхөн Үүсгэн Байгуулагч",
+    founderOnlyTitle: "403 — Зөвхөн Үүсгэн Байгуулагчийн Төв",
+    founderOnlyBody:
+      "AI Зөвлөлийн команд төвд зөвхөн баталгаажсан үүсгэн байгуулагч хандах эрхтэй.",
+    backToChats: "Чат руу буцах",
     pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM ба Antigravity нэг дор",
     navHint: "Олон-AI Зөвлөл",
     modeLabel: "Хариулах горим",
     modeMention: "@mention",
     modeRoundtable: "Дугуй ширээ (1 тойрог)",
-    modeMentionHint: "Зөвхөн дурдсан (@gemini, @claude, @chatgpt, @antigravity, @nvidia) эсвэл сонгосон AI-ууд хариулна.",
+    modeDebate: "Хэлэлцүүлэг (Төлөвлөгөө)",
+    modeMentionHint:
+      "Зөвхөн дурдсан (@gemini, @claude, @chatgpt, @antigravity, @nvidia) эсвэл сонгосон AI-ууд хариулна.",
     modeRoundtableHint:
       "Сонгосон бэлэн AI-ууд өмнөх хариуг уншиж дараалан 1 удаа хариулаад товч нэгтгэл гаргана.",
+    modeDebateHint:
+      "Дүрэмт хэлэлцүүлэг: Architect санал гаргана -> Critic эрсдэл шалгана -> Builder нэгдсэн төлөвлөгөө боловсруулна.",
+    debateRole: {
+      architect: "Архитектор",
+      critic: "Шүүмжлэгч",
+      builder: "Гүйцэтгэгч",
+    },
+    claudeSecretNeeded: "Claude API түлхүүрийг Supabase Secrets-д нэмэх эсвэл Local Bridge-ээр ажиллуулах хэрэгтэй",
+    actionPlanTitle: "Нэгдсэн Үйлдлийн Төлөвлөгөө",
+    branchLocked: "Түгжсэн салбар: cloudflare-live",
+    approveAndRun: "Зөвшөөрөөд ажиллуулах",
+    approving: "Дараалалд оруулж байна…",
+    taskQueued: "Зөвшөөрөгдөж local Astra bridge-ийн дараалалд орлоо.",
+    tasksTitle: "Гүйцэтгэх Даалгаврууд",
+    noTasks: "Одоогоор зөвшөөрөгдсөн даалгавар алга.",
+    taskStatus: {
+      pending_approval: "Зөвшөөрөл хүлээж байна",
+      queued: "Дараалалд",
+      running: "Ажиллаж байна",
+      succeeded: "Амжилттай",
+      failed: "Амжилтгүй",
+    },
     ready: "Бэлэн",
+    readySecret: "Бэлэн · Secret",
     needsKey: "API түлхүүр хэрэгтэй",
     addKey: "Түлхүүр нэмэх",
     mindPickerLabel: "Оролцож буй Mind-ууд",
@@ -282,10 +431,10 @@ export const AI_COUNCIL_COPY = {
     searchMindsPh: "Mind хайх…",
     noMindsFound: "Тохирох Mind алга",
     mindLimitReached: "Нэг дор хамгийн ихдээ 4 Mind холбоно.",
-    welcomeTitle: "Evermind AI Зөвлөлд тавтай морил",
+    welcomeTitle: "Үүсгэн Байгуулагчийн AI Зөвлөл",
     welcomeBody:
-      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM болон Antigravity-г өөрийн Mind мэдлэг дээр нэг өрөөнд хэлэлцүүлээрэй. Хамгийн ихдээ 1 тойрог ажиллах тул зардалд аюулгүй.",
-    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia гэж дурдах эсвэл асуултаа бичнэ үү…",
+      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM болон Antigravity-г өөрийн Mind мэдлэг дээр хэлэлцүүлж, зөвхөн зөвшөөрсөн төлөвлөгөөг cloudflare-live дээр ажиллуулаарай.",
+    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia гэж дурдах эсвэл сайжруулалт хэлэлцэх…",
     send: "Илгээх",
     sending: "Хэлэлцэж байна…",
     retry: "Дахин оролдох",
@@ -304,16 +453,45 @@ export const AI_COUNCIL_COPY = {
   },
   ko: {
     title: "AI 카운슬",
-    badge: "4-AI 룸",
+    badge: "창립자 · 5-AI",
+    founderBadge: "창립자 전용",
+    founderOnlyTitle: "403 — 창립자 커맨드 센터",
+    founderOnlyBody: "AI 카운슬 커맨드 센터는 인증된 창립자 계정만 접근할 수 있습니다.",
+    backToChats: "채팅으로 돌아가기",
     pinnedSubtitle: "Gemini, Claude, ChatGPT (Astra), NVIDIA NIM 및 Antigravity 합동 회의",
     navHint: "멀티 AI 카운슬",
     modeLabel: "응답 모드",
     modeMention: "@mention",
     modeRoundtable: "라운드테이블 (최대 1회)",
-    modeMentionHint: "태그된(@gemini, @claude, @chatgpt, @antigravity, @nvidia) 또는 선택된 AI만 답변합니다.",
+    modeDebate: "토론 (실행 계획)",
+    modeMentionHint:
+      "태그된(@gemini, @claude, @chatgpt, @antigravity, @nvidia) 또는 선택된 AI만 답변합니다.",
     modeRoundtableHint:
       "선택된 활성 AI들이 이전 답변을 읽고 순차적으로 1회만 답변한 뒤 핵심 요약을 제시합니다.",
+    modeDebateHint:
+      "역할 기반 토론: Architect 제안 -> Critic 리스크 검토 -> Builder 실행 계획 작성 (자동 실행 없음).",
+    debateRole: {
+      architect: "아키텍트",
+      critic: "비평가",
+      builder: "빌더",
+    },
+    claudeSecretNeeded: "Supabase Secrets에 Claude API 키를 추가하거나 Local Bridge로 실행하세요",
+    actionPlanTitle: "통합 실행 계획",
+    branchLocked: "브랜치 고정: cloudflare-live",
+    approveAndRun: "승인 및 실행",
+    approving: "대기열 등록 중…",
+    taskQueued: "승인되어 로컬 Astra 브리지 대기열에 등록되었습니다.",
+    tasksTitle: "실행 작업",
+    noTasks: "아직 승인된 실행 작업이 없습니다.",
+    taskStatus: {
+      pending_approval: "승인 대기",
+      queued: "대기 중",
+      running: "실행 중",
+      succeeded: "성공",
+      failed: "실패",
+    },
     ready: "준비됨",
+    readySecret: "준비됨 · Secret",
     needsKey: "API 키 필요",
     addKey: "키 추가",
     mindPickerLabel: "컨텍스트 마인드",
@@ -322,10 +500,10 @@ export const AI_COUNCIL_COPY = {
     searchMindsPh: "마인드 검색…",
     noMindsFound: "일치하는 마인드 없음",
     mindLimitReached: "한 번에 최대 4개의 마인드를 연결할 수 있습니다.",
-    welcomeTitle: "Evermind AI 카운슬에 오신 것을 환영합니다",
+    welcomeTitle: "창립자 전용 AI 카운슬",
     welcomeBody:
-      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, Antigravity가 내 마인드를 바탕으로 한 방에서 토론합니다. 질문당 최대 1라운드만 실행되어 비용이 안전합니다.",
-    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia 태그 또는 질문을 입력하세요…",
+      "Gemini, Claude, ChatGPT / Astra, NVIDIA NIM, Antigravity가 내 마인드를 바탕으로 토론하고, 승인된 계획만 cloudflare-live에 큐잉합니다.",
+    composerPh: "@gemini @claude @chatgpt @antigravity @nvidia 태그 또는 개선 토론 입력…",
     send: "보내기",
     sending: "토론 중…",
     retry: "다시 시도",

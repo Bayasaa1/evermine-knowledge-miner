@@ -5,18 +5,25 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   AI_COUNCIL_COPY,
   COUNCIL_ANTHROPIC_VERSION,
+  COUNCIL_FOUNDER_EMAIL,
+  COUNCIL_LOCKED_BRANCH,
   COUNCIL_THREAD_ID,
   decodeCouncilMessage,
   encodeCouncilMessage,
+  isCouncilFounderEmail,
+  isCouncilFounderUser,
   parseCouncilMentions,
   resolveCouncilTargets,
 } from "./ai-council";
 import {
+  assertCouncilFounder,
   clearCouncilThread,
   loadCouncilWorkspace,
+  resolveFounderClaudeSecret,
   sendCouncilMessage,
   type CouncilDeps,
 } from "./ai-council.server";
+import { mutateCouncilTask } from "./council-tasks.server";
 import { AssistantError } from "./assistant-chat.server";
 
 function mockDb(rows: Record<string, unknown>[] = [], assertUser = "me") {
@@ -258,6 +265,7 @@ describe("ai-council", () => {
     const db = mockDb(rows, "user-a");
     const deps: CouncilDeps = {
       db,
+      env: {},
       listUserAssistantProviders: async () => [
         {
           id: "k-gem",
@@ -330,4 +338,112 @@ test("NIM sends only the resolved account key to the fixed NVIDIA endpoint", asy
     }) as typeof fetch,
   });
   assert.equal(result.text, "ok");
+});
+
+test("founder lockdown strictly requires verified bayasaa61@gmail.com and rejects others with 403", async () => {
+  assert.equal(isCouncilFounderEmail(COUNCIL_FOUNDER_EMAIL, true), true);
+  assert.equal(isCouncilFounderEmail("BAYASAA61@GMAIL.COM", true), true);
+  assert.equal(isCouncilFounderEmail(COUNCIL_FOUNDER_EMAIL, false), false);
+  assert.equal(isCouncilFounderEmail("other@gmail.com", true), false);
+  assert.equal(isCouncilFounderUser({ email: COUNCIL_FOUNDER_EMAIL }), false);
+  assert.equal(
+    isCouncilFounderUser({
+      email: COUNCIL_FOUNDER_EMAIL,
+      email_confirmed_at: "2026-01-01T00:00:00Z",
+    }),
+    true,
+  );
+
+  const req = new Request("https://evermind.pages.dev/api/ai-council", {
+    headers: { Authorization: "Bearer tok" },
+  });
+  const ok = await assertCouncilFounder(req, "u1", async () => ({
+    id: "u1",
+    email: COUNCIL_FOUNDER_EMAIL,
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+  }));
+  assert.equal(ok, null);
+
+  const deniedOther = await assertCouncilFounder(req, "u2", async () => ({
+    id: "u2",
+    email: "intruder@example.com",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+  }));
+  assert.equal(deniedOther?.status, 403);
+
+  const deniedUnverified = await assertCouncilFounder(req, "u3", async () => ({
+    id: "u3",
+    email: COUNCIL_FOUNDER_EMAIL,
+    email_confirmed_at: null,
+  }));
+  assert.equal(deniedUnverified?.status, 403);
+});
+
+test("Claude connects via env secret with configurable model and structured debate yields an approval-gated Action Plan", async () => {
+  const secret = resolveFounderClaudeSecret({
+    ANTHROPIC_API_KEY: "mock-secret-key",
+    CLAUDE_COUNCIL_MODEL: "claude-opus-4-6",
+  });
+  assert.deepEqual(secret, { apiKey: "mock-secret-key", model: "claude-opus-4-6" });
+
+  const rows: Record<string, unknown>[] = [];
+  const roles: string[] = [];
+  const deps: CouncilDeps = {
+    db: mockDb(rows, "founder"),
+    env: { ANTHROPIC_API_KEY: "mock-secret-key", CLAUDE_COUNCIL_MODEL: "claude-opus-4-6" },
+    attachedMindChoices: async () => [],
+    listUserAssistantProviders: async () => [],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    generateOnce: async (opts) => {
+      assert.equal(opts.anthropicVersion, COUNCIL_ANTHROPIC_VERSION);
+      const role = opts.system.includes("DEBATE ROLE — ARCHITECT")
+        ? "architect"
+        : opts.system.includes("DEBATE ROLE — CRITIC")
+          ? "critic"
+          : "builder";
+      roles.push(role);
+      return {
+        model: opts.resolved.model ?? "claude-opus-4-6",
+        text: role === "builder" ? "TITLE: Harden Council RLS\n1. Apply migration 0083." : `${role} notes`,
+        inputTokens: 50,
+        outputTokens: 30,
+      };
+    },
+    recordUsage: async () => {},
+  };
+
+  const ws = await loadCouncilWorkspace("founder", deps);
+  const claude = ws.members.find((m) => m.id === "claude");
+  assert.equal(claude?.ready, true);
+  assert.equal(claude?.source, "secret");
+  assert.equal(claude?.model, "claude-opus-4-6");
+
+  const res = await sendCouncilMessage(
+    "founder",
+    { message: "Lock down Council Room", mode: "debate", maxRounds: 1 },
+    deps,
+  );
+  assert.deepEqual(roles, ["architect", "critic", "builder"]);
+  assert.equal(res.actionPlan?.title, "Harden Council RLS");
+  assert.equal(res.actionPlan?.targetBranch, COUNCIL_LOCKED_BRANCH);
+});
+
+test("council_tasks locks branch to cloudflare-live and bridge guardrails block main and secret files", async () => {
+  await assert.rejects(
+    mutateCouncilTask("founder", {
+      action: "approve_and_queue",
+      title: "Bad branch",
+      taskPrompt: "Touch main",
+      targetBranch: "main",
+    }),
+    { status: 403 },
+  );
+
+  const { validateBridgeBranch, isForbiddenPath } = await import("../../scripts/council-bridge");
+  assert.doesNotThrow(() => validateBridgeBranch("cloudflare-live", "cloudflare-live"));
+  assert.throws(() => validateBridgeBranch("main", "cloudflare-live"));
+  assert.throws(() => validateBridgeBranch("cloudflare-live", "main"));
+  assert.equal(isForbiddenPath(".env.local"), true);
+  assert.equal(isForbiddenPath("certs/private.pem"), true);
+  assert.equal(isForbiddenPath("src/lib/ai-council.ts"), false);
 });

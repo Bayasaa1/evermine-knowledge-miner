@@ -3,6 +3,7 @@ import { guardApi } from "@/lib/api-guard.server";
 import { aiErrorResponse } from "@/lib/user-ai.server";
 import {
   CouncilError,
+  assertCouncilFounder,
   clearCouncilThread,
   loadCouncilWorkspace,
   sendCouncilMessage,
@@ -15,6 +16,8 @@ export const Route = createFileRoute("/api/ai-council")({
       GET: async ({ request }) => {
         const auth = await guardApi(request, "ai-council", 30);
         if (auth instanceof Response) return auth;
+        const denied = await assertCouncilFounder(request, auth.userId);
+        if (denied) return denied;
         try {
           return Response.json(await loadCouncilWorkspace(auth.userId));
         } catch (err) {
@@ -27,6 +30,8 @@ export const Route = createFileRoute("/api/ai-council")({
       POST: async ({ request }) => {
         const auth = await guardApi(request, "ai-council", 15);
         if (auth instanceof Response) return auth;
+        const denied = await assertCouncilFounder(request, auth.userId);
+        if (denied) return denied;
         let body: SendCouncilInput | null = null;
         try {
           body = (await request.json()) as SendCouncilInput;
@@ -45,6 +50,8 @@ export const Route = createFileRoute("/api/ai-council")({
       DELETE: async ({ request }) => {
         const auth = await guardApi(request, "ai-council", 10);
         if (auth instanceof Response) return auth;
+        const denied = await assertCouncilFounder(request, auth.userId);
+        if (denied) return denied;
         try {
           return Response.json(await clearCouncilThread(auth.userId));
         } catch (err) {

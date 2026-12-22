@@ -5,14 +5,20 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  CheckCircle2,
+  GitBranch,
   KeyRound,
   Loader2,
   LogIn,
   MessageSquare,
+  Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Users,
@@ -25,13 +31,19 @@ import { useAuth } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-fetch";
 import {
   AI_COUNCIL_COPY,
+  COUNCIL_CLAUDE_MODEL_OPTIONS,
+  COUNCIL_DEFAULT_CLAUDE_MODEL,
+  COUNCIL_LOCKED_BRANCH,
   COUNCIL_MEMBERS,
   MAX_COUNCIL_MINDS,
   getCouncilMember,
+  isCouncilFounderUser,
+  type CouncilActionPlan,
   type CouncilMemberId,
   type CouncilMemberStatus,
   type CouncilMode,
   type CouncilStoredMessage,
+  type CouncilTaskView,
 } from "@/lib/ai-council";
 import {
   filterAssistantMinds,
@@ -43,11 +55,10 @@ import { pickCopy, useLang } from "@/lib/i18n";
 export const Route = createFileRoute("/chats/council")({
   head: () => ({
     meta: [
-      { title: "AI Council — Evermind" },
+      { title: "Founder AI Council — Evermind" },
       {
         name: "description",
-        content:
-          "Discuss with Gemini, Claude, ChatGPT (Astra), and Antigravity together in one room grounded in your Minds.",
+        content: "Founder-only multi-AI command center grounded in Evermind Minds.",
       },
     ],
   }),
@@ -57,7 +68,8 @@ export const Route = createFileRoute("/chats/council")({
 function AiCouncilPage() {
   const { lang } = useLang();
   const t = pickCopy(AI_COUNCIL_COPY, lang);
-  const { isAuthenticated, loading: authLoading, userId } = useAuth();
+  const { isAuthenticated, loading: authLoading, user, userId } = useAuth();
+  const isFounder = isCouncilFounderUser(user);
 
   const [messages, setMessages] = useState<CouncilStoredMessage[]>([]);
   const [members, setMembers] = useState<CouncilMemberStatus[]>(
@@ -70,13 +82,23 @@ function AiCouncilPage() {
       providerId: null,
       model: null,
       reason: "missing_key",
+      source: "none",
     })),
   );
+  const [claudeModel, setClaudeModel] = useState<string>(COUNCIL_DEFAULT_CLAUDE_MODEL);
   const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
-  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(["gemini", "claude"]);
+  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>([
+    "gemini",
+    "claude",
+    "chatgpt",
+  ]);
   const [selectedMindIds, setSelectedMindIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CouncilMode>("mention");
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [tasks, setTasks] = useState<CouncilTaskView[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [mindQuery, setMindQuery] = useState("");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(true);
@@ -86,8 +108,21 @@ function AiCouncilPage() {
   const endRef = useRef<HTMLDivElement>(null);
   const initializedSelectionRef = useRef(false);
 
+  const loadTasks = useCallback(async () => {
+    if (!userId || !isFounder) return;
+    setTasksLoading(true);
+    try {
+      const res = await apiFetch("/api/council-tasks");
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => ({}))) as { tasks?: CouncilTaskView[] };
+      setTasks(data.tasks ?? []);
+    } finally {
+      setTasksLoading(false);
+    }
+  }, [userId, isFounder]);
+
   const loadWorkspace = useCallback(async () => {
-    if (!userId) {
+    if (!userId || !isFounder) {
       setLoading(false);
       return;
     }
@@ -97,11 +132,13 @@ function AiCouncilPage() {
       const data = (await res.json().catch(() => ({}))) as {
         messages?: CouncilStoredMessage[];
         members?: CouncilMemberStatus[];
+        claudeDefaultModel?: string;
         availableMinds?: AssistantMindItem[];
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? t.requestFailed);
       setMessages(data.messages ?? []);
+      if (data.claudeDefaultModel) setClaudeModel(data.claudeDefaultModel);
       const nextMembers = data.members ?? [];
       if (nextMembers.length) {
         setMembers(nextMembers);
@@ -117,14 +154,18 @@ function AiCouncilPage() {
     } finally {
       setLoading(false);
     }
-  }, [userId, t.requestFailed]);
+  }, [userId, isFounder, t.requestFailed]);
 
   useEffect(() => {
-    void loadWorkspace();
+    if (!isFounder) {
+      setLoading(false);
+      return;
+    }
+    void Promise.allSettled([loadWorkspace(), loadTasks()]);
     const onKeys = () => void loadWorkspace();
     window.addEventListener("evermind:ai-keys-changed", onKeys);
     return () => window.removeEventListener("evermind:ai-keys-changed", onKeys);
-  }, [loadWorkspace]);
+  }, [isFounder, loadWorkspace, loadTasks]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -178,6 +219,7 @@ function AiCouncilPage() {
           mode,
           selectedMembers,
           selectedMindIds,
+          claudeModel,
           lang: uiLang,
         }),
       });
@@ -203,6 +245,54 @@ function AiCouncilPage() {
     }
   };
 
+  const approveActionPlan = async (msgId: string, plan: CouncilActionPlan) => {
+    if (approvingId) return;
+    setApprovingId(msgId);
+    try {
+      const res = await apiFetch("/api/council-tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "approve_and_queue",
+          title: plan.title,
+          taskPrompt: plan.taskPrompt,
+          debateSummary: plan.debateSummary,
+          targetBranch: COUNCIL_LOCKED_BRANCH,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        task?: CouncilTaskView;
+        error?: string;
+      };
+      if (!res.ok || !data.task) throw new Error(data.error ?? t.requestFailed);
+      setTasks((prev) => [data.task!, ...prev.filter((x) => x.id !== data.task!.id)]);
+      setTasksOpen(true);
+      toast.success(t.taskQueued);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const cancelTask = async (taskId: string) => {
+    try {
+      const res = await apiFetch("/api/council-tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel", taskId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        task?: CouncilTaskView;
+        error?: string;
+      };
+      if (!res.ok || !data.task) throw new Error(data.error ?? t.requestFailed);
+      setTasks((prev) => prev.map((x) => (x.id === taskId ? data.task! : x)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    }
+  };
+
   const retryMember = async (msg: CouncilStoredMessage) => {
     const memberId = msg.meta?.member;
     const prompt = msg.meta?.prompt;
@@ -220,6 +310,7 @@ function AiCouncilPage() {
           retryMemberId: memberId,
           selectedMembers: [memberId],
           selectedMindIds,
+          claudeModel,
           lang: uiLang,
         }),
       });
@@ -272,7 +363,27 @@ function AiCouncilPage() {
     );
   }
 
+  if (!authLoading && isAuthenticated && !isFounder) {
+    return (
+      <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15 text-destructive">
+          <ShieldAlert className="h-6 w-6" />
+        </div>
+        <h1 className="text-lg font-semibold text-foreground">{t.founderOnlyTitle}</h1>
+        <p className="text-sm text-muted-foreground">{t.founderOnlyBody}</p>
+        <Link
+          to="/chats"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          {t.backToChats}
+        </Link>
+      </div>
+    );
+  }
+
   const readyCount = members.filter((m) => m.ready).length;
+  const claudeStatus = members.find((m) => m.id === "claude");
 
   return (
     <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col bg-background text-foreground">
@@ -289,21 +400,38 @@ function AiCouncilPage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="truncate text-base font-semibold">{t.title}</h1>
-                <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  {t.badge}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                  <ShieldCheck className="h-3 w-3" />
+                  {t.founderBadge}
                 </span>
               </div>
               <p className="truncate text-xs text-muted-foreground">
-                {readyCount}/{COUNCIL_MEMBERS.length} {t.ready}
+                {readyCount}/{COUNCIL_MEMBERS.length} {t.ready} · {COUNCIL_LOCKED_BRANCH}
                 {lastRoundTokens !== null ? ` · ${t.roundTokens(lastRoundTokens)}` : ""}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setTasksOpen((o) => !o);
+                if (!tasksOpen) void loadTasks();
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+            >
+              <GitBranch className="h-3.5 w-3.5 text-primary" />
+              <span className="hidden sm:inline">{t.tasksTitle}</span>
+              {tasks.length > 0 && (
+                <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
+                  {tasks.length}
+                </span>
+              )}
+            </button>
             <Link
               to="/chats/assistant"
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <MessageSquare className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{t.openAssistant}</span>
@@ -313,29 +441,32 @@ function AiCouncilPage() {
               onClick={() => void clearRoom()}
               aria-label={t.clearChat}
               title={t.clearChat}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Turn mode switch + member key status */}
         <div className="mt-2 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-xl border border-border bg-muted/40 p-0.5">
-              {(["mention", "roundtable"] as const).map((m) => (
+              {(["mention", "roundtable", "debate"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMode(m)}
-                  className={`min-h-[36px] rounded-lg px-3 text-xs font-medium transition-colors ${
+                  className={`min-h-[36px] rounded-lg px-2.5 text-xs font-medium transition-colors ${
                     mode === m
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {m === "mention" ? t.modeMention : t.modeRoundtable}
+                  {m === "mention"
+                    ? t.modeMention
+                    : m === "roundtable"
+                      ? t.modeRoundtable
+                      : t.modeDebate}
                 </button>
               ))}
             </div>
@@ -349,6 +480,18 @@ function AiCouncilPage() {
                 ? `${t.attachMinds} (${selectedMindIds.length})`
                 : t.attachMinds}
             </button>
+            <select
+              value={claudeModel}
+              onChange={(e) => setClaudeModel(e.target.value)}
+              aria-label="Claude model"
+              className="h-9 rounded-xl border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+            >
+              {COUNCIL_CLAUDE_MODEL_OPTIONS.map((model) => (
+                <option key={model} value={model}>
+                  {model}
+                </option>
+              ))}
+            </select>
             <Link
               to="/keys"
               className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -357,6 +500,15 @@ function AiCouncilPage() {
               {t.addKey}
             </Link>
           </div>
+
+          {claudeStatus && !claudeStatus.ready && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+              <span className="flex items-center gap-1.5">
+                <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                {t.claudeSecretNeeded}
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
             {members.map((status) => {
@@ -392,7 +544,11 @@ function AiCouncilPage() {
                           : "text-amber-600 dark:text-amber-400"
                       }`}
                     >
-                      {status.ready ? t.ready : t.needsKey}
+                      {status.ready
+                        ? status.source === "secret"
+                          ? t.readySecret
+                          : t.ready
+                        : t.needsKey}
                     </span>
                   </span>
                 </button>
@@ -400,9 +556,104 @@ function AiCouncilPage() {
             })}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            {mode === "mention" ? t.modeMentionHint : t.modeRoundtableHint}
+            {mode === "mention"
+              ? t.modeMentionHint
+              : mode === "roundtable"
+                ? t.modeRoundtableHint
+                : t.modeDebateHint}
           </p>
         </div>
+
+        {tasksOpen && (
+          <div className="mt-2 space-y-2 rounded-xl border border-border bg-card p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <GitBranch className="h-3.5 w-3.5 text-primary" />
+                {t.tasksTitle} · {t.branchLocked}
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void loadTasks()}
+                  aria-label="Refresh tasks"
+                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${tasksLoading ? "animate-spin" : ""}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTasksOpen(false)}
+                  aria-label="Close"
+                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-muted"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            {tasks.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t.noTasks}</p>
+            ) : (
+              <div className="max-h-56 space-y-1.5 overflow-y-auto">
+                {tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="space-y-1 rounded-lg border border-border/70 bg-background/70 p-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                        {task.title}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          task.status === "succeeded"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : task.status === "failed"
+                              ? "bg-destructive/15 text-destructive"
+                              : task.status === "running"
+                                ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        }`}
+                      >
+                        {t.taskStatus[task.status]}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">
+                      {task.targetBranch}
+                      {task.commitSha ? ` · ${task.commitSha.slice(0, 8)}` : ""}
+                      {task.releaseTag ? ` · ${task.releaseTag}` : ""}
+                    </p>
+                    {task.resultSummary && (
+                      <p className="text-[11px] text-foreground">{task.resultSummary}</p>
+                    )}
+                    {task.logs && (
+                      <details>
+                        <summary className="cursor-pointer text-[10px] text-muted-foreground">
+                          Logs
+                        </summary>
+                        <pre className="mt-1 max-h-28 overflow-auto rounded bg-muted/60 p-1.5 font-mono text-[10px]">
+                          {task.logs}
+                        </pre>
+                      </details>
+                    )}
+                    {(task.status === "pending_approval" || task.status === "queued") && (
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void cancelTask(task.id)}
+                          className="h-7 px-2 text-[10px] text-destructive"
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {pickerOpen && (
           <div className="mt-2 space-y-2 rounded-xl border border-border bg-card p-2.5">
@@ -488,6 +739,7 @@ function AiCouncilPage() {
             const memberDef = getCouncilMember(msg.meta?.member ?? "gemini");
             const isError = msg.meta?.status === "error";
             const isMissingKey = msg.meta?.status === "needs_key";
+            const actionPlan = msg.meta?.actionPlan;
             return (
               <div
                 key={msg.id}
@@ -501,7 +753,14 @@ function AiCouncilPage() {
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-semibold text-foreground">{memberDef.label}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${memberDef.badgeClass}`}>
+                    {msg.meta?.debateRole && (
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-primary">
+                        {t.debateRole[msg.meta.debateRole]}
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${memberDef.badgeClass}`}
+                    >
                       {pickCopy(memberDef.role, lang)}
                     </span>
                     {msg.meta?.isSynthesis && (
@@ -561,6 +820,34 @@ function AiCouncilPage() {
                   ) : (
                     <div className="prose prose-sm max-w-none text-foreground dark:prose-invert">
                       <MessageResponse>{msg.text}</MessageResponse>
+                    </div>
+                  )}
+
+                  {actionPlan && (
+                    <div className="mt-2 space-y-2 rounded-xl border border-primary/35 bg-primary/5 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {t.actionPlanTitle}: {actionPlan.title}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">{t.branchLocked}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={approvingId === msg.id}
+                          onClick={() => void approveActionPlan(msg.id, actionPlan)}
+                          className="min-h-[38px] gap-1.5 text-xs"
+                        >
+                          {approvingId === msg.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                          {approvingId === msg.id ? t.approving : t.approveAndRun}
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>
