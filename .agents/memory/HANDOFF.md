@@ -1,5 +1,12 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-22 · v-20261222-1710-supabase-stability-safari-home-fix
+
+Released 733014b9a75d3af77986d5583a9d3282a42554c0 to https://evermind.pages.dev on cloudflare-live. Health uses a one-row HEAD with one transient retry and a 22s overall budget. Queue observers share owner-scoped job reads, reconcile imported completions every five minutes and skip idle lane queries. No database mutations or configuration changes. Supabase logs included statement cancellations (57014) and pool acquisition timeouts (PGRST003). Queue pressure was substantial but failures occurred without polls as well.
+
+On this SHA five health requests initially timed out with 503. After upstream recovery the next five uncached calls returned 200 with dbReachable true (14532, 3720, 1744, 1274, 661 ms end to end). Five anonymous Council requests returned 401. VERIFY_WEBKIT=1 verify:live and verify:browser passed on retry with real REST responses. Home ready in 5439 ms on WebKit and 3775 ms on Android Chromium in the browser run. Council layout passed with synthetic session and intercepted replies. Physical Safari and authenticated founder API unverified. Type checks, logic lint, security scan, build, 701 app tests and 21 script tests passed. Monitor sustained database latency beyond this sample.
+
+
 ## 2026-12-22 · v-20261222-1646-astra-council-wide-safari-fix
 
 Released 7d1526fa0497fd7cb685d0219f3918906c7d620d on cloudflare-live at https://evermind.pages.dev. GET reads scoped provider metadata with no catalog lookup. History, minds and connectors have independent deadlines. The founder check remains mandatory. WebKit on deployed assets with a synthetic session and intercepted Council replies verified HTTP 502 handling, retry, four ready agents, desktop 272/848/320 widths, drawers and 16px input at 390px. Anonymous Council GET returned 401. No authenticated live founder session or physical Apple device was available. Historical upstream cause remains unconfirmed.

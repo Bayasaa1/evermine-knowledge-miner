@@ -158,3 +158,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Bound metadata-only DB health and Council reads with one transient retry.
 - Avoid redundant feed queries and instrument optional WebKit checks.
+
+## v-20261222-1710-supabase-stability-safari-home-fix
+
+- UTC 2026-12-22T17:10:25.460Z
+- Commit 733014b9a75d3af77986d5583a9d3282a42554c0
+- Deployment https://evermind.pages.dev
+- Share job snapshots by owner and skip repeated vault reconciliation during queue polling.
+- Skip lane checks when idle and load tracks only for the active feed clip.
