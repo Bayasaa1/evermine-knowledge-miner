@@ -50,7 +50,7 @@ test("a deadline aborts the transport and settles even if it ignores abort", asy
   assert.equal(aborted, true);
 });
 
-test("leaving Home cancels both requests without waiting for the deadline", async () => {
+test("leaving Home cancels the active request without waiting for the deadline", async () => {
   const parent = new AbortController();
   const signals: AbortSignal[] = [];
   const pending = readFeedRows((_order, signal) => {
@@ -61,7 +61,7 @@ test("leaving Home cancels both requests without waiting for the deadline", asyn
   await assert.rejects(pending, /Left Home/);
   assert.deepEqual(
     signals.map((signal) => signal.aborted),
-    [true, true],
+    [true],
   );
 });
 
@@ -71,4 +71,29 @@ test("completed requests detach from the parent and clear their timers", async (
   parent.abort();
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(signal.aborted, false);
+});
+
+test("an underfilled newest page avoids the redundant popularity sort", async () => {
+  const orders: string[] = [];
+  await readFeedRows(
+    async (order) => {
+      orders.push(order);
+      return [{ id: "one" }];
+    },
+    undefined,
+    200,
+  );
+  assert.deepEqual(orders, ["created_at"]);
+});
+
+test("permission errors never trigger a second query", async () => {
+  let calls = 0;
+  await assert.rejects(
+    readFeedRows(async () => {
+      calls++;
+      throw Object.assign(new Error("Denied"), { status: 403 });
+    }),
+    /Denied/,
+  );
+  assert.equal(calls, 1);
 });

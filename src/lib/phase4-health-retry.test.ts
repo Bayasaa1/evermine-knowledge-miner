@@ -181,7 +181,7 @@ test("health probe records ok latency and avoids exact table counts in source", 
   const { readFileSync } = await import("node:fs");
   const src = readFileSync("src/lib/public-health.server.ts", "utf8");
   assert.equal(src.includes('count: "exact"'), false);
-  assert.match(src, /\.select\("id"\)\s*\.limit\(1\)/);
+  assert.match(src, /\.select\("id", \{ head: true \}\)\s*\.limit\(1\)/);
 
   const samples: number[] = [];
   for (let i = 0; i < 5; i += 1) {

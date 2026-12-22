@@ -1,3 +1,4 @@
+import { readWithDeadline } from "@/integrations/supabase/read-deadline";
 import {
   COUNCIL_ANTHROPIC_VERSION,
   COUNCIL_DEFAULT_CLAUDE_MODEL,
@@ -351,12 +352,13 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
   const db = await database(deps);
   // Read only Council metadata. Never fetch key material or resolve custom endpoints on GET.
   const [providers, messages, owned, connectorCount] = await Promise.all([
-    runWithTimeout(3500, async () => {
+    runWithTimeout(6800, async () => {
       if (deps.listUserAssistantProviders) return deps.listUserAssistantProviders(userId);
-      const { data, error } = await db.from("user_ai_keys")
+      const { data, error } = await readWithDeadline(signal => db.from("user_ai_keys")
         .select("id,provider,model").eq("user_id", userId).eq("enabled", true)
         .in("provider", COUNCIL_MEMBERS.map(m => m.requiredProvider))
-        .order("rank", { ascending: true }).order("updated_at", { ascending: false });
+        .order("rank", { ascending: true }).order("updated_at", { ascending: false })
+        .abortSignal(signal).retry(false), 3100);
       if (error) throw new CouncilError("PROVIDERS_UNAVAILABLE", 503);
       return (data ?? []).map(row => ({ ...row, model: sanitizeModelId(row.model) }));
     }),

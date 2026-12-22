@@ -523,16 +523,21 @@ function HomeFeed() {
 
   // Newly mined VISUAL_CONTENT shows up instantly, without a page reload.
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (timer !== undefined) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void queryClient.invalidateQueries({ queryKey: ["home-feed"], exact: true }, { cancelRefetch: false });
+      }, 1500);
+    };
     const channel = supabase
       .channel("home-feed-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "project_content" }, () => {
-        void queryClient.invalidateQueries({ queryKey: ["home-feed"] });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "projects" }, () => {
-        void queryClient.invalidateQueries({ queryKey: ["home-feed"] });
-      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "project_content" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "projects" }, refresh)
       .subscribe();
     return () => {
+      clearTimeout(timer);
       void supabase.removeChannel(channel);
     };
   }, [queryClient]);

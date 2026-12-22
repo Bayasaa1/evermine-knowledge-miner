@@ -1,3 +1,4 @@
+import { readWithDeadline } from "@/integrations/supabase/read-deadline";
 declare const __PAGES_SHA__: string;
 
 export type HealthProbeOutcome = "ok" | "timeout" | "error";
@@ -5,12 +6,18 @@ export type HealthProbeOutcome = "ok" | "timeout" | "error";
 export async function defaultProbeDb(signal: AbortSignal) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   // Lightweight single-row reachability check avoids expensive exact full-table counts.
-  const { error } = await supabaseAdmin
-    .from("projects")
-    .select("id")
-    .limit(1)
-    .abortSignal(signal);
-  return !error;
+  const { error, status } = await readWithDeadline(
+    (attempt) =>
+      supabaseAdmin
+        .from("projects")
+        .select("id", { head: true })
+        .limit(1)
+        .abortSignal(attempt)
+        .retry(false),
+    10500,
+    signal,
+  );
+  return !error && status >= 200 && status < 300;
 }
 
 export async function checkPublicHealth(deps?: {
@@ -25,8 +32,8 @@ export async function checkPublicHealth(deps?: {
   const rawTimeout = deps?.timeoutMs;
   const timeoutMs =
     typeof rawTimeout === "number" && Number.isFinite(rawTimeout)
-      ? Math.min(10000, Math.max(50, Math.floor(rawTimeout)))
-      : 2500;
+      ? Math.min(22000, Math.max(50, Math.floor(rawTimeout)))
+      : 22000;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const startedAt = performance.now();
@@ -41,13 +48,11 @@ export async function checkPublicHealth(deps?: {
         controller.abort();
       }, timeoutMs);
     });
-    const ok = await Promise.race([
-      timeout,
-      (deps?.probeDb ?? defaultProbeDb)(controller.signal),
-    ]);
+    const ok = await Promise.race([timeout, (deps?.probeDb ?? defaultProbeDb)(controller.signal)]);
     dbReachable = ok === true;
     outcome = dbReachable ? "ok" : timedOut ? "timeout" : "error";
-  } catch {
+  } catch (err) {
+    timedOut ||= err instanceof Error && err.name === "TimeoutError";
     // Public responses must never include database diagnostics.
     outcome = timedOut ? "timeout" : "error";
   } finally {

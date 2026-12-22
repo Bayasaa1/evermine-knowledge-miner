@@ -299,6 +299,7 @@ export async function listPublicVisualContentLight(
   return readFeedRows(
     (orderBy, request) => publicClips({ orderBy, limit, signal: request }),
     signal,
+    limit,
   );
 
 }

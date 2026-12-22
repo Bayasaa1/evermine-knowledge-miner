@@ -116,3 +116,6 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 
 ## 2026-12-22 · Council GET diagnostics
 WebKit reproduced the generic failure on bbf5fc31 with an intercepted 502 HTML response. The old JSON fallback discarded HTTP status. This reproduces a failure path without identifying the founder's historical upstream response. Preserve status, allowlist public codes and test malformed replies. Keep credential material and catalog discovery out of readiness reads. Bound optional work independently and distinguish unavailable history from a new conversation.
+
+## 2026-12-22 · Health and feed deadlines
+Five independent Pages probes hit the 2500ms deadline. A direct one-row REST HEAD took 28940ms, including 28837ms upstream. WebKit got 200 responses for popularity and recency after 6815ms and 14440ms while Home cancelled both at 6000ms. The expected card never mounted. Measure REST separately from rendering and avoid repeating an underfilled result set with a different order. No SQL statistics were available to attribute the delay to a specific query or connection pool.

@@ -1,4 +1,4 @@
-import { chromium, devices } from "playwright-core";
+import { chromium, devices, webkit } from "playwright-core";
 import { existsSync } from "node:fs";
 const site = "https://evermind.pages.dev";
 const db = "https://mkkrcfiyckjgxqfuexqu.supabase.co";
@@ -36,14 +36,22 @@ async function view(browser, device, platform) {
   let errors = 0,
     serverErrors = 0;
   const blocked = new Set();
+  const isWebKit = browser.browserType().name() === "webkit";
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     if (
       blocked.has(msg.location().url) &&
-      msg.text().startsWith("Failed to load resource: net::ERR_FAILED")
+      (msg.text().startsWith("Failed to load resource: net::ERR_FAILED") ||
+        (isWebKit && msg.text().startsWith("Failed to load resource")))
     )
       return;
     errors++;
+    console.error(
+      platform,
+      "console",
+      msg.location().lineNumber,
+      /hydrat/i.test(msg.text()) ? "hydration" : "error",
+    );
     failures.add(platform + " console error");
   });
   page.on("response", (r) => {
@@ -55,7 +63,13 @@ async function view(browser, device, platform) {
   let scriptBytes = 0,
     scripts = 0,
     styles = 0;
-  page.on("pageerror", () => {
+  page.on("pageerror", (error) => {
+    console.error(
+      platform,
+      "runtime",
+      error.name,
+      /hydrat/i.test(error.message) ? "hydration" : "exception",
+    );
     errors++;
     failures.add(platform + " runtime error");
   });
@@ -67,6 +81,15 @@ async function view(browser, device, platform) {
       blocked.add(req.url());
       return route.abort();
     }
+    const start = performance.now();
+    const order = url.searchParams.get("order")?.split(".")[0];
+    const label =
+      url.origin !== db
+        ? req.resourceType()
+        : url.pathname === "/rest/v1/project_content" &&
+            ["created_at", "view_count"].includes(order)
+          ? "project_content." + order
+          : "supabase";
     try {
       const headers = {};
       for (const [k, v] of Object.entries(req.headers()))
@@ -85,6 +108,8 @@ async function view(browser, device, platform) {
         )
           headers[k] = v;
       const r = await request(url, { headers, method: req.method() });
+      if (url.origin === db || r.status >= 400)
+        console.log(platform, label, r.status, Math.round(performance.now() - start), "ms");
       if (r.status >= 400) failures.add(platform + " " + req.resourceType() + " HTTP " + r.status);
       const h = Object.fromEntries(r.headers);
       for (const k of [
@@ -114,8 +139,9 @@ async function view(browser, device, platform) {
           styles++;
       }
       await route.fulfill({ status: r.status, headers: h, body });
-    } catch {
+    } catch (error) {
       if (!page.isClosed()) {
+        console.error(platform, label, error.name, Math.round(performance.now() - start), "ms");
         failures.add(platform + " network");
         await route.abort().catch(() => {});
       }
@@ -199,7 +225,16 @@ async function view(browser, device, platform) {
       check(layout.broken === 0, platform + path + " broken image");
       check(readyMs <= 20000, platform + path + " slow readiness");
       check(scripts > 0 && styles > 0, platform + " JS/CSS");
-    } catch {
+    } catch (error) {
+      console.error(
+        platform,
+        path,
+        error.name,
+        "selector",
+        selector,
+        "matches",
+        await page.locator(selector).count(),
+      );
       failures.add(platform + " rendering " + path);
     }
   }
@@ -224,15 +259,20 @@ async function main() {
     ]);
   const executablePath =
     process.env.CHROMIUM_PATH || ["/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
-  const browser = await chromium.launch({ executablePath });
-  try {
-    for (const [device, platform] of [
-      ["iPhone 13", "safari"],
-      ["Pixel 7", "android"],
-    ])
+  for (const [device, platform] of [
+    ["iPhone 13", "safari"],
+    ["Pixel 7", "android"],
+  ]) {
+    const nativeEngine = platform === "safari" && process.env.VERIFY_WEBKIT === "1";
+    const browser = nativeEngine
+      ? await webkit.launch()
+      : await chromium.launch({ executablePath });
+    try {
+      console.log(platform, browser.browserType().name());
       await view(browser, device, platform);
-  } finally {
-    await browser.close();
+    } finally {
+      await browser.close();
+    }
   }
 }
 try {

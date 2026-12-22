@@ -171,7 +171,7 @@ function AiCouncilPage() {
         once: true,
       });
     });
-    const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 22000);
     setLoading(true);
     setWorkspaceError(null);
     try {

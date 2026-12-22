@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/ai-council")({
         const fail = (status: number, code: string) => Response.json({ code }, { status, headers });
         let stage = "FOUNDER";
         try {
-          const denied = await runWithTimeout(2500, () =>
+          const denied = await runWithTimeout(5000, () =>
             assertCouncilFounder(request, auth.userId),
           );
           if (denied)
