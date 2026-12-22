@@ -51,6 +51,12 @@ function mockDb(rows: Record<string, unknown>[] = [], assertUser = "me") {
           return Response.json([]);
         }
         const q = url.searchParams;
+        if (url.pathname.endsWith("/user_ai_keys")) {
+          assert.equal(q.get("user_id"), "eq." + assertUser);
+          assert.equal(q.get("select"), "id,provider,model");
+          assert.equal(q.get("enabled"), "eq.true");
+          return Response.json([{ id: "mock-id", provider: "gemini", model: null }]);
+        }
         if (init?.method === "POST") {
           const batch = JSON.parse(String(init.body)) as Record<string, unknown>[];
           for (const r of batch) {
@@ -820,10 +826,11 @@ test("flagship-first ranking prioritizes Opus 5.6, Neon/Pro Gemini, and Ultra NV
 
 test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup", async () => {
   const t0 = Date.now();
+  let catalogCalls = 0;
   const ws = await loadCouncilWorkspace("founder", {
     db: mockDb([], "founder"),
     attachedMindChoices: async () => [],
-    countUserConnectors: async () => 0,
+    countUserConnectors: async () => new Promise<number>(() => {}),
     listUserAssistantProviders: async () => [
       {
         id: "k-gem",
@@ -865,12 +872,23 @@ test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup",
       endpoint: null,
       autoFallback: false,
     }),
-    listGeminiModels: async () =>
-      new Promise<string[]>((resolve) => setTimeout(() => resolve(["gemini-4-neon"]), 4000)),
+    listGeminiModels: async () => { catalogCalls++; return []; },
   });
+  assert.equal(catalogCalls, 0);
   const elapsed = Date.now() - t0;
   assert.ok(elapsed < 2600, `Expected fast fallback under 2600ms, got ${elapsed}ms`);
   assert.equal(ws.members.filter((m) => m.ready).length, 4);
   assert.equal(ws.claudeDefaultModel, "claude-opus-5-6");
   assert.equal(ws.nvidiaDefaultModel, "nvidia/nemotron-3-ultra-550b-a55b");
+});
+
+test("Council reads only enabled founder metadata and survives missing Minds", async () => {
+  const ws = await loadCouncilWorkspace("founder", {
+    db: mockDb([], "founder"),
+    env: {},
+    attachedMindChoices: async () => { throw new Error("unavailable"); },
+  });
+  assert.deepEqual(ws.members.filter(m => m.ready).map(m => m.id), ["gemini", "antigravity"]);
+  assert.equal(ws.geminiModelsVerifiedLive, false);
+  assert.equal(ws.historyUnavailable, false);
 });

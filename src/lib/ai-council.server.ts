@@ -60,9 +60,11 @@ export async function assertCouncilFounder(
     return Response.json({ error: "Founder access required." }, { status: 403 });
   }
   try {
-    const user = verifyUser
-      ? await verifyUser(token)
-      : (await requestClient(token).auth.getUser(token)).data.user;
+    const result = verifyUser ? null : await requestClient(token).auth.getUser(token);
+    if (result?.error && (!result.error.status || result.error.status >= 500)) {
+      return Response.json({ error: "FOUNDER_UNAVAILABLE" }, { status: 503 });
+    }
+    const user = verifyUser ? await verifyUser(token) : result?.data.user;
     if (!user || (user.id && user.id !== userId) || !isCouncilFounderUser(user)) {
       return Response.json(
         { error: "403 Forbidden: Council Command Center is restricted to the founder." },
@@ -168,10 +170,12 @@ async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
   const cacheKey = keyCacheId(apiKey);
   const cached = GEMINI_CATALOG_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.at < GEMINI_CATALOG_TTL_MS) return cached.models;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
       headers: { "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(2500),
+      signal: controller.signal,
     });
     if (!res.ok) return cached?.models ?? [];
     const data = (await res.json()) as {
@@ -186,6 +190,8 @@ async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
     return ranked;
   } catch {
     return cached?.models ?? [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -231,7 +237,7 @@ async function resolveAvailableGeminiModels(
 }
 
 function buildMemberStatuses(
-  providers: ProviderRow[],
+  providers: Pick<ProviderRow, "id" | "provider" | "model">[],
   env?: Record<string, string | undefined>,
   availableGeminiModels: string[] = [],
   connectorCount = 0,
@@ -343,31 +349,25 @@ async function loadHistory(db: Db, userId: string, limit = 60): Promise<CouncilS
 
 export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {}) {
   const db = await database(deps);
-  const [messagesRes, ownedRes, providers, connectorRes] = await Promise.all([
-    loadHistory(db, userId, 60).then(
-      (v) => ({ ok: true as const, value: v }),
-      () => ({ ok: false as const, value: [] as CouncilStoredMessage[] }),
-    ),
-    (deps.attachedMindChoices ?? attachedMindChoices)(userId).then(
-      (v) => v,
-      () => [] as AssistantMindChoice[],
-    ),
-    (deps.listUserAssistantProviders ?? listUserAssistantProviders)(userId),
-    (deps.countUserConnectors
-      ? deps.countUserConnectors(userId)
-      : loadEnabledConnectorCount(db, userId)
-    ).catch(() => 0),
-  ]);
-  const messages = messagesRes.value;
-  const owned = ownedRes;
-  const connectorCount = connectorRes;
-  // Non-blocking bounded catalog check (1800ms max) so GET /api/ai-council never stalls.
-  const availableGeminiModels = await Promise.race([
-    resolveAvailableGeminiModels(userId, providers, deps).catch(() => [] as string[]),
-    new Promise<string[]>((resolve) => {
-      setTimeout(() => resolve([]), 1800);
+  // Read only Council metadata. Never fetch key material or resolve custom endpoints on GET.
+  const [providers, messages, owned, connectorCount] = await Promise.all([
+    runWithTimeout(3500, async () => {
+      if (deps.listUserAssistantProviders) return deps.listUserAssistantProviders(userId);
+      const { data, error } = await db.from("user_ai_keys")
+        .select("id,provider,model").eq("user_id", userId).eq("enabled", true)
+        .in("provider", COUNCIL_MEMBERS.map(m => m.requiredProvider))
+        .order("rank", { ascending: true }).order("updated_at", { ascending: false });
+      if (error) throw new CouncilError("PROVIDERS_UNAVAILABLE", 503);
+      return (data ?? []).map(row => ({ ...row, model: sanitizeModelId(row.model) }));
     }),
+    runWithTimeout(1200, () => loadHistory(db, userId, 60)).catch(() => null),
+    runWithTimeout(1200, () => (deps.attachedMindChoices ?? attachedMindChoices)(userId))
+      .catch(() => [] as AssistantMindChoice[]),
+    runWithTimeout(1200, () => deps.countUserConnectors
+      ? deps.countUserConnectors(userId) : loadEnabledConnectorCount(db, userId)).catch(() => 0),
   ]);
+  // Live discovery belongs to generation, never to initial readiness.
+  const availableGeminiModels: string[] = [];
   const gemDefaults = pickDefaultCouncilModels(
     availableGeminiModels,
     providers.find((p) => p.provider === "gemini")?.model ?? null,
@@ -388,7 +388,8 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
   const nvidiaByokModel = members.find((m) => m.id === "nvidia")?.model ?? null;
   return {
     threadId: COUNCIL_THREAD_ID,
-    messages,
+    messages: messages ?? [],
+    historyUnavailable: messages === null,
     members,
     connectorCount,
     claudeConfigured: Boolean(members.find((m) => m.id === "claude")?.ready),
@@ -412,13 +413,15 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
   };
 }
 
-async function runWithTimeout<T>(ms: number, task: () => Promise<T>): Promise<T> {
+export class CouncilTimeout extends Error {}
+
+export async function runWithTimeout<T>(ms: number, task: () => Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       task(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Timed out after ${Math.round(ms / 1000)}s`)), ms);
+        timer = setTimeout(() => reject(new CouncilTimeout(`Timed out after ${Math.round(ms / 1000)}s`)), ms);
       }),
     ]);
   } finally {

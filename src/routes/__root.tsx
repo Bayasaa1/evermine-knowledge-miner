@@ -194,8 +194,8 @@ function RootComponent() {
   const { lang } = useLang();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const shellHeight = pathname === "/" || pathname.startsWith("/chats/council") ? "h-dvh" : "min-h-screen";
-  const isFullScreenCouncil = pathname.startsWith("/chats/council");
+  const isFullScreenCouncil = pathname === "/chats/council" || pathname === "/chats/council/";
+  const shellHeight = isFullScreenCouncil ? "h-screen supports-[height:100dvh]:h-[100dvh]" : pathname === "/" ? "h-dvh" : "min-h-screen";
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api") && !isFullScreenCouncil;
   const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 

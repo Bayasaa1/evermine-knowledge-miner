@@ -113,3 +113,6 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 - Full-screen chat rooms (`/chats/council`) must opt out of `BottomNav`, `ChatHeads`, and the desktop `lg:pl-60` left gutter in `src/routes/__root.tsx`, and use `h-dvh overflow-hidden flex flex-col` so the composer sits cleanly with zero overlap.
 - In `user_ai_keys`, `cost_kind = 'paid'` with `monthly_limit_usd = 0` marks a key `"capped"` in `resolveUserAiKey`; always set a positive limit (e.g. `100`) when provisioning a paid BYOK row.
 - Live Anthropic (`GET /v1/models`) and NVIDIA (`GET /v1/models`) flagship checks verified `claude-opus-5-6` (200, 883ms) and `nvidia/nemotron-3-ultra-550b-a55b` (200, 4469ms); `moonshotai/kimi-k3.1-pro` timed out (>20s) and must never be default.
+
+## 2026-12-22 · Council GET diagnostics
+WebKit reproduced the generic failure on bbf5fc31 with an intercepted 502 HTML response. The old JSON fallback discarded HTTP status. This reproduces a failure path without identifying the founder's historical upstream response. Preserve status, allowlist public codes and test malformed replies. Keep credential material and catalog discovery out of readiness reads. Bound optional work independently and distinguish unavailable history from a new conversation.

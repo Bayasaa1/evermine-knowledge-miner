@@ -3,6 +3,8 @@ import { guardApi } from "@/lib/api-guard.server";
 import { aiErrorResponse } from "@/lib/user-ai.server";
 import {
   CouncilError,
+  CouncilTimeout,
+  runWithTimeout,
   assertCouncilFounder,
   clearCouncilThread,
   loadCouncilWorkspace,
@@ -16,15 +18,21 @@ export const Route = createFileRoute("/api/ai-council")({
       GET: async ({ request }) => {
         const auth = await guardApi(request, "ai-council", 30);
         if (auth instanceof Response) return auth;
-        const denied = await assertCouncilFounder(request, auth.userId);
-        if (denied) return denied;
+        const headers = { "Cache-Control": "private, no-store" };
+        const fail = (status: number, code: string) => Response.json({ code }, { status, headers });
+        let stage = "FOUNDER";
         try {
-          return Response.json(await loadCouncilWorkspace(auth.userId));
+          const denied = await runWithTimeout(2500, () =>
+            assertCouncilFounder(request, auth.userId),
+          );
+          if (denied)
+            return fail(denied.status, denied.status === 503 ? "FOUNDER_ERROR" : "FOUNDER_DENIED");
+          stage = "WORKSPACE";
+          return Response.json(await loadCouncilWorkspace(auth.userId), { headers });
         } catch (err) {
-          if (err instanceof CouncilError) {
-            return Response.json({ error: err.message }, { status: err.status });
-          }
-          return aiErrorResponse(err);
+          if (err instanceof CouncilTimeout) return fail(504, stage + "_TIMEOUT");
+          if (err instanceof CouncilError) return fail(err.status, "PROVIDERS_UNAVAILABLE");
+          return fail(500, stage + "_ERROR");
         }
       },
       POST: async ({ request }) => {
