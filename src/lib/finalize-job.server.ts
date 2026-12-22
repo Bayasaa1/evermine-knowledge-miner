@@ -58,6 +58,11 @@ export async function finalizeMiningJob(
   if (job.vault_id && !opts.rebuild) return job.vault_id;
   const partial = opts.partial;
   if (job.status && (partial ? job.status === "done" : job.status !== "done")) return null;
+  if (!opts.rebuild && job.updated_at && job.status && job.source_kind !== "upload") {
+    const { linkCompletedSource } = await import("./mining-completion.server");
+    const linked = await linkCompletedSource(admin, { ...job, updated_at: job.updated_at, status: job.status });
+    if (linked) return linked === "stale" ? null : linked.vaultId;
+  }
   let stamp = job.updated_at;
   function eligible(query: any) {
     query = query.eq("id", job.id).eq("user_id", job.user_id);
@@ -156,22 +161,26 @@ export async function finalizeMiningJob(
   let projectId = job.project_id;
   let existingContent: { id: string; project_id: string; mind_id?: string | null } | null = null;
   if (videoId) {
-    const { data } = await admin
+    const { data, error } = await admin
       .from("project_content")
       .select("id,project_id,mind_id")
       .eq("user_id", job.user_id)
       .eq("youtube_id", videoId)
       .limit(1)
       .maybeSingle();
+    if (error) throw error;
+    if (data?.project_id && projectId && data.project_id !== projectId) return null;
     existingContent = data ?? null;
   } else if (job.source_kind === "upload" && job.source_url) {
-    const { data } = await admin
+    const { data, error } = await admin
       .from("project_content")
       .select("id,project_id,mind_id")
       .eq("user_id", job.user_id)
       .eq("source_url", job.source_url)
       .limit(1)
       .maybeSingle();
+    if (error) throw error;
+    if (data?.project_id && projectId && data.project_id !== projectId) return null;
     existingContent = data ?? null;
   }
   if (!projectId && existingContent) projectId = existingContent.project_id;
@@ -209,20 +218,22 @@ export async function finalizeMiningJob(
     let existingVault: { id: string } | null = null;
     const linked = existingContent?.mind_id ?? "";
     if (/^[0-9a-f-]{36}$/i.test(linked)) {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("mind_vaults").select("id")
         .eq("id", linked).eq("user_id", job.user_id).eq("kind", "mine")
         .maybeSingle();
+      if (error) throw error;
       existingVault = data ?? null;
     }
     if (!existingVault) {
-      const { data } = await admin
+      const { data, error } = await admin
         .from("mind_vaults").select("id")
         .eq("user_id", job.user_id).eq("kind", "mine")
         .eq("payload->source->>url", job.source_url)
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle();
+      if (error) throw error;
       existingVault = data ?? null;
     }
     if (existingVault) {
@@ -237,7 +248,7 @@ export async function finalizeMiningJob(
         })
         .eq("id", existingVault.id)
         .eq("user_id", job.user_id);
-      if (partial) write = write.or("payload->>status.is.null,payload->>status.neq.mined");
+      if (!opts.rebuild) write = write.eq("project_id", projectId).eq("persona_id", personaId).or("payload->>status.is.null,payload->>status.neq.mined");
       const { data: updated, error: updateError } = await write.select("id").maybeSingle();
       if (updateError || !updated) return null;
       vault = updated;

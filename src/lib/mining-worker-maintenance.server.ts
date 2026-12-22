@@ -91,7 +91,7 @@ export async function runMiningMaintenance(admin: any, state: { phase: number; c
   const table = phase === 0 || phase === 2 ? "mining_jobs" : phase === 4 ? "projects" : "project_content";
   let query = admin.from(table).select(phase === 4 ? "id,user_id" : "id");
   if (phase === 0) query = query.eq("status", "done").is("vault_id", null);
-  if (phase === 2) query = query.eq("status", "done").not("vault_id", "is", null).neq("source_kind", "upload");
+  if (phase === 2) query = query.neq("status", "done").neq("status", "running").is("vault_id", null).neq("source_kind", "upload");
   // Pass a JSON string: a raw array reaches Postgres unserialized and dies
   // with 22P02 (invalid input syntax for type json), stalling the worker.
   // Phase 1 walks ids only; the unindexed transcript containment test runs on
@@ -120,8 +120,16 @@ export async function runMiningMaintenance(admin: any, state: { phase: number; c
         if (writeError) throw writeError;
       }
     } else if (phase === 2) {
-      const { autoRepairFinishedVideos } = await import("@/lib/auto-repair.server");
-      await autoRepairFinishedVideos(admin, deadline, row.id);
+      // Idle maintenance restores missing links only. Repairs that spend
+      // quota on a finished video require an explicit creator action.
+      const { data: job, error: jobError } = await admin.from("mining_jobs")
+        .select("id,user_id,persona_id,project_id,source_url,status,updated_at,vault_id")
+        .eq("id", row.id).neq("status", "done").neq("status", "running").is("vault_id", null).maybeSingle();
+      if (jobError) throw jobError;
+      if (job) {
+        const { linkCompletedSource } = await import("./mining-completion.server");
+        await linkCompletedSource(admin, job);
+      }
     } else if (phase === 3) {
       const { reviewFinishedJournals } = await import("@/lib/journal-review.server");
       await reviewFinishedJournals(admin, deadline, row.id);

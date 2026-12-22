@@ -43,9 +43,10 @@ const C = {
   split: { en: "Split into new project", mn: "Шинэ төсөл болгон хуваах", ko: "새 프로젝트로 분할" },
   exclude: { en: "Remove from project", mn: "Төслөөс хасах", ko: "프로젝트에서 제외" },
   excludeDone: { en: "Moved to Not filed. Nothing was deleted.", mn: "Бүртгэгдээгүй рүү зөөгдлөө. Юу ч устаагүй.", ko: "미분류로 이동했습니다. 삭제된 것은 없습니다." },
-  remine: { en: "Re-mine selected", mn: "Дахин олборлох", ko: "다시 마이닝" },
+  remine: { en: "Mine unfinished videos", mn: "Дуусаагүй видеог олборлох", ko: "미완료 영상 마이닝" },
+  alreadyQueued: { en: "Already mined or queued", mn: "Аль хэдийн олборлосон эсвэл дараалалд байна", ko: "이미 완료되었거나 대기 중입니다" },
   remineDone: { en: "Mining queued", mn: "Олборлолт ээлжлэгдлээ", ko: "마이닝 대기열에 추가됨" },
-  remineNeedsPersona: { en: "File this project under a persona first, then re-mine.", mn: "Эхлээд төслийг персон дээр бүртгэ, дараа нь дахин олборло.", ko: "먼저 이 프로젝트를 페르소나에 배정한 뒤 다시 마이닝하세요." },
+  remineNeedsPersona: { en: "File this project under a persona first, then mine.", mn: "Эхлээд төслийг персон дээр бүртгэ, дараа нь олборло.", ko: "먼저 이 프로젝트를 페르소나에 배정한 뒤 마이닝하세요." },
   makeFeed: { en: "Show in feed", mn: "Хуудсанд харуулах", ko: "피드에 표시" },
   makeTraining: { en: "Training only", mn: "Зөвхөн сургалт", ko: "학습 전용" },
   remove: { en: "Delete", mn: "Устгах", ko: "삭제" },
@@ -252,24 +253,25 @@ export function ProjectContentTable({
     if (urls.length === 0) return;
     setBusy(true);
     let failed = 0;
+    let added = 0;
     for (const url of urls) {
       try {
-        await startMining({
+        const jobs = await startMining({
           data: {
             url,
             personaId: project.persona_id,
             projectId: project.id,
-            force: true,
             publishToFeed: false,
           },
         });
+        added += jobs.length;
       } catch (error) {
         failed += 1;
         if (failed === 1) toast.error(error instanceof Error ? error.message : String(error));
       }
     }
     setBusy(false);
-    if (failed === 0) toast.success(t("remineDone"));
+    if (failed === 0) toast.success(t(added ? "remineDone" : "alreadyQueued"));
     await queryClient.invalidateQueries({ queryKey: ["mining-jobs", userId] });
   };
 

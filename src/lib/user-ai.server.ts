@@ -1336,18 +1336,30 @@ function versionOf(name: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+async function generationModels(apiKey: string, request: typeof fetch = fetch) {
+  const res = await request(`${GEMINI_BASE}/models?pageSize=200`, {
+    headers: { "x-goog-api-key": apiKey },
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as {
+    models?: { name?: string; supportedGenerationMethods?: string[] }[];
+    nextPageToken?: string;
+  };
+  if (!Array.isArray(data.models)) return null;
+  const names = data.models
+    .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+    .map((m) => (m.name ?? "").replace(/^models\//, ""));
+  return { names, complete: !data.nextPageToken };
+}
+
 export async function resolveFreeGeminiModel(apiKey: string, refresh = false): Promise<string> {
   const cached = FREE_MODEL_CACHE.get(apiKey);
   if (!refresh && cached && Date.now() - cached.at < FREE_MODEL_TTL) return cached.model;
   try {
-    const res = await fetch(`${GEMINI_BASE}/models?pageSize=200&key=${encodeURIComponent(apiKey)}`);
-    if (!res.ok) return cached?.model ?? GEMINI_DEFAULT_MODEL;
-    const data = (await res.json()) as {
-      models?: { name?: string; supportedGenerationMethods?: string[] }[];
-    };
-    const names = (data.models ?? [])
-      .filter((m) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
-      .map((m) => (m.name ?? "").replace(/^models\//, ""))
+    const catalog = await generationModels(apiKey);
+    if (!catalog) return cached?.model ?? GEMINI_DEFAULT_MODEL;
+    const names = catalog.names
       .filter((n) => /^gemini-[\d.]+-flash/.test(n))
       .filter((n) => !/(tts|image|live|audio|embedding|thinking-exp|native)/i.test(n))
       .filter((n) => n !== GEMINI_PAID_MODEL);
@@ -1398,7 +1410,14 @@ type GeminiGenerateOpts = {
 export async function geminiGenerate(opts: GeminiGenerateOpts): Promise<string> {
   if (opts.exact) return geminiGenerateOnce(opts);
   if (opts.videoMining) {
-    return runVideoMiningModels((model, signal) => geminiGenerateOnce({ ...opts, model, signal }));
+    return runVideoMiningModels(
+      (model, signal) => geminiGenerateOnce({ ...opts, model, signal }),
+      undefined, undefined,
+      async (model) => {
+        const catalog = await generationModels(opts.credential.value, opts.fetchImpl).catch(() => null);
+        return !catalog?.complete || catalog.names.includes(model);
+      },
+    );
   }
   if (!isAutoModel(opts.model)) {
     try {

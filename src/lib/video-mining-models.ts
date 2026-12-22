@@ -29,12 +29,21 @@ export async function runVideoMiningModels<T>(
   attempt: (model: string, signal: AbortSignal) => Promise<T>,
   timeoutMs = VIDEO_MINING_ATTEMPT_MS,
   now: () => number = Date.now,
+  available?: (model: string) => Promise<boolean>,
 ): Promise<T> {
   let lastError: unknown;
   const open = (m: string) => (breaker.get(m)?.openUntil ?? 0) > now();
   // If every model is open, still try them all rather than fail without a call.
   const models = VIDEO_MINING_MODELS.every(open) ? [...VIDEO_MINING_MODELS] : VIDEO_MINING_MODELS.filter((m) => !open(m));
   for (const model of models) {
+    // Preserve direct 404 failover. On congestion keep the original retry
+    // signal if this credential no longer lists the configured fallback.
+    if (model !== VIDEO_MINING_MODELS[0] && available && statusOf(lastError) !== 404 && !await available(model)) {
+      if (lastError) throw lastError;
+      // Only the fallback was selected by the breaker. Probe primary once.
+      models.push(VIDEO_MINING_MODELS[0]);
+      continue;
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new DOMException("Video mining attempt timed out", "TimeoutError")), timeoutMs);
     try {
@@ -42,7 +51,9 @@ export async function runVideoMiningModels<T>(
       breaker.delete(model);
       return value;
     } catch (error) {
-      lastError = controller.signal.aborted ? controller.signal.reason : error;
+      const failure = controller.signal.aborted ? controller.signal.reason : error;
+      if (statusOf(failure) === 404 && lastError) throw lastError;
+      lastError = failure;
       if (tripsBreaker(lastError)) {
         const state = breaker.get(model) ?? { failures: 0, openUntil: 0 };
         state.failures += 1;

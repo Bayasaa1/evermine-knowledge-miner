@@ -91,3 +91,47 @@ test("real Gemini video call forwards cancellation and bypasses legacy discovery
   assert.deepEqual(seen, [...VIDEO_MINING_MODELS]);
   resetVideoModelBreaker();
 });
+
+test("congestion cannot turn into a retired fallback 404", async () => {
+  const { resetVideoModelBreaker } = await import("./video-mining-models");
+  resetVideoModelBreaker();
+  const seen: string[] = [];
+  const busy = Object.assign(new Error("busy"), { status: 503 });
+  const attempt = async (model: string) => {
+    seen.push(model);
+    if (model === VIDEO_MINING_MODELS[0]) throw busy;
+    throw Object.assign(new Error("retired"), { status: 404 });
+  };
+  await assert.rejects(runVideoMiningModels(attempt), (error) => error === busy);
+  seen.length = 0;
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(runVideoMiningModels(attempt, 1000, Date.now, async () => false), (error) => error === busy);
+  }
+  assert.deepEqual(seen, Array(3).fill(VIDEO_MINING_MODELS[0]));
+  resetVideoModelBreaker();
+});
+
+test("video fallback checks the key's generateContent catalog without sending another video", async () => {
+  const { resetVideoModelBreaker } = await import("./video-mining-models");
+  resetVideoModelBreaker();
+  const paths: string[] = [];
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    paths.push(url.pathname);
+    if (url.pathname.endsWith("/models")) {
+      assert.equal(url.searchParams.has("key"), false);
+      assert.ok(new Headers(init?.headers).has("x-goog-api-key"));
+      return Response.json({ models: [
+        { name: "models/" + VIDEO_MINING_MODELS[0], supportedGenerationMethods: ["generateContent"] },
+        { name: "models/" + VIDEO_MINING_MODELS[1], supportedGenerationMethods: ["countTokens"] },
+      ] });
+    }
+    return Response.json({ error: { message: "busy" } }, { status: 503 });
+  };
+  await assert.rejects(geminiGenerate({
+    credential: { kind: "gemini_key", value: "fixture" }, videoMining: true, fetchImpl,
+    turns: [{ role: "user", parts: [{ text: "checkpoint" }] }],
+  }));
+  assert.deepEqual(paths, ["/v1beta/models/" + VIDEO_MINING_MODELS[0] + ":generateContent", "/v1beta/models"]);
+  resetVideoModelBreaker();
+});

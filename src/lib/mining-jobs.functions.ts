@@ -62,8 +62,7 @@ const startSchema = z.object({
   category: z.string().max(32).default("knowledge"),
   // Private unless the creator explicitly asked to share this one.
   publishToFeed: z.boolean().default(false),
-  /** Only true when the creator deliberately asks to mine a finished video again. */
-  force: z.boolean().default(false),
+  // Legacy force inputs are stripped. A finished video always wins.
   /**
    * The creator's own Gemini key from their device vault. Saved on the job so
    * the background worker keeps mining on the creator's own free quota while
@@ -123,7 +122,7 @@ function toJob(row: JobRow): MiningJob {
       ...unpackInstructions(row.custom_instructions ?? ""),
     },
     chunks: (Array.isArray(row.chunks) ? row.chunks : []) as Chunk[],
-    nextIndex: row.next_index,
+    nextIndex: row.status === "done" && row.vault_id ? row.total_chunks : row.next_index,
     totalChunks: row.total_chunks,
     status: row.status as MiningJobStatus,
     vaultId: row.vault_id,
@@ -158,11 +157,6 @@ export const startMiningJobs = createServerFn({ method: "POST" })
       throw new Error("Choose a persona and a saved project before mining.");
     }
 
-    // Resolve the account key assigned to Mining in API Manager. The key rides
-    // on the private job row so background work can continue after the tab closes.
-    const { resolveGeminiCredential } = await import("@/lib/user-ai.server");
-    const credential = await resolveGeminiCredential(context.userId, data, "mine");
-    const ownerKey = credential.value;
     const { data: destination } = await context.supabase
       .from("projects")
       .select("id, persona_id")
@@ -185,30 +179,45 @@ export const startMiningJobs = createServerFn({ method: "POST" })
 
     // A video that is already being mined — or already finished — must never be
     // queued again. That is what produced duplicate cards and double AI spend.
-    const { data: active } = await context.supabase
-      .from("mining_jobs")
-      .select("id, source_url, status")
-      .eq("user_id", context.userId)
-      .in(
-        "status",
-        data.force
-          ? ["queued", "running", "paused_quota", "paused_user"]
-          : ["queued", "running", "paused_quota", "paused_user", "done"],
-      );
-    const idOf = (url: string) =>
-      /(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{6,})/.exec(url ?? "")?.[1];
-    const busy = new Set(
-      (active ?? []).map((row) => idOf(row.source_url ?? "")).filter(Boolean) as string[],
-    );
+    const busy = new Set<string>();
+    for (let offset = 0; ; offset += 500) {
+      const { data: active, error } = await context.supabase
+        .from("mining_jobs")
+        .select("source_url")
+        .eq("user_id", context.userId)
+        .in("status", ["queued", "running", "paused_quota", "paused_user", "done"])
+        .order("id").range(offset, offset + 499);
+      if (error) throw new Error(error.message);
+      for (const row of active) {
+        const id = youtubeId(row.source_url);
+        if (id) busy.add(id);
+      }
+      if (active.length < 500) break;
+    }
+    const { completedSources } = await import("./mining-completion.server");
+    videoIds = [...new Set(videoIds)].filter((id) => !busy.has(id));
+    const urlOf = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+    const completed = await completedSources(context.supabase, {
+      user_id: context.userId, persona_id: data.personaId, project_id: data.projectId,
+    }, videoIds.map(urlOf));
+    videoIds = videoIds.filter((id) => !completed.has(urlOf(id)));
+    if (!videoIds.length) return [];
+
+    // Resolve the account key assigned to Mining in API Manager. The key rides
+    // on the private job row so background work can continue after the tab closes.
+    const { resolveGeminiCredential } = await import("@/lib/user-ai.server");
+    const credential = await resolveGeminiCredential(context.userId, data, "mine");
+    const ownerKey = credential.value;
 
     // Where the creator filed the video when saving it stays authoritative.
     // Mining started from Saved Minds carries no wizard target, and losing the
     // persona there is what made videos disappear from a profile.
-    const { data: savedRows } = await context.supabase
+    const { data: savedRows, error: sourceError } = await context.supabase
       .from("mind_vaults")
       .select("payload, persona_id, project_id")
       .eq("user_id", context.userId)
       .eq("kind", "source");
+    if (sourceError) throw new Error(sourceError.message);
     const filedBy = new Map<string, { persona: string | null; project: string | null }>();
     for (const row of savedRows ?? []) {
       const payload = (row as { payload?: { source?: { url?: string } } }).payload;
@@ -224,7 +233,6 @@ export const startMiningJobs = createServerFn({ method: "POST" })
 
     const rows = [];
     for (let i = 0; i < videoIds.length; i++) {
-      if (busy.has(videoIds[i]!)) continue;
       const filed = filedBy.get(videoIds[i]!);
       const personaId: string = filed?.persona ?? data.personaId;
       const projectId: string = filed?.project ?? data.projectId;
@@ -310,7 +318,7 @@ export const runNextChunk = createServerFn({ method: "POST" })
       return { job, chunk: null, merged: mergeChunkResults(results), done: false };
     }
 
-    if (job.nextIndex >= job.chunks.length) {
+    if (job.status === "done" || job.nextIndex >= job.chunks.length) {
       return {
         job: { ...job, status: "done" },
         chunk: null,
@@ -342,6 +350,20 @@ export const runNextChunk = createServerFn({ method: "POST" })
     let lease = claimed?.[0]?.updated_at;
     if (!lease) {
       return { job, chunk: null, merged: null, done: false, busy: true };
+    }
+
+    const { linkCompletedSource } = await import("./mining-completion.server");
+    const linked = await linkCompletedSource(context.supabase, {
+      id: job.id, user_id: context.userId, source_url: job.sourceUrl, status: "running",
+      updated_at: lease, vault_id: job.vaultId,
+      project_id: job.projectId ?? null, persona_id: job.personaId ?? null,
+    });
+    if (linked === "stale") return { job, chunk: null, merged: null, done: false, busy: true };
+    if (linked) {
+      return {
+        job: { ...job, ...linked, status: "done", nextIndex: job.totalChunks, lastError: null, retryAfter: null },
+        chunk: null, merged: null, done: true,
+      };
     }
 
     // Jobs planned with the old 20-minute guess: re-read the real length and
@@ -586,14 +608,20 @@ export const listMiningJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MiningJob[]> => {
     // Polling is read-only. Claimers recover stale running rows by timestamp.
-    const { data, error } = await context.supabase
-      .from("mining_jobs")
-      .select(SELECT_LIST)
-      .eq("user_id", context.userId)
-      .order("created_at", { ascending: false })
-      .limit(500);
-    if (error) throw new Error(error.message);
-    return (data as unknown as JobRow[]).map(toJob);
+    const jobs = new Map<string, MiningJob>();
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await context.supabase
+        .from("mining_jobs")
+        .select(SELECT_LIST)
+        .eq("user_id", context.userId)
+        .order("created_at", { ascending: false }).order("id")
+        .range(offset, offset + 499);
+      if (error) throw new Error(error.message);
+      for (const row of data as unknown as JobRow[]) jobs.set(row.id, toJob(row));
+      if (data.length < 500) break;
+    }
+    const { withCompletedSources } = await import("./mining-completion.server");
+    return withCompletedSources(context.supabase, context.userId, [...jobs.values()]);
   });
 
 export const getMiningJobResults = createServerFn({ method: "POST" })
@@ -608,7 +636,28 @@ export const getMiningJobResults = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error) throw new Error(error.message);
     if (!row) return null;
-    return mergeChunkResults(storedResults(row as JobRow));
+    const job = row as JobRow;
+    if (job.status !== "done" && !job.vault_id && job.source_kind !== "upload") {
+      const { completedSources } = await import("./mining-completion.server");
+      const completed = await completedSources(context.supabase, {
+        user_id: context.userId, project_id: job.project_id ?? null, persona_id: job.persona_id ?? null,
+      }, [job.source_url]);
+      job.vault_id = completed.get(job.source_url) ?? null;
+    }
+    if (job.vault_id) {
+      const { data: vault, error: vaultError } = await context.supabase.from("mind_vaults")
+        .select("payload->result")
+        .eq("id", job.vault_id).eq("user_id", context.userId).eq("kind", "mine")
+        .eq("payload->>status", "mined").maybeSingle();
+      if (vaultError) throw new Error(vaultError.message);
+      if (vault?.result) return vault.result as unknown as ChunkResult;
+      const { loadMiningCheckpoints } = await import("./mining-checkpoints.server");
+      const parts = await loadMiningCheckpoints(context.supabase, {
+        user_id: context.userId, vault_id: job.vault_id, results: job.results,
+      });
+      return mergeChunkResults(parts as unknown as ChunkResult[]);
+    }
+    return mergeChunkResults(storedResults(job));
   });
 
 /**
@@ -625,12 +674,14 @@ export const setMiningJobState = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ status: MiningJobStatus }> => {
     const status: MiningJobStatus =
       data.action === "pause" ? "paused_user" : data.action === "stop" ? "stopped" : "queued";
-    const { error } = await context.supabase
+    const { data: changed, error } = await context.supabase
       .from("mining_jobs")
       .update({ status, retry_after: null, last_error: null })
       .eq("id", data.jobId)
-      .eq("user_id", context.userId);
+      .eq("user_id", context.userId)
+      .neq("status", "done").select("id").maybeSingle();
     if (error) throw new Error(error.message);
+    if (!changed) throw new Error("Job is already finished or unavailable.");
     return { status };
   });
 

@@ -90,6 +90,8 @@ async function runMiningWorker(): Promise<Response> {
         if (banError) throw banError;
         return;
       }
+      const { linkCompletedSource } = await import("@/lib/mining-completion.server");
+      if (await linkCompletedSource(supabaseAdmin, job)) return;
       const recoverable = (job.attempts ?? 0) < MAX_ATTEMPTS;
       if (!recoverable) {
         await supabaseAdmin.from("mining_jobs").update({ status: "abandoned" })
