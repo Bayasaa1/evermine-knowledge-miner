@@ -1,5 +1,12 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-22 · v-20261222-1646-astra-council-wide-safari-fix
+
+Released 7d1526fa0497fd7cb685d0219f3918906c7d620d on cloudflare-live at https://evermind.pages.dev. GET reads scoped provider metadata with no catalog lookup. History, minds and connectors have independent deadlines. The founder check remains mandatory. WebKit on deployed assets with a synthetic session and intercepted Council replies verified HTTP 502 handling, retry, four ready agents, desktop 272/848/320 widths, drawers and 16px input at 390px. Anonymous Council GET returned 401. No authenticated live founder session or physical Apple device was available. Historical upstream cause remains unconfirmed.
+
+Type checks, logic lint, security scan, build and 694 app tests passed (8 skipped). Script tests passed (21, one skipped). Site smoke checks failed on feed network timeouts to Supabase. Public health fluctuated between 503 and 200. No database or credential changes.
+
+
 ## 2026-12-22 · Council Desktop Command Center, Non-Blocking Load & Flagship Models (`cloudflare-live`, `v-20261222-1632-council-desktop-ui-hang-fix`)
 
 - Applied `0083_founder_council_tasks.sql` live on Supabase `mkkrcfiyckjgxqfuexqu` (`council_tasks` + RLS + `is_council_founder()` + restrictive `chat_messages` verified). Upserted founder `user_ai_keys` BYOK rows (`anthropic`: `claude-opus-5-6`, `monthly_limit_usd = 100`; `nvidia`: `nvidia/nemotron-3-ultra-550b-a55b`) without touching 15 `gemini` keys or 7 `user_ai_roles` rows.

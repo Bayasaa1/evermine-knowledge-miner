@@ -1,5 +1,12 @@
 # Evermind project memory
 
+## 2026-12-22 · v-20261222-1646-astra-council-wide-safari-fix
+
+Released 7d1526fa0497fd7cb685d0219f3918906c7d620d on cloudflare-live at https://evermind.pages.dev. GET reads scoped provider metadata with no catalog lookup. History, minds and connectors have independent deadlines. The founder check remains mandatory. WebKit on deployed assets with a synthetic session and intercepted Council replies verified HTTP 502 handling, retry, four ready agents, desktop 272/848/320 widths, drawers and 16px input at 390px. Anonymous Council GET returned 401. No authenticated live founder session or physical Apple device was available. Historical upstream cause remains unconfirmed.
+
+Type checks, logic lint, security scan, build and 694 app tests passed (8 skipped). Script tests passed (21, one skipped). Site smoke checks failed on feed network timeouts to Supabase. Public health fluctuated between 503 and 200. No database or credential changes.
+
+
 ## 2026-12-22 · v-20261222-0513-copy-lovable-mining
 
 Deployed e15161c162aaebf48ac82c69ef098f2f63a92f10 to https://evermind.pages.dev.

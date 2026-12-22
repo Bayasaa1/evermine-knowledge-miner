@@ -142,3 +142,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Unified Anthropic adapters on version 2026-10-21 with strict message ordering and timeouts.
 - Added Cloudflare Pages runtime env secret fallback for both Claude and NVIDIA, sanitized 4xx errors and stopped blind retries.
+
+## v-20261222-1646-astra-council-wide-safari-fix
+
+- UTC 2026-12-22T16:48:52.256Z
+- Commit 7d1526fa0497fd7cb685d0219f3918906c7d620d
+- Deployment https://evermind.pages.dev
+- Bound founder and provider reads, isolate optional Council data and preserve safe HTTP diagnostics.
+- Full-width collapsible Council panels and WebKit coverage with synthetic readiness.
