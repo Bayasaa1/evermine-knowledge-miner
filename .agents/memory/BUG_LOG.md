@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-22 · Stale mining queue and unavailable Gemini fallback
+
+An unlinked queue row can coexist with a completed Mind in the same scope. The first 500 rows also hid older completions. Resolve the exact indexed Mind before work and page through history. The configured fallback accounted for the observed video 404s. Preserve congestion when it is unavailable. Live signed-in display and a real fallback call still need verification.
+
 ## 2026-12-20 · Cloudflare production isolation and account restore
 
 A Git branch cannot change the Pages project's production selection on its own. Verify cutover and health SHA as described in README.md. The previous generated Wrangler redirect can point to a missing Workers config in reused worktrees. The two SQL histories must precede supabase/cloudflare/after-drizzle.sql. The v1 account backup has no Auth identities or external owner rows. Missing parents halt restore by default. Import before creating a different owner UUID and before signed links expire.

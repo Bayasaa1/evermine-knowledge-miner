@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-22 · v-20261222-0513-copy-lovable-mining
+
+Deployed e15161c162aaebf48ac82c69ef098f2f63a92f10 to https://evermind.pages.dev.
+
+CI passed. Local checks passed with 680 app and 21 script tests, 9 skipped, 111 lint warnings and no scan findings. Pages health, anonymous mining GET and both emulated mobile profiles passed. A synthetic queue exercised the built worker. Production aggregate reads showed no new mining calls or changes to the matched unfinished rows during the 111-second sample. The authenticated page can resume work on mount and was not opened. No manual SQL writes, real video calls, reference account access, hardware playback tests or external AI review. Keep completed results and checkpoint data intact.
+
 ## 2026-12-21 · v-20261221-1413-google-oauth-build
 
 Deployed 8db954f10b504ff4e5c4ca38a0b644e8aa574f7b to https://evermind.pages.dev. CI, build, types, lint (111 warnings), security and live checks passed. Browser verification passed on rerun after a script 404 during deployment. 674 app tests and 21 scripts passed with 9 skips. Local Playwright with intercepted OAuth requests verified a single exchange, denial, session persistence and home redirect. Live mobile emulation confirmed the button and callback retry. Supabase external.google=false. Follow README Google setup when the three operator credentials are available. Real Google login, hardware and external worker review were unavailable.

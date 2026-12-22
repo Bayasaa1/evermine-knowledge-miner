@@ -118,3 +118,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Google button, explicit PKCE callback and one-command setup for Supabase.
 - Verified production SHA, mobile auth and callback recovery. Mock provider exchange passed. Google provider disabled pending credentials.
+
+## v-20261222-0513-copy-lovable-mining
+
+- UTC 2026-12-22T05:16:53.206Z
+- Commit e15161c162aaebf48ac82c69ef098f2f63a92f10
+- Deployment https://evermind.pages.dev
+- Resolve completed Minds before queueing, lease work and final saves. Page through history, read saved results and retain the existing video model order.
+- CI, security, type checks, tests, Pages build, live SHA and anonymous mobile checks passed. Signed-in mining and live model failover remain unverified.

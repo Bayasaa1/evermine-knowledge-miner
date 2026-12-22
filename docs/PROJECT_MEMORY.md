@@ -1,5 +1,14 @@
 # Evermind project memory
 
+## 2026-12-22 · v-20261222-0513-copy-lovable-mining
+
+Deployed e15161c162aaebf48ac82c69ef098f2f63a92f10 to https://evermind.pages.dev.
+
+- Pages and the read-only reference use different Supabase projects. The reference already used the same queue, checkpoint archive, video model order and worker route. Keep the Pages project guard, PKCE and settings intact. No configuration variables changed.
+- A completed Mind is evidence even when its job points to an older queue snapshot. Read by owner, project, persona, kind, exact source URL, mined status and result. List polling is read-only. Workers link under a timestamp lease, leaving stored parts intact. Explicit repair stays separate from automatic maintenance.
+- Keep the free video chain bounded. Consult the credential's generateContent catalog on congestion and preserve the primary error if the fallback is missing. No extra model was introduced.
+- No production data migration was run. Shared private history and authenticated monitor parity remain unverified.
+
 ## Scope and preferences
 
 Work on cloudflare-live only. Never modify main, ever-mind.dev, DNS, Lovable or the legacy backend. Compare the reference site only by anonymous public reads when authorized. Report in Mongolian, consolidate evidence, distinguish live checks from fixtures, and never echo or write credentials to disk, logs, documentation, commits or screenshots. Keep deployments isolated to evermind.pages.dev and Supabase mkkrcfiyckjgxqfuexqu. Read VERSION_LOG.md for release identifiers. See README.md for restore order and .agents/memory for historical domain decisions.

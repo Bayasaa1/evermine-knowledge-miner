@@ -84,3 +84,8 @@ Two Settings rows opened the same Vault route. Keep one owner for language chang
 Automatic SDK URL detection competes with an explicit PKCE exchange. Exclude /auth/callback from automatic detection, isolate its route from sign-in onboarding and reuse one promise across effect replays. Keep provider failures generic and scrub callback parameters. Preserve existing redirect entries when enabling Google.
 
 Browser testing caught a second failure that isolated callback tests missed. Anonymous boot cleanup removed Supabase verifier entries before the SDK could exchange a code. Preserve only the current project's verifier entries on a pending callback. Sign-out still clears them. Test a full navigation and one token request using an intercepted provider.
+
+## 2026-12-22 · Completed mining and provider errors
+
+- A queue snapshot can lag a final Mind even with identical worker code. Check the actual deployment target first. Match owner, persona, project, URL and final result before mining. Keep partial saves eligible, preserve archived and inline checkpoints, and test the lease race. A displayed completion count alone cannot establish that two private databases match.
+- Usage events isolated video 404 responses to the fallback model. Compare provider errors by model before changing the chain. Keep the approved order and report the original retry signal when an unavailable fallback would mask it. Zero new requests during observation does not prove a successful provider call.
