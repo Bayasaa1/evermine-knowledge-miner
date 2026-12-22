@@ -119,3 +119,6 @@ WebKit reproduced the generic failure on bbf5fc31 with an intercepted 502 HTML r
 
 ## 2026-12-22 · Health and feed deadlines
 Five independent Pages probes hit the 2500ms deadline. A direct one-row REST HEAD took 28940ms, including 28837ms upstream. WebKit got 200 responses for popularity and recency after 6815ms and 14440ms while Home cancelled both at 6000ms. The expected card never mounted. Measure REST separately from rendering and avoid repeating an underfilled result set with a different order. No SQL statistics were available to attribute the delay to a specific query or connection pool.
+
+## 2026-12-22 · Queue pressure and upstream statement cancellation
+PostgREST returned PostgreSQL 57014 for both feed orders. Across the inspected 24h, the queue completion lookup accounted for 5864 scoped GETs with 812 server failures. A later five-minute window also saw feed failures without queue traffic, so queue pressure is not sufficient to explain every outage. Share reconciliation across visible observers per owner and use only queue metadata between reconciliations. The server-side lease and pre-generation completion check remain authoritative.

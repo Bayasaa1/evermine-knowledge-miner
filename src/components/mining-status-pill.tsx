@@ -6,14 +6,13 @@
  * shows how many videos are being mined right now plus overall progress; it
  * disappears when nothing is running.
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { memo } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { MiningAutoResume } from "@/components/mining-auto-resume";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
-import { listMiningJobs } from "@/lib/mining-jobs.functions";
 import { jobProgress, type MiningJobStatus } from "@/lib/mining-jobs";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
@@ -23,11 +22,12 @@ const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_us
 export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
   const { isAuthenticated, userId } = useAuth();
   const onFeed = useRouterState({ select: (s) => s.location.pathname === "/" });
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   const { data: jobs = [] } = useQuery({
     // Owner id in the cache name: one account's jobs can never show under another.
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: fetchJobs,
+    retry: false,
     // The job list is owner-scoped and 401s without a session.
     enabled: isAuthenticated && Boolean(userId),
     // Poll only while something is mining; idle accounts refresh on focus.

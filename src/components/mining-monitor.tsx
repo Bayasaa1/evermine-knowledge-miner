@@ -1,3 +1,4 @@
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
@@ -22,7 +23,7 @@ import {
 import { toast } from "sonner";
 
 import { apiFetch } from "@/lib/api-fetch";
-import { clearMiningHistory, listMiningJobs, setMiningJobState } from "@/lib/mining-jobs.functions";
+import { clearMiningHistory, setMiningJobState } from "@/lib/mining-jobs.functions";
 import {
   formatDuration,
   jobParts,
@@ -366,7 +367,7 @@ export function MiningMonitor({
     setPastPage(1);
   }, [userId]);
   useEffect(() => setMounted(true), []);
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   const setState = useServerFn(setMiningJobState);
   const qc = useQueryClient();
   const playback = useServerFn(nativePlaybackUrls);
@@ -379,7 +380,8 @@ export function MiningMonitor({
 
   const { data: jobs = [], isLoading } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: fetchJobs,
+    retry: false,
     // Poll only live work in a visible tab; the worker continues independently.
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000),
     refetchIntervalInBackground: false,

@@ -5,6 +5,7 @@
  * jobs that are running, paused, failed or finished, and setup problems such
  * as a missing free Gemini key (with a direct link to the fix).
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { Bell, CheckCircle2, KeyRound, Loader2, PauseCircle, TriangleAlert } from "lucide-react";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { listMiningJobs } from "@/lib/mining-jobs.functions";
 
 const LIVE_JOB: string[] = ["queued", "running", "paused_quota", "paused_user"];
 import { jobProgress, type MiningJob } from "@/lib/mining-jobs";
@@ -196,12 +196,13 @@ export function NotificationCenter(_props: { lang?: Lang }) {
     };
   }, [isAuthenticated, userId, open, loadKeys]);
 
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   // The owner id is part of the cache name: two accounts can never share one
   // notification list, even for a moment while switching.
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: fetchJobs,
+    retry: false,
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: (q) =>
       (q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false,

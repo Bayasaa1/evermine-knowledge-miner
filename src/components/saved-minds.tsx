@@ -6,6 +6,7 @@
  * view. Every entry supports full CRUD: inspect the Core Brain JSON, rename or
  * re-assign it, and delete it together with its version history.
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useMemo, useState } from "react";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { ShareTrigger } from "@/components/share-trigger";
@@ -27,7 +28,7 @@ import type { MindPayload } from "@/lib/mind-json";
 import { saveMindVersion } from "@/lib/mind-versions.functions";
 
 import { listVaults, updateVault, type VaultRow } from "@/lib/cloud-vault.functions";
-import { listMiningJobs, startMiningJobs } from "@/lib/mining-jobs.functions";
+import { startMiningJobs } from "@/lib/mining-jobs.functions";
 import { defaultAssessmentFor, jobProgress, type MiningJob } from "@/lib/mining-jobs";
 import { ACTIVE_CATEGORIES, CATEGORY_LABELS } from "@/lib/creation-category";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
@@ -211,10 +212,11 @@ export function SavedMinds({
   });
 
   /** Live mining jobs, so a video that is already being mined never invites another run. */
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   const { data: jobs = [] } = useQuery<MiningJob[]>({
-    queryKey: ["mining-jobs", userId, "saved-minds"],
-    queryFn: () => fetchJobs({}),
+    queryKey: ["mining-jobs", userId],
+    queryFn: fetchJobs,
+    retry: false,
     enabled: isAuthenticated && Boolean(userId),
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 8000),
     refetchIntervalInBackground: false,

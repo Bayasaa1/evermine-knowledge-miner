@@ -977,7 +977,8 @@ function useFeedCard({
   const { data: tracks } = useQuery({
     queryKey: ["feed-tracks", item.contentId],
     queryFn: () => loadFeedTracks(item.contentId!),
-    enabled: !!item.contentId && near,
+    enabled: !!item.contentId && isActive,
+    retry: false,
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
   });

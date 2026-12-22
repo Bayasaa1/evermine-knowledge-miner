@@ -6,6 +6,7 @@
  * and TRAINING_ONLY material, all feeding one Core Brain whose growth and
  * monetization show up in the same dashboard.
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { ArchitectLauncher } from "@/components/architect-launcher";
 import { useMemo, useState, type ReactNode } from "react";
 import { ShareTrigger } from "@/components/share-trigger";
@@ -69,7 +70,7 @@ import {
   type ProjectContent,
 } from "@/lib/projects";
 import { rebuildProjectConcepts } from "@/lib/knowledge-graph.functions";
-import { listMiningJobs, startMiningJobs } from "@/lib/mining-jobs.functions";
+import { startMiningJobs } from "@/lib/mining-jobs.functions";
 import { CATEGORY_LABELS } from "@/lib/creation-category";
 import { DEFAULT_ASSESSMENT } from "@/lib/mining-jobs";
 import { permanentlyDeleteVideo } from "@/lib/content-delete.functions";
@@ -895,10 +896,11 @@ function ProjectWorkspace({ lang, project, onChanged }: { lang: Lang; project: P
   };
 
 
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", userId],
-    queryFn: () => fetchJobs(),
+    queryFn: fetchJobs,
+    retry: false,
     enabled: isAuthenticated && Boolean(userId),
   });
 

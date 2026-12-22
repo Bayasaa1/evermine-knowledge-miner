@@ -6,11 +6,12 @@
  * skipped until their resume time; the creator's Pause / Stop always wins, and
  * the background worker covers the time the app is closed.
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { listMiningJobs, miningLaneCount, runNextChunk } from "@/lib/mining-jobs.functions";
+import { miningLaneCount, runNextChunk } from "@/lib/mining-jobs.functions";
 import { MINING_ACTIVE_WINDOW, MINING_POLL_MS, miningLeaseState, orderMiningQueue, type MiningJob } from "@/lib/mining-jobs";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -33,7 +34,7 @@ function playlistOrder(jobs: MiningJob[]): MiningJob[] {
 
 export function MiningAutoResume() {
   const { isAuthenticated, userId } = useAuth();
-  const list = useServerFn(listMiningJobs);
+  const list = useMiningPoll();
   const lanes = useServerFn(miningLaneCount);
   const step = useServerFn(runNextChunk);
   const qc = useQueryClient();
@@ -47,14 +48,18 @@ export function MiningAutoResume() {
     let idle = false;
 
     const drive = async () => {
-      if (running.current || cancelled) return;
+      if (running.current || cancelled || document.hidden) return;
       running.current = true;
       try {
-        const [jobs, laneCount] = await Promise.all([list(), lanes().catch(() => 1)]);
+        const jobs = await qc.fetchQuery({
+          queryKey: ["mining-jobs", userId], queryFn: list, staleTime: MINING_POLL_MS, retry: false,
+        });
+        if (cancelled || document.hidden) return;
         const queue = playlistOrder(jobs);
         // Nothing queued or running: back off so the feed isn't disturbed.
         if (!queue.length) { idle = true; return; }
         idle = false;
+        const laneCount = await lanes().catch(() => 1);
         // Lane 0 is the Studio screen's own key; auto lanes start at 1 so a
         // video the creator is watching mine is never on the same key.
         const lane = async (n: number) => {
@@ -81,7 +86,7 @@ export function MiningAutoResume() {
         // One awaited lane per healthy key (max 5); each lane starts on its own key.
         await Promise.all(Array.from({ length: Math.max(1, laneCount) }, (_, i) => lane(i + 1)));
       } catch {
-        /* the background worker keeps mining regardless */
+        idle = true; // Back off after an outage. The server worker remains independent.
       } finally {
         running.current = false;
       }

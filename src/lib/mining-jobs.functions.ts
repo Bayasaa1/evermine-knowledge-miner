@@ -606,7 +606,8 @@ export const miningLaneCount = createServerFn({ method: "GET" })
 
 export const listMiningJobs = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<MiningJob[]> => {
+  .inputValidator((input) => z.object({ progressOnly: z.boolean() }).optional().parse(input))
+  .handler(async ({ context, data: options }): Promise<MiningJob[]> => {
     // Polling is read-only. Claimers recover stale running rows by timestamp.
     const jobs = new Map<string, MiningJob>();
     for (let offset = 0; ; offset += 500) {
@@ -620,6 +621,7 @@ export const listMiningJobs = createServerFn({ method: "GET" })
       for (const row of data as unknown as JobRow[]) jobs.set(row.id, toJob(row));
       if (data.length < 500) break;
     }
+    if (options?.progressOnly) return [...jobs.values()];
     const { withCompletedSources } = await import("./mining-completion.server");
     return withCompletedSources(context.supabase, context.userId, [...jobs.values()]);
   });

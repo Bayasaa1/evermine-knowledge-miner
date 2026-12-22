@@ -150,3 +150,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Bound founder and provider reads, isolate optional Council data and preserve safe HTTP diagnostics.
 - Full-width collapsible Council panels and WebKit coverage with synthetic readiness.
+
+## v-20261222-1658-supabase-stability-safari-home-fix
+
+- UTC 2026-12-22T16:59:37.632Z
+- Commit 5be944a94efd142046fa1a47b43427b2d140155a
+- Deployment https://evermind.pages.dev
+- Bound metadata-only DB health and Council reads with one transient retry.
+- Avoid redundant feed queries and instrument optional WebKit checks.

@@ -2,13 +2,14 @@
  * "Mining now" — every mining video (including background work while the app
  * was closed) shown right inside My Vaults, with its parts and controls.
  */
+import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useState } from "react";
 import { EntityImage } from "@/components/entity-image";
 import { activeMiningInterval } from "@/hooks/use-visible-interval";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronDown, ChevronUp, Loader2, Pause, Play, Square } from "lucide-react";
-import { continueMiningNow, listMiningJobs, setMiningJobState } from "@/lib/mining-jobs.functions";
+import { continueMiningNow, setMiningJobState } from "@/lib/mining-jobs.functions";
 import { jobParts, type MiningJob } from "@/lib/mining-jobs";
 import { formatDuration } from "@/lib/chunking";
 import { pickCopy, type Lang } from "@/lib/i18n";
@@ -22,11 +23,12 @@ function ytId(url: string) {
 
 export function VaultMiningQueue({ lang = "en", personaId }: { lang?: Lang; personaId?: string | null }) {
   const { user } = useAuth();
-  const fetchJobs = useServerFn(listMiningJobs);
+  const fetchJobs = useMiningPoll();
   const { data: jobs = [] } = useQuery({
     queryKey: ["mining-jobs", user?.id ?? "anon"],
     enabled: !!user,
-    queryFn: () => fetchJobs(),
+    queryFn: fetchJobs,
+    retry: false,
     refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 5_000),
     refetchIntervalInBackground: false,
   });
