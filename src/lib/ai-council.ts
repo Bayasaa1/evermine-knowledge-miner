@@ -5,7 +5,102 @@ export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
 export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
 export const COUNCIL_CLAUDE_MODEL_OPTIONS = ["claude-sonnet-4-6", "claude-opus-4-6"] as const;
+export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+export const COUNCIL_NVIDIA_MODEL_OPTIONS = [
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "moonshotai/kimi-k3.1-pro",
+  "qwen/qwen4-35b-a3b",
+] as const;
+export const COUNCIL_GEMINI_FALLBACK_OPTIONS = [
+  "gemini-3.8-flash",
+  "gemini-2.5-pro",
+  "gemini-2.5-flash",
+  "gemini-3.1-flash-lite",
+] as const;
 export const MAX_DEBATE_ROUNDS = 3;
+
+export type AntigravityExecMode = "direct" | "bridge";
+
+export function formatProviderKeyLabel(provider: CouncilProviderKey): string {
+  switch (provider) {
+    case "gemini":
+      return "a Gemini";
+    case "anthropic":
+      return "an Anthropic";
+    case "openai":
+      return "an OpenAI";
+    case "nvidia":
+      return "an NVIDIA";
+  }
+}
+
+export function formatMissingKeyMessage(member: CouncilMemberDef): string {
+  if (member.id === "claude") {
+    return "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys.";
+  }
+  if (member.id === "nvidia") {
+    return "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys.";
+  }
+  return `Add ${formatProviderKeyLabel(member.requiredProvider)} API key in API Keys to enable ${member.label}.`;
+}
+
+const EXCLUDED_GEMINI_MODEL_RE =
+  /(tts|image|live|audio|embedding|embed|robotics|computer-use|aqa|imagen|veo|lyria|native|whisper)/i;
+
+function parseGeminiVersion(name: string): number {
+  const m = /^gemini-(\d+(?:\.\d+)?)/i.exec(name);
+  return m ? Number(m[1]) : 0;
+}
+
+function geminiTierScore(name: string): number {
+  const lower = name.toLowerCase();
+  if (/(ultra|carbon)/.test(lower)) return 60;
+  if (/(pro|neon)/.test(lower)) return 50;
+  if (/(helium|hydrogen|coder|code)/.test(lower)) return 45;
+  if (lower.includes("flash-lite")) return 15;
+  if (lower.includes("flash")) return 35;
+  return 20;
+}
+
+/** Filters & ranks Gemini API model IDs strongest-first for Council reasoning/coding. */
+export function rankGeminiCouncilModels(modelNames: string[]): string[] {
+  const unique = [...new Set(modelNames.map((n) => n.replace(/^models\//, "").trim()))].filter(
+    (n) => /^gemini-/i.test(n) && !EXCLUDED_GEMINI_MODEL_RE.test(n),
+  );
+  return unique.sort((a, b) => {
+    const vDiff = parseGeminiVersion(b) - parseGeminiVersion(a);
+    const tDiff = geminiTierScore(b) - geminiTierScore(a);
+    if (Math.abs(vDiff) >= 1) return vDiff;
+    if (tDiff !== 0) return tDiff;
+    if (vDiff !== 0) return vDiff;
+    const aExp = /(exp|preview)/i.test(a) ? 1 : 0;
+    const bExp = /(exp|preview)/i.test(b) ? 1 : 0;
+    if (aExp !== bExp) return aExp - bExp;
+    return a.localeCompare(b);
+  });
+}
+
+/**
+ * Picks distinct default models for Gemini (strategy/synthesis) and Antigravity
+ * (coding/UI/connector reasoning) from verified live models without blindly pinning
+ * both onto `gemini-3.1-flash-lite`.
+ */
+export function pickDefaultCouncilModels(
+  availableGeminiModels: string[],
+  savedKeyModel?: string | null,
+): { gemini: string; antigravity: string; options: string[] } {
+  const ranked = rankGeminiCouncilModels(availableGeminiModels);
+  const fallback = savedKeyModel?.trim() || "gemini-3.1-flash-lite";
+  const options = ranked.length ? ranked : [fallback];
+  const gemini = ranked[0] ?? fallback;
+  const codingCandidate =
+    ranked.find((m) => /(pro|neon|helium|hydrogen|coder|code)/i.test(m)) ??
+    ranked.find((m) => m !== gemini && !m.includes("flash-lite")) ??
+    gemini;
+  return { gemini, antigravity: codingCandidate, options };
+}
 
 export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity" | "nvidia";
 export type CouncilMode = "mention" | "roundtable" | "debate";
@@ -175,6 +270,8 @@ export type CouncilMemberStatus = {
   model: string | null;
   reason: "ready" | "missing_key";
   source?: "byok" | "secret" | "none";
+  execMode?: AntigravityExecMode;
+  connectorCount?: number;
 };
 
 export type CouncilMessageMeta = {
@@ -336,8 +433,15 @@ export const AI_COUNCIL_COPY = {
       critic: "Critic",
       builder: "Builder",
     },
-    claudeSecretNeeded: "Claude API key needed in Supabase Secrets or run via Local Bridge",
+    claudeSecretNeeded: "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
     nvidiaSecretNeeded: "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
+    antigravityDirect: "Direct model",
+    antigravityBridge: "Local Bridge",
+    antigravityModeLabel: "Antigravity mode",
+    tasksSchemaMissing:
+      "Migration 0083_founder_council_tasks.sql is not applied on live Supabase yet.",
+    openAgentRunner: "Agent Runner",
+    modelOverridesLabel: "Models",
     actionPlanTitle: "Unified Action Plan",
     branchLocked: "Branch locked: cloudflare-live",
     approveAndRun: "Approve & Run",
@@ -407,8 +511,16 @@ export const AI_COUNCIL_COPY = {
       critic: "Шүүмжлэгч",
       builder: "Гүйцэтгэгч",
     },
-    claudeSecretNeeded: "Claude API түлхүүрийг Supabase Secrets-д нэмэх эсвэл Local Bridge-ээр ажиллуулах хэрэгтэй",
+    claudeSecretNeeded:
+      "ANTHROPIC_API_KEY-г Cloudflare Pages Secrets эсвэл BYOK API Keys-д нэмнэ үү",
     nvidiaSecretNeeded: "NVIDIA_API_KEY-г Cloudflare Pages Secrets эсвэл BYOK API Keys-д нэмнэ үү",
+    antigravityDirect: "Шууд загвар",
+    antigravityBridge: "Local Bridge",
+    antigravityModeLabel: "Antigravity горим",
+    tasksSchemaMissing:
+      "0083_founder_council_tasks.sql migration нь live Supabase дээр хараахан хийгдээгүй байна.",
+    openAgentRunner: "Agent Runner",
+    modelOverridesLabel: "Загварууд",
     actionPlanTitle: "Нэгдсэн Үйлдлийн Төлөвлөгөө",
     branchLocked: "Түгжсэн салбар: cloudflare-live",
     approveAndRun: "Зөвшөөрөөд ажиллуулах",
@@ -477,8 +589,15 @@ export const AI_COUNCIL_COPY = {
       critic: "비평가",
       builder: "빌더",
     },
-    claudeSecretNeeded: "Supabase Secrets에 Claude API 키를 추가하거나 Local Bridge로 실행하세요",
+    claudeSecretNeeded: "Cloudflare Pages Secrets 또는 BYOK API Keys에 ANTHROPIC_API_KEY를 추가하세요",
     nvidiaSecretNeeded: "Cloudflare Pages Secrets 또는 BYOK API Keys에 NVIDIA_API_KEY를 추가하세요",
+    antigravityDirect: "직접 모델",
+    antigravityBridge: "로컬 브리지",
+    antigravityModeLabel: "Antigravity 모드",
+    tasksSchemaMissing:
+      "라이브 Supabase에 0083_founder_council_tasks.sql 마이그레이션이 아직 적용되지 않았습니다.",
+    openAgentRunner: "Agent Runner",
+    modelOverridesLabel: "모델",
     actionPlanTitle: "통합 실행 계획",
     branchLocked: "브랜치 고정: cloudflare-live",
     approveAndRun: "승인 및 실행",

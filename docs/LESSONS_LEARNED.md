@@ -100,3 +100,9 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 - On Cloudflare Pages / Nitro `workerd`, secrets may exist only on `workerContext.getStore()?.env` rather than `process.env`. Always read server secrets through `runtimeValue(name)` in `src/lib/worker-context.server.ts`.
 - Anthropic `anthropic-version: 2026-10-21` is the current valid API version and strictly rejects `temperature`/`top_p`/`top_k` plus malformed message alternation. Normalize turns via `normalizeAnthropicMessages()` and never retry `400`/`401`/`403`/`404` responses.
 - Synthetic `sk-ant-...` strings longer than 20 chars after `sk-` in unit tests trigger `security-scan.mjs`; assemble synthetic redaction fixtures dynamically instead of embedding literal key-shaped tokens.
+
+## 2026-12-22 — Council Gemini/Antigravity model routing & NVIDIA reasoning tokens
+
+- Both `Gemini` and `Antigravity` previously matched the same first `user_ai_keys` row (`model = "gemini-3.1-flash-lite"` on 14/15 founder Gemini rows) and `invokeCouncilMember` only passed `modelOverride` for Anthropic. Use live `/v1beta/models` ranking (`rankGeminiCouncilModels` / `pickDefaultCouncilModels`) with safe 404/429/5xx fallback, plus explicit per-seat model selectors and Antigravity `Direct` vs `Local Bridge` mode (`council_tasks` / `/chats/assistant`).
+- `nvidia/nemotron-3.5-lightning-30b-a3b` is a reasoning model that spent `602` `reasoning_tokens` on a single-sentence ping; tight `max_tokens` (e.g. `16` or `700`) can return `content: null` (`finish_reason: "length"`). Use a `>= 1600` token floor in Council turns.
+- When mocking Supabase in unit tests that call additional tables (e.g. `user_connectors`), handle those table paths in the mock fetch; throwing assertions inside `fetch` triggers `supabase-js` exponential backoff retries and causes 5s test timeouts.

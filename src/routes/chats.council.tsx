@@ -33,11 +33,15 @@ import {
   AI_COUNCIL_COPY,
   COUNCIL_CLAUDE_MODEL_OPTIONS,
   COUNCIL_DEFAULT_CLAUDE_MODEL,
+  COUNCIL_DEFAULT_NVIDIA_MODEL,
+  COUNCIL_GEMINI_FALLBACK_OPTIONS,
   COUNCIL_LOCKED_BRANCH,
   COUNCIL_MEMBERS,
+  COUNCIL_NVIDIA_MODEL_OPTIONS,
   MAX_COUNCIL_MINDS,
   getCouncilMember,
   isCouncilFounderUser,
+  type AntigravityExecMode,
   type CouncilActionPlan,
   type CouncilMemberId,
   type CouncilMemberStatus,
@@ -86,12 +90,20 @@ function AiCouncilPage() {
     })),
   );
   const [claudeModel, setClaudeModel] = useState<string>(COUNCIL_DEFAULT_CLAUDE_MODEL);
-  const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
-  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>([
-    "gemini",
-    "claude",
-    "chatgpt",
+  const [geminiModel, setGeminiModel] = useState<string>(COUNCIL_GEMINI_FALLBACK_OPTIONS[0]);
+  const [antigravityModel, setAntigravityModel] = useState<string>(
+    COUNCIL_GEMINI_FALLBACK_OPTIONS[0],
+  );
+  const [geminiModelOptions, setGeminiModelOptions] = useState<string[]>([
+    ...COUNCIL_GEMINI_FALLBACK_OPTIONS,
   ]);
+  const [nvidiaModel, setNvidiaModel] = useState<string>(COUNCIL_DEFAULT_NVIDIA_MODEL);
+  const [antigravityMode, setAntigravityMode] = useState<AntigravityExecMode>("direct");
+  const [connectorCount, setConnectorCount] = useState<number>(0);
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [tasksSchemaReady, setTasksSchemaReady] = useState(true);
+  const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(["gemini"]);
   const [selectedMindIds, setSelectedMindIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CouncilMode>("mention");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -114,8 +126,12 @@ function AiCouncilPage() {
     try {
       const res = await apiFetch("/api/council-tasks");
       if (!res.ok) return;
-      const data = (await res.json().catch(() => ({}))) as { tasks?: CouncilTaskView[] };
+      const data = (await res.json().catch(() => ({}))) as {
+        tasks?: CouncilTaskView[];
+        schemaReady?: boolean;
+      };
       setTasks(data.tasks ?? []);
+      if (typeof data.schemaReady === "boolean") setTasksSchemaReady(data.schemaReady);
     } finally {
       setTasksLoading(false);
     }
@@ -133,12 +149,22 @@ function AiCouncilPage() {
         messages?: CouncilStoredMessage[];
         members?: CouncilMemberStatus[];
         claudeDefaultModel?: string;
+        geminiDefaultModel?: string;
+        antigravityDefaultModel?: string;
+        geminiModelOptions?: string[];
+        nvidiaDefaultModel?: string;
+        connectorCount?: number;
         availableMinds?: AssistantMindItem[];
         error?: string;
       };
       if (!res.ok) throw new Error(data.error ?? t.requestFailed);
       setMessages(data.messages ?? []);
       if (data.claudeDefaultModel) setClaudeModel(data.claudeDefaultModel);
+      if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
+      if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
+      if (data.geminiModelOptions?.length) setGeminiModelOptions(data.geminiModelOptions);
+      if (data.nvidiaDefaultModel) setNvidiaModel(data.nvidiaDefaultModel);
+      if (typeof data.connectorCount === "number") setConnectorCount(data.connectorCount);
       const nextMembers = data.members ?? [];
       if (nextMembers.length) {
         setMembers(nextMembers);
@@ -220,6 +246,10 @@ function AiCouncilPage() {
           selectedMembers,
           selectedMindIds,
           claudeModel,
+          geminiModel,
+          antigravityModel,
+          nvidiaModel,
+          antigravityMode,
           lang: uiLang,
         }),
       });
@@ -311,6 +341,10 @@ function AiCouncilPage() {
           selectedMembers: [memberId],
           selectedMindIds,
           claudeModel,
+          geminiModel,
+          antigravityModel,
+          nvidiaModel,
+          antigravityMode,
           lang: uiLang,
         }),
       });
@@ -387,7 +421,7 @@ function AiCouncilPage() {
   const nvidiaStatus = members.find((m) => m.id === "nvidia");
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-3xl flex-col bg-background text-foreground">
+    <div className="mx-auto flex min-h-[100dvh] max-w-5xl flex-col bg-background text-foreground">
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -481,18 +515,32 @@ function AiCouncilPage() {
                 ? `${t.attachMinds} (${selectedMindIds.length})`
                 : t.attachMinds}
             </button>
-            <select
-              value={claudeModel}
-              onChange={(e) => setClaudeModel(e.target.value)}
-              aria-label="Claude model"
-              className="h-9 rounded-xl border border-border bg-background px-2 text-xs text-foreground outline-none focus:border-primary"
+            <button
+              type="button"
+              onClick={() => setModelsOpen((o) => !o)}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+                modelsOpen
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-foreground hover:bg-muted"
+              }`}
             >
-              {COUNCIL_CLAUDE_MODEL_OPTIONS.map((model) => (
-                <option key={model} value={model}>
-                  {model}
-                </option>
-              ))}
-            </select>
+              {t.modelOverridesLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setAntigravityMode((prev) => (prev === "direct" ? "bridge" : "direct"))
+              }
+              title={t.antigravityModeLabel}
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+                antigravityMode === "bridge"
+                  ? "border-violet-500/60 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              AG:{" "}
+              {antigravityMode === "bridge" ? t.antigravityBridge : t.antigravityDirect}
+            </button>
             <Link
               to="/keys"
               className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -501,6 +549,72 @@ function AiCouncilPage() {
               {t.addKey}
             </Link>
           </div>
+
+          {modelsOpen && (
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Gemini</span>
+                <select
+                  value={geminiModel}
+                  onChange={(e) => setGeminiModel(e.target.value)}
+                  aria-label="Gemini model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+                >
+                  {geminiModelOptions.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Antigravity</span>
+                <select
+                  value={antigravityModel}
+                  onChange={(e) => setAntigravityModel(e.target.value)}
+                  aria-label="Antigravity model"
+                  disabled={antigravityMode === "bridge"}
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary disabled:opacity-50"
+                >
+                  {geminiModelOptions.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Claude</span>
+                <select
+                  value={claudeModel}
+                  onChange={(e) => setClaudeModel(e.target.value)}
+                  aria-label="Claude model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+                >
+                  {COUNCIL_CLAUDE_MODEL_OPTIONS.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">NVIDIA NIM</span>
+                <select
+                  value={nvidiaModel}
+                  onChange={(e) => setNvidiaModel(e.target.value)}
+                  aria-label="NVIDIA model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-[11px] text-foreground outline-none focus:border-primary"
+                >
+                  {COUNCIL_NVIDIA_MODEL_OPTIONS.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
 
           {((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready)) && (
             <div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
@@ -519,45 +633,62 @@ function AiCouncilPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
             {members.map((status) => {
               const def = getCouncilMember(status.id);
               const selected = selectedMembers.includes(status.id);
+              const activeModel =
+                status.id === "gemini"
+                  ? geminiModel
+                  : status.id === "antigravity"
+                    ? antigravityMode === "bridge"
+                      ? `bridge · ${connectorCount} conn`
+                      : antigravityModel
+                    : status.id === "claude"
+                      ? claudeModel
+                      : status.id === "nvidia"
+                        ? nvidiaModel
+                        : status.model;
+              const displayReady =
+                status.ready || (status.id === "antigravity" && antigravityMode === "bridge");
               return (
                 <button
                   key={status.id}
                   type="button"
+                  title={`${def.label}${activeModel ? ` · ${activeModel}` : ""}`}
                   onClick={() => toggleMember(status.id)}
-                  className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                  className={`flex min-h-[48px] items-center gap-1.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
                     selected
                       ? `${def.accentBorderClass} bg-card ring-1 ring-primary/20`
                       : "border-border bg-muted/20 opacity-70"
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ring-1 ${def.avatarClass}`}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-1 ${def.avatarClass}`}
                   >
                     {def.shortLabel}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1">
-                      <span className="truncate text-xs font-semibold text-foreground">
+                      <span className="whitespace-nowrap text-[11px] font-semibold leading-tight text-foreground sm:text-xs">
                         {def.label}
                       </span>
                       {selected && <Check className="h-3 w-3 shrink-0 text-primary" />}
                     </span>
                     <span
                       className={`block truncate text-[10px] ${
-                        status.ready
+                        displayReady
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-amber-600 dark:text-amber-400"
                       }`}
                     >
-                      {status.ready
-                        ? status.source === "secret"
-                          ? t.readySecret
-                          : t.ready
-                        : t.needsKey}
+                      {status.id === "antigravity" && antigravityMode === "bridge"
+                        ? t.antigravityBridge
+                        : status.ready
+                          ? status.source === "secret"
+                            ? t.readySecret
+                            : t.ready
+                          : t.needsKey}
                     </span>
                   </span>
                 </button>
@@ -599,6 +730,17 @@ function AiCouncilPage() {
                 </button>
               </div>
             </div>
+            {!tasksSchemaReady && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                <span>{t.tasksSchemaMissing}</span>
+                <Link
+                  to="/chats/assistant"
+                  className="inline-flex min-h-[28px] items-center rounded-md border border-amber-500/40 px-2 text-[10px] font-medium hover:bg-amber-500/20"
+                >
+                  {t.openAgentRunner}
+                </Link>
+              </div>
+            )}
             {tasks.length === 0 ? (
               <p className="text-xs text-muted-foreground">{t.noTasks}</p>
             ) : (

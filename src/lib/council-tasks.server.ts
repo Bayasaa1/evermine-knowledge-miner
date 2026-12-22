@@ -70,6 +70,17 @@ function toView(row: TaskRow): CouncilTaskView {
 const getDb = async (db?: Db): Promise<Db> =>
   db ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
 
+export function isMissingCouncilTasksTable(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = "code" in err ? String((err as { code?: unknown }).code ?? "") : "";
+  const msg = "message" in err ? String((err as { message?: unknown }).message ?? "") : "";
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    /council_tasks.*does not exist|could not find.*council_tasks/i.test(msg)
+  );
+}
+
 export async function listCouncilTasks(userId: string, limit = 25, db?: Db): Promise<CouncilTaskView[]> {
   const client = await getDb(db);
   const capped = Math.max(1, Math.min(50, Math.floor(limit)));

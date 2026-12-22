@@ -3,6 +3,7 @@ import { guardApi } from "@/lib/api-guard.server";
 import { assertCouncilFounder } from "@/lib/ai-council.server";
 import {
   CouncilTaskError,
+  isMissingCouncilTasksTable,
   listCouncilTasks,
   mutateCouncilTask,
   type CreateCouncilTaskInput,
@@ -17,8 +18,15 @@ export const Route = createFileRoute("/api/council-tasks")({
         const denied = await assertCouncilFounder(request, auth.userId);
         if (denied) return denied;
         try {
-          return Response.json({ tasks: await listCouncilTasks(auth.userId) });
+          return Response.json({ tasks: await listCouncilTasks(auth.userId), schemaReady: true });
         } catch (err) {
+          if (isMissingCouncilTasksTable(err)) {
+            return Response.json({
+              tasks: [],
+              schemaReady: false,
+              error: "Migration 0083_founder_council_tasks.sql has not been applied yet.",
+            });
+          }
           const msg = err instanceof Error ? err.message : "Failed to load council tasks.";
           return Response.json({ error: msg }, { status: 500 });
         }
@@ -40,6 +48,15 @@ export const Route = createFileRoute("/api/council-tasks")({
         } catch (err) {
           if (err instanceof CouncilTaskError) {
             return Response.json({ error: err.message }, { status: err.status });
+          }
+          if (isMissingCouncilTasksTable(err)) {
+            return Response.json(
+              {
+                error:
+                  "Apply drizzle/migrations/0083_founder_council_tasks.sql in Supabase SQL Editor first.",
+              },
+              { status: 503 },
+            );
           }
           const msg = err instanceof Error ? err.message : "Failed to update council task.";
           return Response.json({ error: msg }, { status: 500 });

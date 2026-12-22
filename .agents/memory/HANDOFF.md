@@ -1,5 +1,12 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-22 · Council Agents, Models Upgrade & UI Fixes (`cloudflare-live`, `v-20261222-1414-council-agents-models-fix`)
+
+- Audited `0079_connectors_and_agent_runs.sql`, `0083_founder_council_tasks.sql` (not yet applied on live Supabase `mkkrcfiyckjgxqfuexqu`), `scripts/orchestrator/*`, `scripts/council-bridge.ts`, `/api/connectors`, `/api/agent-run`, `/api/ai-council`, and `/api/council-tasks`.
+- Configured `.env.local` (gitignored) and live-pinged both `NVIDIA_API_KEY` (HTTP 200 on `nvidia/nemotron-3.5-lightning-30b-a3b`, 33 models listed) and `ANTHROPIC_API_KEY` (HTTP 200 on `claude-sonnet-4-6`, `anthropic-version: 2026-10-21`). `wrangler` is unauthenticated locally (`wrangler login` required to set Pages Production Secrets).
+- Upgraded `Gemini` and `Antigravity` away from hardcoded `gemini-3.1-flash-lite` via live `/v1beta/models` ranking + fallback, added per-seat model selectors & Antigravity `Direct`/`Local Bridge` mode, raised NVIDIA Council token floor to `1600`, fixed `@mention` filtering against stray `Add key` cards, updated `claudeSecretNeeded` copy to Cloudflare Pages Secrets, fixed provider grammar (`an Anthropic`, `an OpenAI`, `an NVIDIA`), prevented `ChatGPT / Astra` truncation, and handled missing `council_tasks` gracefully.
+- Verification: `tsc --noEmit` (0 errors; `scripts/backup-stream.ts` pre-existing `stream-json`), `lint:logic` (0 errors, 111 warnings), `security-scan.mjs` (0 critical, 0 warnings), `bun test src/` (691 pass, 8 skip, 0 fail), `bun run build` (1.37s).
+
 ## 2026-12-22 · v-20261222-0513-copy-lovable-mining
 
 Deployed e15161c162aaebf48ac82c69ef098f2f63a92f10 to https://evermind.pages.dev.

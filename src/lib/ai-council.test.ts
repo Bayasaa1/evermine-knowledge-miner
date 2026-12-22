@@ -10,9 +10,14 @@ import {
   COUNCIL_THREAD_ID,
   decodeCouncilMessage,
   encodeCouncilMessage,
+  formatMissingKeyMessage,
+  formatProviderKeyLabel,
+  getCouncilMember,
   isCouncilFounderEmail,
   isCouncilFounderUser,
   parseCouncilMentions,
+  pickDefaultCouncilModels,
+  rankGeminiCouncilModels,
   resolveCouncilTargets,
 } from "./ai-council";
 import {
@@ -31,7 +36,7 @@ import {
   generateRoleTextOnce,
   normalizeAnthropicMessages,
 } from "./user-ai.server";
-import { mutateCouncilTask } from "./council-tasks.server";
+import { isMissingCouncilTasksTable, mutateCouncilTask } from "./council-tasks.server";
 import { AssistantError } from "./assistant-chat.server";
 
 function mockDb(rows: Record<string, unknown>[] = [], assertUser = "me") {
@@ -40,6 +45,9 @@ function mockDb(rows: Record<string, unknown>[] = [], assertUser = "me") {
     global: {
       fetch: async (input, init) => {
         const url = new URL(String(input));
+        if (url.pathname.endsWith("/user_connectors")) {
+          return Response.json([]);
+        }
         const q = url.searchParams;
         if (init?.method === "POST") {
           const batch = JSON.parse(String(init.body)) as Record<string, unknown>[];
@@ -566,4 +574,207 @@ test("generateRoleText does not retry on 400, 401, 403, or 404", async () => {
   for (const code of ["400", "401", "403", "404"]) {
     assert.match(src, new RegExp(`status === ${code}`));
   }
+});
+
+test("missing-key grammar and Cloudflare Pages Secrets copy are accurate across locales", () => {
+  assert.equal(formatProviderKeyLabel("gemini"), "a Gemini");
+  assert.equal(formatProviderKeyLabel("anthropic"), "an Anthropic");
+  assert.equal(formatProviderKeyLabel("openai"), "an OpenAI");
+  assert.equal(formatProviderKeyLabel("nvidia"), "an NVIDIA");
+  assert.match(formatMissingKeyMessage(getCouncilMember("chatgpt")), /Add an OpenAI API key/);
+  assert.match(
+    formatMissingKeyMessage(getCouncilMember("claude")),
+    /ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys/,
+  );
+  assert.equal(
+    AI_COUNCIL_COPY.en.claudeSecretNeeded,
+    "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
+  );
+  assert.equal(AI_COUNCIL_COPY.en.claudeSecretNeeded.includes("Supabase Secrets"), false);
+  assert.equal(AI_COUNCIL_COPY.mn.claudeSecretNeeded.includes("Supabase Secrets"), false);
+  assert.equal(AI_COUNCIL_COPY.ko.claudeSecretNeeded.includes("Supabase Secrets"), false);
+});
+
+test("rankGeminiCouncilModels and pickDefaultCouncilModels upgrade Gemini and Antigravity above flash-lite", () => {
+  const ranked = rankGeminiCouncilModels([
+    "models/gemini-3.1-flash-lite",
+    "models/gemini-2.5-flash",
+    "models/gemini-2.5-pro",
+    "models/gemini-3.8-flash",
+    "models/gemini-2.5-flash-preview-tts",
+    "models/gemini-2.0-flash-live-001",
+    "models/text-embedding-004",
+  ]);
+  assert.equal(ranked.includes("gemini-2.5-flash-preview-tts"), false);
+  assert.equal(ranked.includes("gemini-2.0-flash-live-001"), false);
+  assert.equal(ranked.includes("text-embedding-004"), false);
+  assert.equal(ranked[0], "gemini-3.8-flash");
+
+  const defaults = pickDefaultCouncilModels(ranked, "gemini-3.1-flash-lite");
+  assert.equal(defaults.gemini, "gemini-3.8-flash");
+  assert.equal(defaults.antigravity, "gemini-2.5-pro");
+  assert.notEqual(defaults.gemini, "gemini-3.1-flash-lite");
+  assert.notEqual(defaults.antigravity, "gemini-3.1-flash-lite");
+});
+
+test("@mention mode excludes unchecked/untagged agents and never emits stray Add key cards", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const deps: CouncilDeps = {
+    db: mockDb(rows, "founder"),
+    env: {},
+    countUserConnectors: async () => 2,
+    listGeminiModels: async () => ["gemini-3.8-flash", "gemini-2.5-pro", "gemini-3.1-flash-lite"],
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-gem",
+        provider: "gemini",
+        label: "Gemini",
+        tail: "1111",
+        model: "gemini-3.1-flash-lite",
+        endpointHost: null,
+        costKind: "free",
+        status: "ok",
+      },
+    ],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    resolveProviderKey: async (_uid, pid) => ({
+      id: pid,
+      provider: "gemini",
+      apiKey: "mock-gem-key",
+      tail: "1111",
+      model: "gemini-3.1-flash-lite",
+      endpoint: null,
+      autoFallback: false,
+    }),
+    generateOnce: async (opts) => ({
+      model: opts.modelOverride ?? "mock",
+      text: `Reply from ${opts.modelOverride}`,
+      inputTokens: 10,
+      outputTokens: 12,
+    }),
+    recordUsage: async () => {},
+  };
+
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "Review mobile layout spacing",
+      mode: "mention",
+      selectedMembers: ["gemini", "antigravity"],
+    },
+    deps,
+  );
+  const agentMsgs = res.messages.filter((m) => m.role === "agent");
+  assert.deepEqual(
+    agentMsgs.map((m) => m.meta?.member),
+    ["gemini", "antigravity"],
+  );
+  assert.equal(agentMsgs[0]?.meta?.model, "gemini-3.8-flash");
+  assert.equal(agentMsgs[1]?.meta?.model, "gemini-2.5-pro");
+  assert.equal(agentMsgs.some((m) => m.meta?.status === "needs_key"), false);
+});
+
+test("Antigravity bridge mode produces an approval-gated ActionPlan without calling Gemini", async () => {
+  const rows: Record<string, unknown>[] = [];
+  let modelCalls = 0;
+  const deps: CouncilDeps = {
+    db: mockDb(rows, "founder"),
+    env: {},
+    countUserConnectors: async () => 3,
+    listUserAssistantProviders: async () => [],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    generateOnce: async () => {
+      modelCalls += 1;
+      return { model: "x", text: "should not run", inputTokens: 0, outputTokens: 0 };
+    },
+    recordUsage: async () => {},
+  };
+
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "@antigravity inspect feed padding",
+      mode: "mention",
+      selectedMembers: ["antigravity"],
+      antigravityMode: "bridge",
+    },
+    deps,
+  );
+  assert.equal(modelCalls, 0);
+  const reply = res.messages.find((m) => m.role === "agent");
+  assert.equal(reply?.meta?.member, "antigravity");
+  assert.equal(reply?.meta?.model, "local-bridge");
+  assert.equal(reply?.meta?.actionPlan?.targetBranch, COUNCIL_LOCKED_BRANCH);
+});
+
+test("Gemini Council turn falls back cleanly on 404 and NVIDIA uses reasoning-safe token floor", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const triedGemini: string[] = [];
+  let nvidiaMaxTokens = 0;
+  const deps: CouncilDeps = {
+    db: mockDb(rows, "founder"),
+    env: { NVIDIA_API_KEY: "nvapi-mock-key-for-test" },
+    listGeminiModels: async () => ["gemini-9.9-ultra", "gemini-2.5-flash"],
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-gem",
+        provider: "gemini",
+        label: "Gemini",
+        tail: "1111",
+        model: "gemini-3.1-flash-lite",
+        endpointHost: null,
+        costKind: "free",
+        status: "ok",
+      },
+    ],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    resolveProviderKey: async (_uid, pid) => ({
+      id: pid,
+      provider: "gemini",
+      apiKey: "mock-gem-key",
+      tail: "1111",
+      model: "gemini-3.1-flash-lite",
+      endpoint: null,
+      autoFallback: false,
+    }),
+    generateOnce: async (opts) => {
+      if (opts.resolved.provider === "gemini") {
+        const m = opts.modelOverride ?? "default";
+        triedGemini.push(m);
+        if (m === "gemini-9.9-ultra") {
+          const err = new Error("Model not found") as Error & { status?: number };
+          err.status = 404;
+          throw err;
+        }
+        return { model: m, text: "Fallback ok", inputTokens: 10, outputTokens: 10 };
+      }
+      nvidiaMaxTokens = opts.maxTokens ?? 0;
+      return {
+        model: opts.modelOverride ?? "nvidia/nemotron-3.5-lightning-30b-a3b",
+        text: "NVIDIA ok",
+        inputTokens: 12,
+        outputTokens: 20,
+      };
+    },
+    recordUsage: async () => {},
+  };
+
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "Check both models",
+      mode: "mention",
+      selectedMembers: ["gemini", "nvidia"],
+    },
+    deps,
+  );
+  assert.deepEqual(triedGemini, ["gemini-9.9-ultra", "gemini-2.5-flash"]);
+  assert.ok(nvidiaMaxTokens >= 1600);
+  const agentMsgs = res.messages.filter((m) => m.role === "agent");
+  assert.equal(agentMsgs[0]?.meta?.model, "gemini-2.5-flash");
+  assert.equal(agentMsgs[1]?.meta?.status, "ok");
+
+  assert.equal(isMissingCouncilTasksTable({ code: "PGRST205" }), true);
+  assert.equal(isMissingCouncilTasksTable({ code: "42P01" }), true);
+  assert.equal(isMissingCouncilTasksTable({ code: "42501" }), false);
 });
