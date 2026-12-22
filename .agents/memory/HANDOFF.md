@@ -264,3 +264,7 @@ Evermind AI Council shipped at `/chats/council` and `/api/ai-council` (`v-202612
 ## 2026-12-22 — Founder Council Command Center & Local Bridge
 
 Locked Council Room strictly to verified `bayasaa61@gmail.com` (UI + API 403 + `0083_founder_council_tasks.sql` RLS), connected Claude env secret fallback (`claude-sonnet-4-6` / `claude-opus-4-6`), added `debate` mode (`Architect -> Critic -> Builder`) with `Approve & Run` -> `council_tasks`, and shipped `scripts/council-bridge.ts` (`bun run council:bridge`). Tag `v-20261222-0537-founder-council-claude-bridge` (`f3ad5bd3`) live-verified on `https://evermind.pages.dev`. Operator must apply `0083_founder_council_tasks.sql` and configure `ANTHROPIC_API_KEY`.
+
+## 2026-12-22 — Council AI API Audit (`@claude` & `@nvidia`)
+
+Unified Anthropic adapters on `2026-10-21` + `claude-sonnet-4-6`, switched Council secret lookups to `runtimeValue()` (`BYOK -> Pages runtime env -> process.env`) for both `ANTHROPIC_API_KEY` and `NVIDIA_API_KEY`, added `NVIDIA_MODEL` support, strict message alternation, timeouts, no-retry on `400`/`401`/`403`/`404`, and sanitized error types. Tag `v-20261222-0641-council-api-claude-nvidia` (`2e18c1bd`) live-verified on `https://evermind.pages.dev`.

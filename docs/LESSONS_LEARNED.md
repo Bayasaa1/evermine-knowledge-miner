@@ -94,3 +94,9 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 
 - Never trust client-editable `user_metadata.email_verified` for founder authorization; verify `auth.getUser(token)` (`email_confirmed_at`) server-side and `auth.users.email_confirmed_at IS NOT NULL` inside a `SECURITY DEFINER` Postgres helper (`public.is_council_founder()`). Use an `AS RESTRICTIVE` policy on `chat_messages` so locking `council:hub` cannot disturb regular chat rooms.
 - When passing options to `resolveUserAiKey`, always supply `skipIds = []` as the 3rd argument. When running structured `debate` tests, match explicit role directives (`DEBATE ROLE — ARCHITECT`) rather than raw words repeated in prior-round transcripts.
+
+## 2026-12-22 — Cloudflare runtime env & Anthropic `2026-10-21`
+
+- On Cloudflare Pages / Nitro `workerd`, secrets may exist only on `workerContext.getStore()?.env` rather than `process.env`. Always read server secrets through `runtimeValue(name)` in `src/lib/worker-context.server.ts`.
+- Anthropic `anthropic-version: 2026-10-21` is the current valid API version and strictly rejects `temperature`/`top_p`/`top_k` plus malformed message alternation. Normalize turns via `normalizeAnthropicMessages()` and never retry `400`/`401`/`403`/`404` responses.
+- Synthetic `sk-ant-...` strings longer than 20 chars after `sk-` in unit tests trigger `security-scan.mjs`; assemble synthetic redaction fixtures dynamically instead of embedding literal key-shaped tokens.

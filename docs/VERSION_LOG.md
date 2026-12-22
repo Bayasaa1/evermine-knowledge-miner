@@ -134,3 +134,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Locked Council Room to verified founder account with RLS migration 0083 and 403 API checks.
 - Connected Claude secret fallback, added Debate Action Plans with Approve & Run, and shipped local council-bridge.
+
+## v-20261222-0641-council-api-claude-nvidia
+
+- UTC 2026-12-22T06:44:27.540Z
+- Commit 2e18c1bddfe3b47427392c4d069c456a5743520f
+- Deployment https://evermind.pages.dev
+- Unified Anthropic adapters on version 2026-10-21 with strict message ordering and timeouts.
+- Added Cloudflare Pages runtime env secret fallback for both Claude and NVIDIA, sanitized 4xx errors and stopped blind retries.
