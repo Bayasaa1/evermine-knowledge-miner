@@ -166,3 +166,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Share job snapshots by owner and skip repeated vault reconciliation during queue polling.
 - Skip lane checks when idle and load tracks only for the active feed clip.
+
+## v-20261223-1059-founder-council-claude-bridge
+
+- UTC 2026-12-23T11:00:59.373Z
+- Commit 151cddec276b77ec8c53c80dd83449b5e32d1d01
+- Deployment https://evermind.pages.dev
+- Verify Council founder sessions, route Claude through Supabase with BYOK fallback and approve only saved plans.
+- Applied Council migration 0084 in SQL Editor. Deployed council-claude with JWT validation. CI and live access checks passed.

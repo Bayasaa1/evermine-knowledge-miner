@@ -1,5 +1,13 @@
 # Evermind project memory
 
+## 2026-12-23 · v-20261223-1059-founder-council-claude-bridge
+
+Released 151cddec276b77ec8c53c80dd83449b5e32d1d01 to https://evermind.pages.dev on cloudflare-live.
+
+- Council access requires the verified founder account and current Supabase session. The caller's JWT scopes chat and task data. Supabase project mkkrcfiyckjgxqfuexqu already had 0083. Applied 0084 via Dashboard SQL Editor after connector timeouts, outside the migration ledger. Do not run it again. Confirmed the claim RPC, restrictive policies and transition trigger. No mined data changes.
+- The council-claude Edge Function is active with JWT verification. No ANTHROPIC_API_KEY was listed in Edge Secrets. A founder Anthropic BYOK entry was enabled. CLAUDE_COUNCIL_MODEL overrides the Edge default. Read docs/COUNCIL_BRIDGE.md for COUNCIL_ACCESS_TOKEN, COUNCIL_AGENT, the Docker checks and the restricted source paths.
+- Production authorization denials, the deployed SHA and synthetic UI sessions were checked. Real founder calls and PC agent execution remain unverified.
+
 ## 2026-12-22 · v-20261222-1710-supabase-stability-safari-home-fix
 
 Released 733014b9a75d3af77986d5583a9d3282a42554c0 to https://evermind.pages.dev on cloudflare-live. Health uses a one-row HEAD with one transient retry and a 22s overall budget. Queue observers share owner-scoped job reads, reconcile imported completions every five minutes and skip idle lane queries. No database mutations or configuration changes. Supabase logs included statement cancellations (57014) and pool acquisition timeouts (PGRST003). Queue pressure was substantial but failures occurred without polls as well.

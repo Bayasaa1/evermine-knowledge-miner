@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-23 · v-20261223-1059-founder-council-claude-bridge
+
+Released 151cddec276b77ec8c53c80dd83449b5e32d1d01 to https://evermind.pages.dev on cloudflare-live.
+
+Applied 0084 through SQL Editor and verified its schema separately. The Edge Function council-claude is active. Its ANTHROPIC_API_KEY was absent in the dashboard. Existing BYOK is enabled. Read docs/COUNCIL_BRIDGE.md before starting a PC runner. Never use a service key for the runner.
+
+CI, type checks, Pages build, logic lint (111 warnings), security scan, 707 app tests and 21 script tests passed. Nine tests skipped. Verified 403 on the five unsigned Council API operations and 401 from the unauthenticated Edge gateway. Tested RLS and task transitions in a disposable PostgreSQL database. Mocked sessions on deployed Chromium assets covered anonymous, unverified, nonfounder and founder desktop/mobile views. verify:live passed. verify:browser initially reported a script 404 and passed on retry. No paid generation, real founder session, external reviewer, hardware media test or agent push was exercised.
+
 ## 2026-12-22 · v-20261222-1710-supabase-stability-safari-home-fix
 
 Released 733014b9a75d3af77986d5583a9d3282a42554c0 to https://evermind.pages.dev on cloudflare-live. Health uses a one-row HEAD with one transient retry and a 22s overall budget. Queue observers share owner-scoped job reads, reconcile imported completions every five minutes and skip idle lane queries. No database mutations or configuration changes. Supabase logs included statement cancellations (57014) and pool acquisition timeouts (PGRST003). Queue pressure was substantial but failures occurred without polls as well.

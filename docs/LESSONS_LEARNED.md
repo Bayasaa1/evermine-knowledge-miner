@@ -122,3 +122,9 @@ Five independent Pages probes hit the 2500ms deadline. A direct one-row REST HEA
 
 ## 2026-12-22 · Queue pressure and upstream statement cancellation
 PostgREST returned PostgreSQL 57014 for both feed orders. Across the inspected 24h, the queue completion lookup accounted for 5864 scoped GETs with 812 server failures. A later five-minute window also saw feed failures without queue traffic, so queue pressure is not sufficient to explain every outage. Share reconciliation across visible observers per owner and use only queue metadata between reconciliations. The server-side lease and pre-generation completion check remain authoritative.
+
+## 2026-12-23 · Founder Council
+
+- The previous Command Center used BYOK or Pages secrets and the Supabase project had no Edge Functions. Verify the serving runtime and key source separately. A saved provider entry cannot prove provider availability.
+- A general account confirmation can refer to a phone. Require email confirmation and compare both the JWT and current account against a live session. Test stale sessions, ordinary chat and nonfounder denial separately.
+- A default approval action and unrestricted row updates defeat the review step. Keep one immutable pending plan per agent message, require explicit promotion, lock the claim and test that a second claim cannot succeed. Keep release credentials away from generated code and return bounded diagnostics.

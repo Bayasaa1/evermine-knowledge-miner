@@ -1,5 +1,9 @@
 # Bug Log & Known Constraints
 
+## 2026-12-23 · Council approval boundaries
+
+Omitted actions could queue arbitrary prompts. The old runner used privileged credentials, staged unrelated paths and echoed process output. Require an existing pending ID, immutable task content, owner-scoped atomic claims, an isolated patch and offline checks. Raw agent output stays out of logs. Monitor for stale running jobs after session expiry.
+
 ## 2026-12-22 · Stale mining queue and unavailable Gemini fallback
 
 An unlinked queue row can coexist with a completed Mind in the same scope. The first 500 rows also hid older completions. Resolve the exact indexed Mind before work and page through history. The configured fallback accounted for the observed video 404s. Preserve congestion when it is unavailable. Live signed-in display and a real fallback call still need verification.
