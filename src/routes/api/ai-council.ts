@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { guardApi } from "@/lib/api-guard.server";
 import { aiErrorResponse } from "@/lib/user-ai.server";
+import { mutateCouncilTask } from "@/lib/council-tasks.server";
 import {
   CouncilError,
   CouncilTimeout,
   runWithTimeout,
+  councilRequest,
   assertCouncilFounder,
   clearCouncilThread,
   loadCouncilWorkspace,
@@ -28,7 +30,9 @@ export const Route = createFileRoute("/api/ai-council")({
           if (denied)
             return fail(denied.status, denied.status === 503 ? "FOUNDER_ERROR" : "FOUNDER_DENIED");
           stage = "WORKSPACE";
-          return Response.json(await loadCouncilWorkspace(auth.userId), { headers });
+          return Response.json(await loadCouncilWorkspace(auth.userId, councilRequest(request)), {
+            headers,
+          });
         } catch (err) {
           if (err instanceof CouncilTimeout) return fail(504, stage + "_TIMEOUT");
           if (err instanceof CouncilError) return fail(err.status, "PROVIDERS_UNAVAILABLE");
@@ -47,7 +51,21 @@ export const Route = createFileRoute("/api/ai-council")({
           return Response.json({ error: "Invalid JSON body" }, { status: 400 });
         }
         try {
-          return Response.json(await sendCouncilMessage(auth.userId, body));
+          const deps = councilRequest(request);
+          const result = await sendCouncilMessage(auth.userId, body, deps);
+          // The saved agent message ID is also the immutable task ID. No
+          // client-provided title or prompt can replace the plan on approval.
+          for (const message of result.messages) {
+            const plan = message.meta?.actionPlan;
+            if (plan && message.role === "agent" && message.meta?.status === "ok") {
+              await mutateCouncilTask(
+                auth.userId,
+                { ...plan, action: "create_pending", taskId: message.id },
+                deps.db,
+              );
+            }
+          }
+          return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
         } catch (err) {
           if (err instanceof CouncilError) {
             return Response.json({ error: err.message }, { status: err.status });
@@ -61,7 +79,7 @@ export const Route = createFileRoute("/api/ai-council")({
         const denied = await assertCouncilFounder(request, auth.userId);
         if (denied) return denied;
         try {
-          return Response.json(await clearCouncilThread(auth.userId));
+          return Response.json(await clearCouncilThread(auth.userId, councilRequest(request)));
         } catch (err) {
           if (err instanceof CouncilError) {
             return Response.json({ error: err.message }, { status: err.status });

@@ -1,8 +1,4 @@
-import {
-  COUNCIL_LOCKED_BRANCH,
-  type CouncilTaskStatus,
-  type CouncilTaskView,
-} from "./ai-council";
+import { COUNCIL_LOCKED_BRANCH, type CouncilTaskStatus, type CouncilTaskView } from "./ai-council";
 import { isValidUuid } from "./mind-id";
 
 type Db = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
@@ -67,8 +63,10 @@ function toView(row: TaskRow): CouncilTaskView {
   };
 }
 
-const getDb = async (db?: Db): Promise<Db> =>
-  db ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
+function getDb(db?: Db): Db {
+  if (!db) throw new CouncilTaskError("Founder session required.", 403);
+  return db;
+}
 
 export function isMissingCouncilTasksTable(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
@@ -81,8 +79,12 @@ export function isMissingCouncilTasksTable(err: unknown): boolean {
   );
 }
 
-export async function listCouncilTasks(userId: string, limit = 25, db?: Db): Promise<CouncilTaskView[]> {
-  const client = await getDb(db);
+export async function listCouncilTasks(
+  userId: string,
+  limit = 25,
+  db?: Db,
+): Promise<CouncilTaskView[]> {
+  const client = getDb(db);
   const capped = Math.max(1, Math.min(50, Math.floor(limit)));
   const { data } = await client
     .from("council_tasks")
@@ -109,16 +111,17 @@ export async function mutateCouncilTask(
   db?: Db,
 ): Promise<CouncilTaskView> {
   const input = raw ?? {};
-  const action = input.action ?? "approve_and_queue";
+  const action = input.action;
   if (input.targetBranch !== undefined && input.targetBranch !== COUNCIL_LOCKED_BRANCH) {
     throw new CouncilTaskError("Council tasks are hard-locked to branch cloudflare-live.", 403);
   }
-  const client = await getDb(db);
+  if (!action || !["approve_and_queue", "create_pending", "cancel"].includes(action)) {
+    throw new CouncilTaskError("Explicit Council task action required.");
+  }
+  if (!input.taskId || !isValidUuid(input.taskId)) throw new CouncilTaskError("Invalid taskId.");
+  const client = getDb(db);
 
   if (action === "cancel") {
-    if (!input.taskId || !isValidUuid(input.taskId)) {
-      throw new CouncilTaskError("Invalid taskId.");
-    }
     const { data } = await client
       .from("council_tasks")
       .update({
@@ -138,22 +141,20 @@ export async function mutateCouncilTask(
   }
 
   // Promote an existing pending_approval task to queued on explicit founder approval.
-  if (action === "approve_and_queue" && input.taskId) {
-    if (!isValidUuid(input.taskId)) {
-      throw new CouncilTaskError("Invalid taskId.");
-    }
+  if (action === "approve_and_queue") {
     const now = new Date().toISOString();
     const { data } = await client
       .from("council_tasks")
       .update({
         status: "queued",
-        target_branch: COUNCIL_LOCKED_BRANCH,
         approved_at: now,
         updated_at: now,
       })
       .eq("id", input.taskId)
       .eq("user_id", userId)
       .eq("status", "pending_approval")
+      .eq("target_branch", COUNCIL_LOCKED_BRANCH)
+      .is("approved_at", null)
       .select("*")
       .throwOnError()
       .maybeSingle();
@@ -167,22 +168,23 @@ export async function mutateCouncilTask(
   const debateSummary =
     typeof input.debateSummary === "string" ? input.debateSummary.trim().slice(0, 2000) : "";
 
+  if (action !== "create_pending") throw new CouncilTaskError("Pending task required.");
   if (!title || !taskPrompt) {
     throw new CouncilTaskError("Task title and prompt are required.");
   }
 
   const now = new Date().toISOString();
-  const isApproved = action === "approve_and_queue";
+
   const { data } = await client
     .from("council_tasks")
     .insert({
+      id: input.taskId,
       user_id: userId,
       title,
       task_prompt: taskPrompt,
       debate_summary: debateSummary,
       target_branch: COUNCIL_LOCKED_BRANCH,
-      status: isApproved ? "queued" : "pending_approval",
-      approved_at: isApproved ? now : null,
+      status: "pending_approval",
       created_at: now,
       updated_at: now,
     })

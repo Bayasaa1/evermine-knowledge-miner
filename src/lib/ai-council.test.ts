@@ -428,7 +428,10 @@ test("Claude connects via env secret with configurable model and structured deba
       roles.push(role);
       return {
         model: opts.resolved.model ?? "claude-opus-4-6",
-        text: role === "builder" ? "TITLE: Harden Council RLS\n1. Apply migration 0083." : `${role} notes`,
+        text:
+          role === "builder"
+            ? "TITLE: Harden Council RLS\n1. Apply migration 0083."
+            : `${role} notes`,
         inputTokens: 50,
         outputTokens: 30,
       };
@@ -469,7 +472,8 @@ test("council_tasks locks branch to cloudflare-live and bridge guardrails block 
   assert.throws(() => validateBridgeBranch("cloudflare-live", "main"));
   assert.equal(isForbiddenPath(".env.local"), true);
   assert.equal(isForbiddenPath("certs/private.pem"), true);
-  assert.equal(isForbiddenPath("src/lib/ai-council.ts"), false);
+  assert.equal(isForbiddenPath("src/lib/ai-council.ts"), true);
+  assert.equal(isForbiddenPath("src/lib/format-date.ts"), false);
 });
 
 test("Anthropic request shape uses 2026-10-21, top-level system, strict turn alternation, and sanitized errors", async () => {
@@ -584,7 +588,7 @@ test("generateRoleText does not retry on 400, 401, 403, or 404", async () => {
   }
 });
 
-test("missing-key grammar and Cloudflare Pages Secrets copy are accurate across locales", () => {
+test("missing-key grammar and Supabase Secrets copy are accurate across locales", () => {
   assert.equal(formatProviderKeyLabel("gemini"), "a Gemini");
   assert.equal(formatProviderKeyLabel("anthropic"), "an Anthropic");
   assert.equal(formatProviderKeyLabel("openai"), "an OpenAI");
@@ -592,15 +596,15 @@ test("missing-key grammar and Cloudflare Pages Secrets copy are accurate across 
   assert.match(formatMissingKeyMessage(getCouncilMember("chatgpt")), /Add an OpenAI API key/);
   assert.match(
     formatMissingKeyMessage(getCouncilMember("claude")),
-    /ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys/,
+    /Claude API key needed in Supabase Secrets or run via Local Bridge/,
   );
   assert.equal(
     AI_COUNCIL_COPY.en.claudeSecretNeeded,
-    "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
+    "Claude API key needed in Supabase Secrets or run via Local Bridge",
   );
-  assert.equal(AI_COUNCIL_COPY.en.claudeSecretNeeded.includes("Supabase Secrets"), false);
-  assert.equal(AI_COUNCIL_COPY.mn.claudeSecretNeeded.includes("Supabase Secrets"), false);
-  assert.equal(AI_COUNCIL_COPY.ko.claudeSecretNeeded.includes("Supabase Secrets"), false);
+  assert.equal(AI_COUNCIL_COPY.en.claudeSecretNeeded.includes("Supabase Secrets"), true);
+  assert.equal(AI_COUNCIL_COPY.mn.claudeSecretNeeded.includes("Supabase Secrets"), true);
+  assert.equal(AI_COUNCIL_COPY.ko.claudeSecretNeeded.includes("Supabase Secrets"), true);
 });
 
 test("rankGeminiCouncilModels and pickDefaultCouncilModels upgrade Gemini and Antigravity above flash-lite", () => {
@@ -679,7 +683,10 @@ test("@mention mode excludes unchecked/untagged agents and never emits stray Add
   );
   assert.equal(agentMsgs[0]?.meta?.model, "gemini-3.8-flash");
   assert.equal(agentMsgs[1]?.meta?.model, "gemini-2.5-pro");
-  assert.equal(agentMsgs.some((m) => m.meta?.status === "needs_key"), false);
+  assert.equal(
+    agentMsgs.some((m) => m.meta?.status === "needs_key"),
+    false,
+  );
 });
 
 test("Antigravity bridge mode produces an approval-gated ActionPlan without calling Gemini", async () => {
@@ -872,7 +879,10 @@ test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup",
       endpoint: null,
       autoFallback: false,
     }),
-    listGeminiModels: async () => { catalogCalls++; return []; },
+    listGeminiModels: async () => {
+      catalogCalls++;
+      return [];
+    },
   });
   assert.equal(catalogCalls, 0);
   const elapsed = Date.now() - t0;
@@ -886,9 +896,204 @@ test("Council reads only enabled founder metadata and survives missing Minds", a
   const ws = await loadCouncilWorkspace("founder", {
     db: mockDb([], "founder"),
     env: {},
-    attachedMindChoices: async () => { throw new Error("unavailable"); },
+    attachedMindChoices: async () => {
+      throw new Error("unavailable");
+    },
   });
-  assert.deepEqual(ws.members.filter(m => m.ready).map(m => m.id), ["gemini", "antigravity"]);
+  assert.deepEqual(
+    ws.members.filter((m) => m.ready).map((m) => m.id),
+    ["gemini", "antigravity"],
+  );
   assert.equal(ws.geminiModelsVerifiedLive, false);
   assert.equal(ws.historyUnavailable, false);
+});
+
+test("phone confirmation alone never unlocks the founder room", async () => {
+  assert.equal(
+    isCouncilFounderUser({ email: COUNCIL_FOUNDER_EMAIL, confirmed_at: "2026-01-01" }),
+    false,
+  );
+  const req = new Request("https://example.invalid", {
+    headers: { Authorization: "Bearer fixture" },
+  });
+  assert.equal(
+    (
+      await assertCouncilFounder(req, "other", async () => ({
+        id: "founder",
+        email: COUNCIL_FOUNDER_EMAIL,
+        email_confirmed_at: "2026-01-01",
+      }))
+    )?.status,
+    403,
+  );
+  const { guardApi } = await import("./api-guard.server");
+  for (const scope of ["council-tasks", "ai-council"]) {
+    const res = await guardApi(new Request("https://example.invalid"), scope);
+    assert.ok(res instanceof Response && res.status === 403);
+  }
+});
+
+test("implicit actions, prompt-only approvals and unknown actions cannot queue jobs", async () => {
+  for (const input of [
+    {},
+    { action: "approve_and_queue" as const },
+    { action: "bogus" as never },
+  ]) {
+    await assert.rejects(
+      mutateCouncilTask("owner", { title: "Topic", taskPrompt: "Plan", ...input }),
+      { status: 400 },
+    );
+  }
+});
+
+test("Edge Claude takes precedence and a three-round cap emits only one final plan", async () => {
+  const turns: string[] = [];
+  const response = await sendCouncilMessage(
+    "founder",
+    { message: "Improve search", mode: "debate", maxRounds: 100, selectedMembers: ["claude"] },
+    {
+      db: mockDb([], "founder"),
+      env: {},
+      listUserAssistantProviders: async () => [],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      recordUsage: async () => {},
+      edgeClaude: {
+        status: async () => "claude-sonnet-4-6",
+        generate: async ({ system }) => {
+          turns.push(system.match(/DEBATE ROLE — (\w+)/)?.[1] ?? "");
+          return {
+            model: "claude-sonnet-4-6",
+            text: "TITLE: Search " + turns.length,
+            inputTokens: 1,
+            outputTokens: 2,
+          };
+        },
+      },
+    },
+  );
+  assert.deepEqual(turns, [
+    "ARCHITECT",
+    "CRITIC",
+    "BUILDER",
+    "CRITIC",
+    "BUILDER",
+    "CRITIC",
+    "BUILDER",
+  ]);
+  assert.equal(response.messages.filter((m) => m.meta?.actionPlan).length, 1);
+  assert.equal(response.actionPlan?.title, "Search 7");
+});
+
+test("Edge Claude rejects impostors, avoids generation without a key and bounds 404 fallback", async () => {
+  const { handleCouncilClaude } =
+    await import("../../supabase/functions/council-claude/handler.ts");
+  const req = () =>
+    new Request("https://example.invalid", {
+      method: "POST",
+      headers: { authorization: "Bearer fixture" },
+      body: JSON.stringify({
+        action: "generate",
+        model: "claude-opus-4-6",
+        system: "review",
+        maxTokens: 9999,
+        messages: [{ role: "user", content: "test" }],
+      }),
+    });
+  const env: Record<string, string> = {
+    SUPABASE_URL: "https://mkkrcfiyckjgxqfuexqu.supabase.co",
+    SUPABASE_ANON_KEY: "fixture",
+  };
+  let email = "another@example.invalid",
+    confirmed = false,
+    allowed = false;
+  const models: string[] = [];
+  const send: typeof fetch = async (input, init) => {
+    if (String(input).endsWith("/user"))
+      return Response.json({ id: "u", email, email_confirmed_at: confirmed ? "date" : null });
+    if (String(input).includes("/rpc/")) return Response.json(allowed);
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.max_tokens, 700);
+    assert.equal(new Headers(init?.headers).has("authorization"), false);
+    models.push(body.model);
+    return models.length === 1
+      ? new Response(null, { status: 404 })
+      : Response.json({ content: [{ type: "text", text: "analysis" }] });
+  };
+  const execute = () => handleCouncilClaude(req(), (name) => env[name], send);
+  assert.equal((await execute()).status, 403);
+  email = COUNCIL_FOUNDER_EMAIL;
+  assert.equal((await execute()).status, 403);
+  confirmed = true;
+  assert.equal((await execute()).status, 403);
+  allowed = true;
+  assert.equal((await execute()).status, 503);
+  assert.equal(models.length, 0);
+  env["ANTHROPIC_API_KEY"] = "fixture";
+  assert.equal((await execute()).status, 200);
+  assert.deepEqual(models, ["claude-opus-4-6", "claude-sonnet-4-6"]);
+});
+
+test("bridge accepts only approved owner claims and scoped non-secret patches", async () => {
+  const { checkClaim, checkOrigin, validatePatch, agentSpec } =
+    await import("../../scripts/council-bridge");
+  const task = {
+    status: "running",
+    approved_at: "stamp",
+    started_at: "stamp",
+    user_id: "owner",
+    target_branch: "cloudflare-live",
+    task_prompt: "Fix button",
+  };
+  assert.doesNotThrow(() => checkClaim(task, "owner"));
+  for (const bad of [
+    { approved_at: null },
+    { user_id: "other" },
+    { status: "pending_approval" },
+    { target_branch: "main" },
+  ]) {
+    assert.throws(() => checkClaim({ ...task, ...bad }, "owner"));
+  }
+  assert.throws(() => checkOrigin("https://github.com/example/repo"));
+  assert.throws(() => agentSpec("sh"));
+  const patch = "diff --git a/src/components/example.tsx b/src/components/example.tsx\n+hello";
+  assert.doesNotThrow(() => validatePatch(patch));
+  assert.throws(() => validatePatch(patch.replaceAll("src/components/example.tsx", ".env.local")));
+  assert.throws(() =>
+    validatePatch(patch + "\n+new file\n+api_key = " + JSON.stringify("synthetic_fixture")),
+  );
+  assert.throws(() => validatePatch(patch + "\nnew file mode 120000"));
+});
+
+test("approval promotes the stored prompt once, scoped to the caller, without replacing its contents", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  let approved = false;
+  const db = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        const q = new URL(String(input)).searchParams;
+        assert.equal(init?.method, "PATCH");
+        assert.equal(q.get("user_id"), "eq.owner");
+        assert.equal(q.get("id"), "eq." + id);
+        assert.equal(q.get("status"), "eq.pending_approval");
+        assert.equal(q.get("target_branch"), "eq.cloudflare-live");
+        assert.equal(q.get("approved_at"), "is.null");
+        const payload = JSON.parse(String(init?.body));
+        assert.deepEqual(Object.keys(payload).sort(), ["approved_at", "status", "updated_at"]);
+        if (approved) return Response.json([]);
+        approved = true;
+        return Response.json([{ id, user_id: "owner", task_prompt: "stored plan", ...payload }]);
+      },
+    },
+  });
+  const approve = () =>
+    mutateCouncilTask(
+      "owner",
+      { taskId: id, action: "approve_and_queue", taskPrompt: "changed" },
+      db,
+    );
+  const task = await approve();
+  assert.equal(task.status, "queued");
+  assert.equal(task.taskPrompt, "stored plan");
+  await assert.rejects(approve(), { status: 404 });
 });

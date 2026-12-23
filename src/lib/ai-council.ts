@@ -3,7 +3,7 @@ export const COUNCIL_FOUNDER_EMAIL = "bayasaa61@gmail.com";
 export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
-export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
+export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
 export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
   "claude-opus-5-6",
   "claude-sonnet-5-6",
@@ -48,7 +48,7 @@ export function formatProviderKeyLabel(provider: CouncilProviderKey): string {
 
 export function formatMissingKeyMessage(member: CouncilMemberDef): string {
   if (member.id === "claude") {
-    return "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys.";
+    return "Claude API key needed in Supabase Secrets or run via Local Bridge.";
   }
   if (member.id === "nvidia") {
     return "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys.";
@@ -180,7 +180,7 @@ export function isCouncilFounderUser(
     | undefined,
 ): boolean {
   if (!user) return false;
-  const verified = Boolean(user.email_confirmed_at || user.confirmed_at);
+  const verified = Boolean(user.email_confirmed_at);
   return isCouncilFounderEmail(user.email, verified);
 }
 
@@ -317,7 +317,7 @@ export type CouncilMemberStatus = {
   providerId: string | null;
   model: string | null;
   reason: "ready" | "missing_key";
-  source?: "byok" | "secret" | "none";
+  source?: "byok" | "secret" | "edge" | "none";
   execMode?: AntigravityExecMode;
   connectorCount?: number;
 };
@@ -481,7 +481,7 @@ export const AI_COUNCIL_COPY = {
       critic: "Critic",
       builder: "Builder",
     },
-    claudeSecretNeeded: "ANTHROPIC_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
+    claudeSecretNeeded: "Claude API key needed in Supabase Secrets or run via Local Bridge",
     nvidiaSecretNeeded: "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
     antigravityDirect: "Direct model",
     antigravityBridge: "Local Bridge",
@@ -564,7 +564,7 @@ export const AI_COUNCIL_COPY = {
       builder: "Гүйцэтгэгч",
     },
     claudeSecretNeeded:
-      "ANTHROPIC_API_KEY-г Cloudflare Pages Secrets эсвэл BYOK API Keys-д нэмнэ үү",
+      "Claude-ийн API түлхүүрийг Supabase Secrets-д нэмэх эсвэл Local Bridge ашиглана уу",
     nvidiaSecretNeeded: "NVIDIA_API_KEY-г Cloudflare Pages Secrets эсвэл BYOK API Keys-д нэмнэ үү",
     antigravityDirect: "Шууд загвар",
     antigravityBridge: "Local Bridge",
@@ -645,7 +645,7 @@ export const AI_COUNCIL_COPY = {
       critic: "비평가",
       builder: "빌더",
     },
-    claudeSecretNeeded: "Cloudflare Pages Secrets 또는 BYOK API Keys에 ANTHROPIC_API_KEY를 추가하세요",
+    claudeSecretNeeded: "Supabase Secrets에 Claude API 키를 추가하거나 Local Bridge를 사용하세요",
     nvidiaSecretNeeded: "Cloudflare Pages Secrets 또는 BYOK API Keys에 NVIDIA_API_KEY를 추가하세요",
     antigravityDirect: "직접 모델",
     antigravityBridge: "로컬 브리지",

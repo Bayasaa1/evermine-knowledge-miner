@@ -2596,6 +2596,8 @@ export type Database = {
         Returns: boolean
       }
       is_banned: { Args: { _user_id: string }; Returns: boolean }
+      claim_council_task: { Args: never; Returns: string | null }
+      is_council_founder: { Args: never; Returns: boolean }
       is_mutual: { Args: { _a: string; _b: string }; Returns: boolean }
       is_room_admin: {
         Args: { _room: string; _user: string }

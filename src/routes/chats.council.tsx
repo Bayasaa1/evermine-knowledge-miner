@@ -9,7 +9,6 @@ import {
   GitBranch,
   KeyRound,
   Loader2,
-  LogIn,
   MessageSquare,
   Play,
   Plus,
@@ -42,7 +41,6 @@ import {
   getCouncilMember,
   isCouncilFounderUser,
   type AntigravityExecMode,
-  type CouncilActionPlan,
   type CouncilMemberId,
   type CouncilMemberStatus,
   type CouncilMode,
@@ -89,6 +87,8 @@ function AiCouncilPage() {
       source: "none",
     })),
   );
+  const [rounds, setRounds] = useState(2);
+  const [claudeEdgeMissing, setClaudeEdgeMissing] = useState(false);
   const [claudeModel, setClaudeModel] = useState<string>(COUNCIL_DEFAULT_CLAUDE_MODEL);
   const [geminiModel, setGeminiModel] = useState<string>(COUNCIL_GEMINI_FALLBACK_OPTIONS[0]);
   const [antigravityModel, setAntigravityModel] = useState<string>(
@@ -156,6 +156,15 @@ function AiCouncilPage() {
     }
   }, [userId, isFounder]);
 
+  const watching = tasks.some((task) => task.status === "queued" || task.status === "running");
+  useEffect(() => {
+    if (!watching || !isFounder) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadTasks();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [watching, isFounder, loadTasks]);
+
   const loadWorkspace = useCallback(async () => {
     if (authLoading) return;
     if (!userId || !isFounder) {
@@ -189,6 +198,7 @@ function AiCouncilPage() {
         messages?: CouncilStoredMessage[];
         members?: CouncilMemberStatus[];
         claudeDefaultModel?: string;
+        claudeEdgeMissing?: boolean;
         geminiDefaultModel?: string;
         antigravityDefaultModel?: string;
         geminiModelOptions?: string[];
@@ -226,6 +236,7 @@ function AiCouncilPage() {
       }
       setHistoryUnavailable(Boolean(data.historyUnavailable));
       if (!data.historyUnavailable) setMessages(data.messages);
+      setClaudeEdgeMissing(data.claudeEdgeMissing === true);
       if (data.claudeDefaultModel) setClaudeModel(data.claudeDefaultModel);
       if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
       if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
@@ -326,6 +337,7 @@ function AiCouncilPage() {
           action: "send",
           message: text,
           mode,
+          maxRounds: rounds,
           selectedMembers,
           selectedMindIds,
           claudeModel,
@@ -345,6 +357,7 @@ function AiCouncilPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status} · REQUEST_ERROR`);
       if (data.messages?.length) {
         setMessages((prev) => [...prev, ...data.messages!]);
+        if (data.messages.some((message) => message.meta?.actionPlan)) void loadTasks();
       }
       if (data.members?.length) setMembers(data.members);
       if (typeof data.usage?.totalTokens === "number") {
@@ -358,8 +371,18 @@ function AiCouncilPage() {
     }
   };
 
-  const approveActionPlan = async (msgId: string, plan: CouncilActionPlan) => {
-    if (approvingId) return;
+  const pending = (id: string) =>
+    tasks.find((task) => task.id === id && task.status === "pending_approval");
+  const approveActionPlan = async (msgId: string) => {
+    const task = pending(msgId);
+    if (
+      approvingId ||
+      !task ||
+      !window.confirm(
+        [t.approveAndRun + " · " + COUNCIL_LOCKED_BRANCH, task.taskPrompt].join("\n\n"),
+      )
+    )
+      return;
     setApprovingId(msgId);
     try {
       const res = await apiFetch("/api/council-tasks", {
@@ -367,9 +390,7 @@ function AiCouncilPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "approve_and_queue",
-          title: plan.title,
-          taskPrompt: plan.taskPrompt,
-          debateSummary: plan.debateSummary,
+          taskId: msgId,
           targetBranch: COUNCIL_LOCKED_BRANCH,
         }),
       });
@@ -439,6 +460,7 @@ function AiCouncilPage() {
       if (!res.ok) throw new Error(`HTTP ${res.status} · REQUEST_ERROR`);
       if (data.messages?.length) {
         setMessages((prev) => [...prev, ...data.messages!]);
+        if (data.messages.some((message) => message.meta?.actionPlan)) void loadTasks();
       }
       if (typeof data.usage?.totalTokens === "number") {
         setLastRoundTokens(data.usage.totalTokens);
@@ -463,30 +485,19 @@ function AiCouncilPage() {
     }
   };
 
-  if (!authLoading && !isAuthenticated) {
+  if (authLoading)
     return (
-      <div className="mx-auto flex min-h-screen supports-[height:100dvh]:min-h-[100dvh] max-w-lg flex-col items-center justify-center gap-4 px-4 text-center">
-        <Users className="h-10 w-10 text-primary" />
-        <h1 className="text-lg font-semibold text-foreground">{t.title}</h1>
-        <p className="text-sm text-muted-foreground">{t.signIn}</p>
-        <Link
-          to="/auth"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
-        >
-          <LogIn className="h-4 w-4" />
-          {t.signIn}
-        </Link>
+      <div role="status" className="p-6">
+        {t.loading}
       </div>
     );
-  }
-
-  if (!authLoading && isAuthenticated && !isFounder) {
+  if (!isAuthenticated || !isFounder) {
     return (
       <div className="mx-auto flex min-h-screen supports-[height:100dvh]:min-h-[100dvh] max-w-lg flex-col items-center justify-center gap-4 px-4 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15 text-destructive">
           <ShieldAlert className="h-6 w-6" />
         </div>
-        <h1 className="text-lg font-semibold text-foreground">{t.founderOnlyTitle}</h1>
+        <h1 className="text-lg font-semibold text-foreground">403 · {t.founderOnlyTitle}</h1>
         <p className="text-sm text-muted-foreground">{t.founderOnlyBody}</p>
         <Link
           to="/chats"
@@ -504,9 +515,12 @@ function AiCouncilPage() {
   const nvidiaStatus = members.find((m) => m.id === "nvidia");
   const showMissingKeyBanner =
     hasLoadedWorkspace &&
-    ((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready));
+    ((claudeStatus && (!claudeStatus.ready || claudeEdgeMissing)) ||
+      (nvidiaStatus && !nvidiaStatus.ready));
 
-  const planMessage = [...messages].reverse().find((msg) => msg.meta?.actionPlan);
+  const planMessage = [...messages]
+    .reverse()
+    .find((msg) => msg.meta?.actionPlan && pending(msg.id));
   const panel =
     "absolute inset-y-0 z-30 min-h-0 min-w-0 max-w-[90%] overflow-y-auto overflow-x-hidden overscroll-y-contain bg-muted px-3 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 xl:static xl:block xl:shrink-0 [overflow-wrap:anywhere]";
   return (
@@ -602,11 +616,22 @@ function AiCouncilPage() {
             );
           })}
         </div>
+        {hasLoadedWorkspace && claudeStatus?.ready && (
+          <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-1 text-[11px]">
+            Claude ·{" "}
+            {claudeStatus.source === "edge"
+              ? "Supabase Secrets"
+              : claudeStatus.source === "byok"
+                ? "BYOK"
+                : "Pages Secrets"}
+          </span>
+        )}
         {showMissingKeyBanner && (
           <div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
-            {claudeStatus && !claudeStatus.ready && (
+            {claudeStatus && (!claudeStatus.ready || claudeEdgeMissing) && (
               <span className="flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                {claudeStatus.ready ? "Edge · " : ""}
                 {t.claudeSecretNeeded}
               </span>
             )}
@@ -639,6 +664,22 @@ function AiCouncilPage() {
               </button>
             ))}
           </div>
+          {mode === "debate" && (
+            <label className="inline-flex items-center gap-1 text-xs">
+              {lang === "mn" ? "Үе" : lang === "ko" ? "라운드" : "Rounds"}
+              <select
+                value={rounds}
+                onChange={(e) => setRounds(Number(e.target.value))}
+                className="min-h-9 rounded-lg border bg-background px-2 text-base"
+              >
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
             onClick={() => setAntigravityMode((prev) => (prev === "direct" ? "bridge" : "direct"))}
@@ -871,7 +912,7 @@ function AiCouncilPage() {
                         </div>
                       )}
 
-                      {actionPlan && (
+                      {actionPlan && pending(msg.id) && (
                         <div className="mt-2 space-y-2 rounded-xl border border-primary/35 bg-primary/5 p-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="min-w-0">
@@ -885,7 +926,7 @@ function AiCouncilPage() {
                               type="button"
                               size="sm"
                               disabled={approvingId === msg.id}
-                              onClick={() => void approveActionPlan(msg.id, actionPlan)}
+                              onClick={() => void approveActionPlan(msg.id)}
                               className="min-h-[38px] gap-1.5 text-xs"
                             >
                               {approvingId === msg.id ? (
@@ -995,7 +1036,7 @@ function AiCouncilPage() {
             <Button
               size="sm"
               disabled={!!approvingId}
-              onClick={() => void approveActionPlan(planMessage.id, planMessage.meta!.actionPlan!)}
+              onClick={() => void approveActionPlan(planMessage.id)}
             >
               {t.approveAndRun}
             </Button>
@@ -1083,6 +1124,19 @@ function AiCouncilPage() {
                         </pre>
                       </details>
                     )}
+                    {task.status === "pending_approval" && (
+                      <details className="text-xs">
+                        <summary>{t.actionPlanTitle}</summary>
+                        <p className="my-2 whitespace-pre-wrap">{task.taskPrompt}</p>
+                        <Button
+                          size="sm"
+                          disabled={!!approvingId}
+                          onClick={() => void approveActionPlan(task.id)}
+                        >
+                          {t.approveAndRun}
+                        </Button>
+                      </details>
+                    )}
                     {(task.status === "pending_approval" || task.status === "queued") && (
                       <div className="flex justify-end">
                         <Button
@@ -1154,7 +1208,13 @@ function AiCouncilPage() {
                 aria-label="Claude model"
                 className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
               >
-                {COUNCIL_CLAUDE_MODEL_OPTIONS.map((model) => (
+                {[
+                  ...new Set(
+                    claudeStatus?.source === "edge"
+                      ? [claudeStatus.model!, "claude-sonnet-4-6", "claude-opus-4-6"]
+                      : [claudeModel, ...COUNCIL_CLAUDE_MODEL_OPTIONS],
+                  ),
+                ].map((model) => (
                   <option key={model} value={model}>
                     {model}
                   </option>

@@ -1,1 +1,4 @@
 project_id = "mkkrcfiyckjgxqfuexqu"
+
+[functions.council-claude]
+verify_jwt = true

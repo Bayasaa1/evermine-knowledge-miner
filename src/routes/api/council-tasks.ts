@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { guardApi } from "@/lib/api-guard.server";
-import { assertCouncilFounder } from "@/lib/ai-council.server";
+import { assertCouncilFounder, councilRequest } from "@/lib/ai-council.server";
 import {
   CouncilTaskError,
   isMissingCouncilTasksTable,
@@ -18,7 +18,13 @@ export const Route = createFileRoute("/api/council-tasks")({
         const denied = await assertCouncilFounder(request, auth.userId);
         if (denied) return denied;
         try {
-          return Response.json({ tasks: await listCouncilTasks(auth.userId), schemaReady: true });
+          return Response.json(
+            {
+              tasks: await listCouncilTasks(auth.userId, 25, councilRequest(request).db),
+              schemaReady: true,
+            },
+            { headers: { "Cache-Control": "private, no-store" } },
+          );
         } catch (err) {
           if (isMissingCouncilTasksTable(err)) {
             return Response.json({
@@ -27,8 +33,7 @@ export const Route = createFileRoute("/api/council-tasks")({
               error: "Migration 0083_founder_council_tasks.sql has not been applied yet.",
             });
           }
-          const msg = err instanceof Error ? err.message : "Failed to load council tasks.";
-          return Response.json({ error: msg }, { status: 500 });
+          return Response.json({ error: "Council request failed." }, { status: 500 });
         }
       },
       POST: async ({ request }) => {
@@ -43,7 +48,10 @@ export const Route = createFileRoute("/api/council-tasks")({
           return Response.json({ error: "Invalid JSON body" }, { status: 400 });
         }
         try {
-          const task = await mutateCouncilTask(auth.userId, body);
+          if (body?.action !== "approve_and_queue" && body?.action !== "cancel") {
+            throw new CouncilTaskError("Choose an existing task to approve or cancel.");
+          }
+          const task = await mutateCouncilTask(auth.userId, body, councilRequest(request).db);
           return Response.json({ task }, { status: 201 });
         } catch (err) {
           if (err instanceof CouncilTaskError) {
@@ -58,8 +66,7 @@ export const Route = createFileRoute("/api/council-tasks")({
               { status: 503 },
             );
           }
-          const msg = err instanceof Error ? err.message : "Failed to update council task.";
-          return Response.json({ error: msg }, { status: 500 });
+          return Response.json({ error: "Council request failed." }, { status: 500 });
         }
       },
     },

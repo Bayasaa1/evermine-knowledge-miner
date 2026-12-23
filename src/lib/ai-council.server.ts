@@ -61,16 +61,23 @@ export async function assertCouncilFounder(
     return Response.json({ error: "Founder access required." }, { status: 403 });
   }
   try {
-    const result = verifyUser ? null : await requestClient(token).auth.getUser(token);
+    const db = verifyUser ? null : requestClient(token);
+    const result = await db?.auth.getUser(token);
     if (result?.error && (!result.error.status || result.error.status >= 500)) {
       return Response.json({ error: "FOUNDER_UNAVAILABLE" }, { status: 503 });
     }
     const user = verifyUser ? await verifyUser(token) : result?.data.user;
-    if (!user || (user.id && user.id !== userId) || !isCouncilFounderUser(user)) {
+    if (!user || user.id !== userId || !isCouncilFounderUser(user)) {
       return Response.json(
         { error: "403 Forbidden: Council Command Center is restricted to the founder." },
         { status: 403 },
       );
+    }
+    if (db) {
+      const { data, error } = await db.rpc("is_council_founder");
+      if (error)
+        return Response.json({ error: "Founder verification unavailable." }, { status: 503 });
+      if (data !== true) return Response.json({ error: "Forbidden" }, { status: 403 });
     }
     return null;
   } catch {
@@ -90,8 +97,9 @@ export function resolveFounderClaudeSecret(env?: Record<string, string | undefin
   const apiKey = readSecret("ANTHROPIC_API_KEY", env);
   if (!apiKey) return null;
   const model =
-    sanitizeModelId(readSecret("CLAUDE_COUNCIL_MODEL", env) || readSecret("ANTHROPIC_MODEL", env)) ??
-    COUNCIL_DEFAULT_CLAUDE_MODEL;
+    sanitizeModelId(
+      readSecret("CLAUDE_COUNCIL_MODEL", env) || readSecret("ANTHROPIC_MODEL", env),
+    ) ?? COUNCIL_DEFAULT_CLAUDE_MODEL;
   return { apiKey, model };
 }
 
@@ -102,8 +110,7 @@ export function resolveFounderNvidiaSecret(env?: Record<string, string | undefin
 } | null {
   const apiKey = readSecret("NVIDIA_API_KEY", env);
   if (!apiKey) return null;
-  const model =
-    sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? COUNCIL_DEFAULT_NVIDIA_MODEL;
+  const model = sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? COUNCIL_DEFAULT_NVIDIA_MODEL;
   return { apiKey, model, endpoint: DEFAULT_NVIDIA_ENDPOINT };
 }
 
@@ -123,6 +130,15 @@ export class CouncilError extends Error {
 
 export type CouncilDeps = {
   db?: Db;
+  edgeClaude?: {
+    status: () => Promise<string | null>;
+    generate: (input: {
+      model: string | null;
+      system: string;
+      messages: RoleTextMessage[];
+      maxTokens: number;
+    }) => Promise<RoleTextRun>;
+  };
   listUserAssistantProviders?: typeof listUserAssistantProviders;
   attachedMindChoices?: (userId: string) => Promise<AssistantMindChoice[]>;
   loadSelectedMindsContext?: typeof loadSelectedMindsContext;
@@ -134,6 +150,41 @@ export type CouncilDeps = {
   listGeminiModels?: (apiKey: string) => Promise<string[]>;
   countUserConnectors?: (userId: string) => Promise<number>;
 };
+
+// Session-scoped data access, including the Edge call. No provider key
+// crosses between Supabase and Pages on this path.
+export function councilRequest(request: Request): CouncilDeps & { db: Db } {
+  const db = requestClient(request.headers.get("authorization")!.slice(7).trim());
+  return {
+    db,
+    edgeClaude: {
+      async status() {
+        const { data, error } = await db.functions.invoke("council-claude", {
+          body: { action: "status" },
+          signal: AbortSignal.timeout(3500),
+        });
+        if (error || typeof data?.ready !== "boolean") return null;
+        return data.ready ? sanitizeModelId(data.model) : "";
+      },
+      async generate(input) {
+        const { data, error } = await db.functions.invoke("council-claude", {
+          body: { action: "generate", ...input },
+          signal: AbortSignal.timeout(43000),
+        });
+        if (error || !data?.text)
+          throw new CouncilError(
+            "Claude is unavailable. Check Supabase Secrets and model access.",
+            503,
+          );
+        return data as RoleTextRun;
+      },
+    },
+  };
+}
+
+async function edgeModel(deps: CouncilDeps) {
+  return deps.edgeClaude?.status().catch(() => null) ?? null;
+}
 
 const DB_FIELDS = "id,role,body,lang,created_at";
 const MAX_TURN_TOKENS = 700;
@@ -174,10 +225,13 @@ async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
-      headers: { "x-goog-api-key": apiKey },
-      signal: controller.signal,
-    });
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
+      {
+        headers: { "x-goog-api-key": apiKey },
+        signal: controller.signal,
+      },
+    );
     if (!res.ok) return cached?.models ?? [];
     const data = (await res.json()) as {
       models?: { name?: string; supportedGenerationMethods?: string[] }[];
@@ -230,7 +284,9 @@ async function resolveAvailableGeminiModels(
   }
   if (deps.resolveProviderKey || deps.generateOnce) return [];
   try {
-    const resolved = await resolveUserAiKey(userId, "assistant", [], { providerId: gemProvider.id });
+    const resolved = await resolveUserAiKey(userId, "assistant", [], {
+      providerId: gemProvider.id,
+    });
     return await fetchGeminiTextModels(resolved.apiKey);
   } catch {
     return [];
@@ -242,6 +298,7 @@ function buildMemberStatuses(
   env?: Record<string, string | undefined>,
   availableGeminiModels: string[] = [],
   connectorCount = 0,
+  edge: string | null = null,
 ): CouncilMemberStatus[] {
   const claudeSecret = resolveFounderClaudeSecret(env);
   const nvidiaSecret = resolveFounderNvidiaSecret(env);
@@ -249,6 +306,19 @@ function buildMemberStatuses(
   const gemDefaults = pickDefaultCouncilModels(availableGeminiModels, gemMatch?.model ?? null);
 
   return COUNCIL_MEMBERS.map((member) => {
+    if (member.id === "claude" && edge) {
+      return {
+        id: member.id,
+        label: member.label,
+        handle: member.handle,
+        requiredProvider: "anthropic",
+        ready: true,
+        providerId: "edge:anthropic",
+        model: edge,
+        reason: "ready",
+        source: "edge",
+      };
+    }
     const match = providers.find((p) => p.provider === member.requiredProvider);
     if (match) {
       const model =
@@ -267,9 +337,7 @@ function buildMemberStatuses(
         model,
         reason: "ready",
         source: "byok",
-        ...(member.id === "antigravity"
-          ? { execMode: "direct" as const, connectorCount }
-          : {}),
+        ...(member.id === "antigravity" ? { execMode: "direct" as const, connectorCount } : {}),
       };
     }
     if (member.requiredProvider === "anthropic" && claudeSecret) {
@@ -308,9 +376,7 @@ function buildMemberStatuses(
       model: null,
       reason: "missing_key",
       source: "none",
-      ...(member.id === "antigravity"
-        ? { execMode: "bridge" as const, connectorCount }
-        : {}),
+      ...(member.id === "antigravity" ? { execMode: "bridge" as const, connectorCount } : {}),
     };
   });
 }
@@ -322,7 +388,8 @@ function hydrateRow(row: {
   lang: string;
   created_at: string;
 }): CouncilStoredMessage {
-  const decoded = decodeCouncilMessage(row.body);
+  const decoded =
+    row.role === "agent" ? decodeCouncilMessage(row.body) : { meta: null, text: row.body };
   return {
     id: row.id,
     role: row.role === "agent" ? "agent" : "user",
@@ -343,7 +410,9 @@ async function loadHistory(db: Db, userId: string, limit = 60): Promise<CouncilS
     .order("created_at", { ascending: false })
     .limit(limit)
     .throwOnError();
-  return ((data ?? []) as { id: string; role: string; body: string; lang: string; created_at: string }[])
+  return (
+    (data ?? []) as { id: string; role: string; body: string; lang: string; created_at: string }[]
+  )
     .reverse()
     .map(hydrateRow);
 }
@@ -351,22 +420,39 @@ async function loadHistory(db: Db, userId: string, limit = 60): Promise<CouncilS
 export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {}) {
   const db = await database(deps);
   // Read only Council metadata. Never fetch key material or resolve custom endpoints on GET.
-  const [providers, messages, owned, connectorCount] = await Promise.all([
+  const [providers, messages, owned, connectorCount, edge] = await Promise.all([
     runWithTimeout(6800, async () => {
       if (deps.listUserAssistantProviders) return deps.listUserAssistantProviders(userId);
-      const { data, error } = await readWithDeadline(signal => db.from("user_ai_keys")
-        .select("id,provider,model").eq("user_id", userId).eq("enabled", true)
-        .in("provider", COUNCIL_MEMBERS.map(m => m.requiredProvider))
-        .order("rank", { ascending: true }).order("updated_at", { ascending: false })
-        .abortSignal(signal).retry(false), 3100);
+      const { data, error } = await readWithDeadline(
+        (signal) =>
+          db
+            .from("user_ai_keys")
+            .select("id,provider,model")
+            .eq("user_id", userId)
+            .eq("enabled", true)
+            .in(
+              "provider",
+              COUNCIL_MEMBERS.map((m) => m.requiredProvider),
+            )
+            .order("rank", { ascending: true })
+            .order("updated_at", { ascending: false })
+            .abortSignal(signal)
+            .retry(false),
+        3100,
+      );
       if (error) throw new CouncilError("PROVIDERS_UNAVAILABLE", 503);
-      return (data ?? []).map(row => ({ ...row, model: sanitizeModelId(row.model) }));
+      return (data ?? []).map((row) => ({ ...row, model: sanitizeModelId(row.model) }));
     }),
     runWithTimeout(1200, () => loadHistory(db, userId, 60)).catch(() => null),
-    runWithTimeout(1200, () => (deps.attachedMindChoices ?? attachedMindChoices)(userId))
-      .catch(() => [] as AssistantMindChoice[]),
-    runWithTimeout(1200, () => deps.countUserConnectors
-      ? deps.countUserConnectors(userId) : loadEnabledConnectorCount(db, userId)).catch(() => 0),
+    runWithTimeout(1200, () => (deps.attachedMindChoices ?? attachedMindChoices)(userId)).catch(
+      () => [] as AssistantMindChoice[],
+    ),
+    runWithTimeout(1200, () =>
+      deps.countUserConnectors
+        ? deps.countUserConnectors(userId)
+        : loadEnabledConnectorCount(db, userId),
+    ).catch(() => 0),
+    edgeModel(deps),
   ]);
   // Live discovery belongs to generation, never to initial readiness.
   const availableGeminiModels: string[] = [];
@@ -382,7 +468,13 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
       kind: "builtin" as const,
     })),
   ];
-  const members = buildMemberStatuses(providers, deps.env, availableGeminiModels, connectorCount);
+  const members = buildMemberStatuses(
+    providers,
+    deps.env,
+    availableGeminiModels,
+    connectorCount,
+    edge,
+  );
   const geminiModelOptions = availableGeminiModels.length
     ? gemDefaults.options
     : [...new Set([gemDefaults.gemini, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
@@ -394,6 +486,7 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     historyUnavailable: messages === null,
     members,
     connectorCount,
+    claudeEdgeMissing: edge === "",
     claudeConfigured: Boolean(members.find((m) => m.id === "claude")?.ready),
     nvidiaConfigured: Boolean(members.find((m) => m.id === "nvidia")?.ready),
     claudeDefaultModel:
@@ -423,7 +516,10 @@ export async function runWithTimeout<T>(ms: number, task: () => Promise<T>): Pro
     return await Promise.race([
       task(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new CouncilTimeout(`Timed out after ${Math.round(ms / 1000)}s`)), ms);
+        timer = setTimeout(
+          () => reject(new CouncilTimeout(`Timed out after ${Math.round(ms / 1000)}s`)),
+          ms,
+        );
       }),
     ]);
   } finally {
@@ -469,10 +565,11 @@ async function invokeCouncilMember(opts: {
     const title = opts.prompt.replace(/\s+/g, " ").trim().slice(0, 96) || "Antigravity Bridge Task";
     const actionPlan: CouncilActionPlan = {
       title,
-      taskPrompt: `Target branch: ${COUNCIL_LOCKED_BRANCH}\nExecuted via Antigravity Bridge / council_tasks.\n\nFounder Request:\n${opts.prompt}`.slice(
-        0,
-        4000,
-      ),
+      taskPrompt:
+        `Target branch: ${COUNCIL_LOCKED_BRANCH}\nExecuted via Antigravity Bridge / council_tasks.\n\nFounder Request:\n${opts.prompt}`.slice(
+          0,
+          4000,
+        ),
       debateSummary: `Routed directly via Antigravity Local Bridge mode (${opts.connectorCount ?? 0} enabled external connectors, 11 built-in evermind.* tools available via /chats/assistant).`,
       targetBranch: COUNCIL_LOCKED_BRANCH,
     };
@@ -485,7 +582,7 @@ async function invokeCouncilMember(opts: {
         actionPlan,
         prompt: opts.prompt,
       },
-      text: `Queued as an approval-gated **Antigravity Local Bridge** proposal on \`${COUNCIL_LOCKED_BRANCH}\`.\n\n- Click **Approve & Run** below to enqueue it into \`council_tasks\` for \`scripts/council-bridge.ts\`.\n- Or run Mind-grounded tools (**11 built-in \`evermind.*\` tools** + **${opts.connectorCount ?? 0} external connector(s)**) in **Agent Runner** (\`/chats/assistant\`).`,
+      text: `Prepared an approval-gated **Antigravity Local Bridge** proposal on \`${COUNCIL_LOCKED_BRANCH}\`.\n\n- Click **Approve & Run** below to enqueue it into \`council_tasks\` for \`scripts/council-bridge.ts\`.\n- Or run Mind-grounded tools (**11 built-in \`evermind.*\` tools** + **${opts.connectorCount ?? 0} external connector(s)**) in **Agent Runner** (\`/chats/assistant\`).`,
     };
   }
 
@@ -575,19 +672,31 @@ async function invokeCouncilMember(opts: {
 
   const baseMaxTokens = opts.isSynthesis ? MAX_SYNTHESIS_TOKENS : MAX_TURN_TOKENS;
   // NVIDIA Nemotron reasoning models spend hundreds of hidden reasoning tokens before emitting text.
-  const maxTokens = def.requiredProvider === "nvidia" ? Math.max(baseMaxTokens, 1600) : baseMaxTokens;
+  const maxTokens =
+    def.requiredProvider === "nvidia" ? Math.max(baseMaxTokens, 1600) : baseMaxTokens;
 
   try {
-    const resolved = await resolveKey(opts.userId, opts.member.providerId);
+    const viaEdge = opts.member.providerId === "edge:anthropic";
+    const resolved: ResolvedUserKey = viaEdge
+      ? {
+          id: "edge:anthropic",
+          provider: "anthropic",
+          model: opts.member.model,
+          apiKey: "",
+          tail: "",
+          endpoint: null,
+          autoFallback: false,
+        }
+      : await resolveKey(opts.userId, opts.member.providerId);
     const requestedModel =
       def.requiredProvider === "anthropic"
         ? sanitizeModelId(opts.claudeModelOverride)
         : opts.member.id === "gemini"
-          ? sanitizeModelId(opts.geminiModelOverride) ?? sanitizeModelId(opts.member.model)
+          ? (sanitizeModelId(opts.geminiModelOverride) ?? sanitizeModelId(opts.member.model))
           : opts.member.id === "antigravity"
-            ? sanitizeModelId(opts.antigravityModelOverride) ?? sanitizeModelId(opts.member.model)
+            ? (sanitizeModelId(opts.antigravityModelOverride) ?? sanitizeModelId(opts.member.model))
             : def.requiredProvider === "nvidia"
-              ? sanitizeModelId(opts.nvidiaModelOverride) ?? sanitizeModelId(opts.member.model)
+              ? (sanitizeModelId(opts.nvidiaModelOverride) ?? sanitizeModelId(opts.member.model))
               : null;
 
     const candidates: (string | null)[] =
@@ -603,25 +712,33 @@ async function invokeCouncilMember(opts: {
               ].filter((m): m is string => Boolean(m)),
             ),
           ]
-        : [requestedModel];
+        : def.requiredProvider === "anthropic" && !viaEdge
+          ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
+          : [requestedModel];
 
     let run: RoleTextRun | null = null;
     let lastErr: unknown = null;
     for (let i = 0; i < candidates.length; i += 1) {
       const modelOverride = candidates[i] ?? null;
       try {
+        const messages: RoleTextMessage[] = [
+          ...opts.priorTranscript,
+          { role: "user", content: opts.prompt },
+        ];
         run = await runWithTimeout(timeoutMs, () =>
-          generate({
-            resolved,
-            system,
-            prompt: opts.prompt,
-            messages: [...opts.priorTranscript, { role: "user", content: opts.prompt }],
-            maxTokens,
-            ...(modelOverride ? { modelOverride } : {}),
-            ...(def.requiredProvider === "anthropic"
-              ? { anthropicVersion: COUNCIL_ANTHROPIC_VERSION }
-              : {}),
-          }),
+          viaEdge
+            ? opts.deps.edgeClaude!.generate({ system, messages, maxTokens, model: modelOverride })
+            : generate({
+                resolved,
+                system,
+                prompt: opts.prompt,
+                messages,
+                maxTokens,
+                ...(modelOverride ? { modelOverride } : {}),
+                ...(def.requiredProvider === "anthropic"
+                  ? { anthropicVersion: COUNCIL_ANTHROPIC_VERSION }
+                  : {}),
+              }),
         );
         if (run.text?.trim()) break;
         lastErr = new Error("Empty model response");
@@ -634,9 +751,9 @@ async function invokeCouncilMember(opts: {
               ? Number((err as { httpStatus?: unknown }).httpStatus)
               : NaN;
         const canFallback =
-          def.requiredProvider === "gemini" &&
           i < candidates.length - 1 &&
-          (status === 404 || status === 429 || status === 500 || status === 502 || status === 503);
+          ((def.requiredProvider === "gemini" && [404, 429, 500, 502, 503].includes(status)) ||
+            (def.requiredProvider === "anthropic" && status === 404));
         if (!canFallback) throw err;
       }
     }
@@ -649,8 +766,7 @@ async function invokeCouncilMember(opts: {
         userId: opts.userId,
         role: "assistant",
         provider: resolved.provider,
-        keyId: resolved.id.startsWith("env:") ? null : resolved.id,
-        keyTail: resolved.tail,
+        keyId: viaEdge || resolved.id.startsWith("env:") ? null : resolved.id,
         model: run.model,
         subjectKind: "other",
         subjectLabel: `AI Council · ${def.label}`,
@@ -716,7 +832,8 @@ function buildDebateSequence(
   const pool = statuses.filter(
     (s) => s.ready && (!selectedMembers.length || selectedMembers.includes(s.id)),
   );
-  const fallbackPool = pool.length ? pool : statuses.filter((s) => s.ready);
+  if (!pool.length) throw new CouncilError("Select an available Council member for the debate.");
+  const fallbackPool = pool;
   const pick = (preferred: CouncilMemberId[], used: Set<string>) =>
     preferred
       .map((id) => fallbackPool.find((s) => s.id === id))
@@ -769,7 +886,7 @@ export async function sendCouncilMessage(
   const db = await database(deps);
   const loadMinds = deps.loadSelectedMindsContext ?? loadSelectedMindsContext;
 
-  const [providers, mindCtx, pastHistory, connectorCount] = await Promise.all([
+  const [providers, mindCtx, pastHistory, connectorCount, edge] = await Promise.all([
     (deps.listUserAssistantProviders ?? listUserAssistantProviders)(userId),
     loadMinds(userId, selectedMindIds, { db }, 12000, prompt).catch((err) => {
       if (err && typeof err === "object" && "status" in err && err.status === 403) {
@@ -781,10 +898,17 @@ export async function sendCouncilMessage(
     deps.countUserConnectors
       ? deps.countUserConnectors(userId)
       : loadEnabledConnectorCount(db, userId),
+    edgeModel(deps),
   ]);
 
   const availableGeminiModels = await resolveAvailableGeminiModels(userId, providers, deps);
-  const statuses = buildMemberStatuses(providers, deps.env, availableGeminiModels, connectorCount);
+  const statuses = buildMemberStatuses(
+    providers,
+    deps.env,
+    availableGeminiModels,
+    connectorCount,
+    edge,
+  );
   const claudeModelOverride = sanitizeModelId(input.claudeModel) ?? undefined;
   const geminiModelOverride = sanitizeModelId(input.geminiModel) ?? undefined;
   const antigravityModelOverride = sanitizeModelId(input.antigravityModel) ?? undefined;
@@ -793,9 +917,7 @@ export async function sendCouncilMessage(
     input.antigravityMode === "bridge" ? "bridge" : "direct";
   const explicitlyMentioned = parseCouncilMentions(prompt);
   const rawTargets =
-    action === "retry" &&
-    input.retryMemberId &&
-    COUNCIL_MEMBER_IDS.includes(input.retryMemberId)
+    action === "retry" && input.retryMemberId && COUNCIL_MEMBER_IDS.includes(input.retryMemberId)
       ? [input.retryMemberId]
       : mode === "debate"
         ? []
@@ -857,7 +979,10 @@ export async function sendCouncilMessage(
       MAX_DEBATE_ROUNDS,
       Math.max(1, Math.floor(Number.isFinite(input.maxRounds) ? (input.maxRounds ?? 1) : 1)),
     );
-    const sequence = buildDebateSequence(statuses, selectedMembers);
+    const sequence = buildDebateSequence(
+      statuses.filter((s) => s.id !== "antigravity" || antigravityMode !== "bridge"),
+      selectedMembers,
+    );
     const planSteps: { role: CouncilDebateRole; member: CouncilMemberStatus }[] = [];
     for (let r = 0; r < rounds; r += 1) {
       if (r === 0) {
@@ -867,7 +992,7 @@ export async function sendCouncilMessage(
         planSteps.push(sequence[1]!, sequence[2]!);
       }
     }
-    for (const step of planSteps) {
+    for (const [stepIndex, step] of planSteps.entries()) {
       const result = await invokeCouncilMember({
         userId,
         member: step.member,
@@ -888,17 +1013,23 @@ export async function sendCouncilMessage(
         deps,
       });
       result.meta.roundId = roundId;
-      if (step.role === "builder" && result.meta.status === "ok" && result.text) {
+      if (
+        stepIndex === planSteps.length - 1 &&
+        step.role === "builder" &&
+        result.meta.status === "ok" &&
+        result.text
+      ) {
         const debateSummary = roundReplies
           .map((r) => `${r.label}: ${r.text.slice(0, 420)}`)
           .join("\n\n")
           .slice(0, 2000);
         actionPlan = {
           title: extractActionPlanTitle(result.text, prompt),
-          taskPrompt: `${prompt}\n\nApproved Action Plan (branch: ${COUNCIL_LOCKED_BRANCH}):\n${result.text}`.slice(
-            0,
-            4000,
-          ),
+          taskPrompt:
+            `${prompt.slice(0, 1400)}\n\nAction Plan (branch: ${COUNCIL_LOCKED_BRANCH}):\n${result.text}`.slice(
+              0,
+              4000,
+            ),
           debateSummary,
           targetBranch: COUNCIL_LOCKED_BRANCH,
         };
@@ -906,7 +1037,10 @@ export async function sendCouncilMessage(
       }
       generatedResults.push(result);
       if (result.meta.status === "ok" && result.text) {
-        roundReplies.push({ label: `${step.role.toUpperCase()} (${step.member.label})`, text: result.text });
+        roundReplies.push({
+          label: `${step.role.toUpperCase()} (${step.member.label})`,
+          text: result.text,
+        });
       }
       rowsToInsert.push({
         user_id: userId,
@@ -1002,13 +1136,15 @@ export async function sendCouncilMessage(
     .select(DB_FIELDS)
     .throwOnError();
 
-  const savedMessages = ((saved ?? []) as {
-    id: string;
-    role: string;
-    body: string;
-    lang: string;
-    created_at: string;
-  }[]).map(hydrateRow);
+  const savedMessages = (
+    (saved ?? []) as {
+      id: string;
+      role: string;
+      body: string;
+      lang: string;
+      created_at: string;
+    }[]
+  ).map(hydrateRow);
 
   const totalInputTokens = generatedResults.reduce((s, r) => s + (r.meta.inputTokens ?? 0), 0);
   const totalOutputTokens = generatedResults.reduce((s, r) => s + (r.meta.outputTokens ?? 0), 0);

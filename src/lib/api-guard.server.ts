@@ -78,7 +78,12 @@ export async function guardApi(
   limit?: number,
 ): Promise<ApiUser | Response> {
   const user = await requireApiUser(request);
-  if (user instanceof Response) return user;
+  if (user instanceof Response) {
+    if (user.status === 401 && (scope === "ai-council" || scope === "council-tasks")) {
+      return jsonError("Forbidden", 403);
+    }
+    return user;
+  }
   const limited = rateLimit(scope, user.userId, limit);
   return limited ?? user;
 }
