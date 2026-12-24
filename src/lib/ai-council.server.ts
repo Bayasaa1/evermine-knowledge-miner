@@ -19,6 +19,7 @@ import {
   parseCouncilMentions,
   pickDefaultCouncilModels,
   rankGeminiCouncilModels,
+  rankNvidiaCouncilModels,
   resolveCouncilTargets,
   type AntigravityExecMode,
   type CouncilActionPlan,
@@ -147,6 +148,7 @@ export type CouncilDeps = {
   turnTimeoutMs?: number;
   env?: Record<string, string | undefined>;
   listGeminiModels?: (apiKey: string) => Promise<string[]>;
+  listNvidiaModels?: (apiKey: string) => Promise<string[]>;
   countUserConnectors?: (userId: string) => Promise<number>;
   loadLiveTelemetry?: (userId: string, members: CouncilMemberStatus[]) => Promise<string>;
 };
@@ -206,7 +208,10 @@ const PERSONA_PROMPTS: Record<CouncilMemberId, string> = {
 };
 
 const GEMINI_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
+const NVIDIA_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
 const GEMINI_CATALOG_TTL_MS = 10 * 60_000;
+const EXCLUDED_NVIDIA_MODEL_RE =
+  /(embed|rerank|guard|safety|retriever|whisper|speech|audio|image|decision|parse)/i;
 
 function keyCacheId(apiKey: string): string {
   // Non-secret fingerprint so raw API keys never sit as map keys.
@@ -218,9 +223,78 @@ function keyCacheId(apiKey: string): string {
   return `${(h >>> 0).toString(36)}:${apiKey.length}:${apiKey.slice(-4)}`;
 }
 
-const GEMINI_COUNCIL_ATTEMPT_TIMEOUT_MS = 12_000;
-const GEMINI_COUNCIL_TOTAL_BUDGET_MS = 25_000;
-const GEMINI_FALLBACK_STATUSES = new Set([400, 404, 408, 429, 500, 502, 503, 504]);
+const PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS = 12_000;
+const PROVIDER_FALLBACK_TOTAL_BUDGET_MS = 25_000;
+const PROVIDER_FALLBACK_STATUSES = new Set([400, 404, 408, 429, 500, 502, 503, 504]);
+
+async function fetchNvidiaTextModels(apiKey: string): Promise<string[]> {
+  const cacheKey = keyCacheId(apiKey);
+  const cached = NVIDIA_CATALOG_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.at < GEMINI_CATALOG_TTL_MS) return cached.models;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch("https://integrate.api.nvidia.com/v1/models", {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      redirect: "manual",
+      signal: controller.signal,
+    });
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return cached?.models ?? [];
+    }
+    if (!res.ok) return cached?.models ?? [];
+    const data = (await res.json()) as { data?: { id?: string }[] };
+    const names = (data.data ?? [])
+      .map((m) => (typeof m.id === "string" ? m.id.trim() : ""))
+      .filter((id) => id.includes("/") && !EXCLUDED_NVIDIA_MODEL_RE.test(id));
+    const ranked = rankNvidiaCouncilModels(names);
+    NVIDIA_CATALOG_CACHE.set(cacheKey, { models: ranked, at: Date.now() });
+    return ranked;
+  } catch {
+    return cached?.models ?? [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveAvailableNvidiaModels(
+  userId: string,
+  providers: Pick<ProviderRow, "id" | "provider" | "model">[],
+  deps: CouncilDeps,
+): Promise<string[]> {
+  const nvProvider = providers.find((p) => p.provider === "nvidia");
+  if (!nvProvider && !deps.env?.["NVIDIA_API_KEY"]?.trim()) return [];
+  if (deps.listNvidiaModels) {
+    try {
+      const apiKey = nvProvider
+        ? (
+            deps.resolveProviderKey
+              ? await deps.resolveProviderKey(userId, nvProvider.id)
+              : await resolveUserAiKey(userId, "assistant", [], { providerId: nvProvider.id })
+          ).apiKey
+        : (resolveFounderNvidiaSecret(deps.env)?.apiKey ?? "");
+      if (!apiKey) return [];
+      return rankNvidiaCouncilModels(
+        (await deps.listNvidiaModels(apiKey)).filter(
+          (id) => id.includes("/") && !EXCLUDED_NVIDIA_MODEL_RE.test(id),
+        ),
+      );
+    } catch {
+      return [];
+    }
+  }
+  if (deps.resolveProviderKey || deps.generateOnce) return [];
+  try {
+    const apiKey = nvProvider
+      ? (await resolveUserAiKey(userId, "assistant", [], { providerId: nvProvider.id })).apiKey
+      : (resolveFounderNvidiaSecret(deps.env)?.apiKey ?? "");
+    if (!apiKey) return [];
+    return await fetchNvidiaTextModels(apiKey);
+  } catch {
+    return [];
+  }
+}
 
 async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
   const cacheKey = keyCacheId(apiKey);
@@ -275,7 +349,7 @@ async function loadEnabledConnectorCount(db: Db, userId: string): Promise<number
 
 async function resolveAvailableGeminiModels(
   userId: string,
-  providers: ProviderRow[],
+  providers: Pick<ProviderRow, "id" | "provider" | "model">[],
   deps: CouncilDeps,
 ): Promise<string[]> {
   const gemProvider = providers.find((p) => p.provider === "gemini");
@@ -570,8 +644,11 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     ).catch(() => 0),
     edgeModel(deps),
   ]);
-  // Live discovery belongs to generation, never to initial readiness.
-  const availableGeminiModels: string[] = [];
+  // Bounded, cache-backed live Gemini model discovery (2500ms cap) so the sidebar & dropdown
+  // immediately reflect flagship models (e.g. gemini-4-carbon / gemini-4-neon) without stalling load.
+  const availableGeminiModels = await runWithTimeout(2500, () =>
+    resolveAvailableGeminiModels(userId, providers, deps),
+  ).catch(() => [] as string[]);
   const gemDefaults = pickDefaultCouncilModels(
     availableGeminiModels,
     providers.find((p) => p.provider === "gemini")?.model ?? null,
@@ -670,6 +747,7 @@ async function invokeCouncilMember(opts: {
   nvidiaModelOverride?: string;
   antigravityMode?: AntigravityExecMode;
   availableGeminiModels?: string[];
+  availableNvidiaModels?: string[];
   connectorCount?: number;
   deps: CouncilDeps;
 }): Promise<{ meta: CouncilMessageMeta; text: string }> {
@@ -818,6 +896,7 @@ async function invokeCouncilMember(opts: {
               : null;
 
     const liveGemini = opts.availableGeminiModels ?? [];
+    const liveNvidia = opts.availableNvidiaModels ?? [];
     const verifiedRequestedModel =
       def.requiredProvider === "gemini" && liveGemini.length > 0 && requestedModel && !liveGemini.includes(requestedModel)
         ? null
@@ -837,29 +916,42 @@ async function invokeCouncilMember(opts: {
               ].filter((m): m is string => Boolean(m)),
             ),
           ].slice(0, 4)
-        : def.requiredProvider === "anthropic" && !viaEdge
-          ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
-          : [requestedModel];
+        : def.requiredProvider === "nvidia"
+          ? [
+              ...new Set(
+                [
+                  requestedModel,
+                  COUNCIL_DEFAULT_NVIDIA_MODEL,
+                  ...liveNvidia.slice(0, 3),
+                  "nvidia/nemotron-3.5-lightning-30b-a3b",
+                ].filter((m): m is string => Boolean(m)),
+              ),
+            ].slice(0, 4)
+          : def.requiredProvider === "anthropic" && !viaEdge
+            ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
+            : [requestedModel];
 
     let run: RoleTextRun | null = null;
     let lastErr: unknown = null;
-    const geminiDeadline =
-      def.requiredProvider === "gemini" ? Date.now() + GEMINI_COUNCIL_TOTAL_BUDGET_MS : 0;
+    const usesBoundedFallback =
+      def.requiredProvider === "gemini" || def.requiredProvider === "nvidia";
+    const providerDeadline = usesBoundedFallback
+      ? Date.now() + PROVIDER_FALLBACK_TOTAL_BUDGET_MS
+      : 0;
     const minBudgetForRetry = Math.min(1500, timeoutMs);
     for (let i = 0; i < candidates.length; i += 1) {
       const modelOverride = candidates[i] ?? null;
       const attemptController = new AbortController();
-      const attemptTimeoutMs =
-        def.requiredProvider === "gemini"
-          ? Math.max(
-              500,
-              Math.min(
-                timeoutMs,
-                GEMINI_COUNCIL_ATTEMPT_TIMEOUT_MS,
-                geminiDeadline - Date.now(),
-              ),
-            )
-          : timeoutMs;
+      const attemptTimeoutMs = usesBoundedFallback
+        ? Math.max(
+            500,
+            Math.min(
+              timeoutMs,
+              PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS,
+              providerDeadline - Date.now(),
+            ),
+          )
+        : timeoutMs;
       const attemptAbortTimer = setTimeout(() => attemptController.abort(), attemptTimeoutMs);
       try {
         const messages: RoleTextMessage[] = [
@@ -892,13 +984,12 @@ async function invokeCouncilMember(opts: {
             : err && typeof err === "object" && "httpStatus" in err
               ? Number((err as { httpStatus?: unknown }).httpStatus)
               : NaN;
-        const hasBudget =
-          def.requiredProvider !== "gemini" || geminiDeadline - Date.now() > minBudgetForRetry;
+        const hasBudget = !usesBoundedFallback || providerDeadline - Date.now() > minBudgetForRetry;
         const canFallback =
           i < candidates.length - 1 &&
           hasBudget &&
-          ((def.requiredProvider === "gemini" &&
-            (err instanceof CouncilTimeout || GEMINI_FALLBACK_STATUSES.has(status))) ||
+          ((usesBoundedFallback &&
+            (err instanceof CouncilTimeout || PROVIDER_FALLBACK_STATUSES.has(status))) ||
             (def.requiredProvider === "anthropic" && status === 404));
         if (!canFallback) throw err;
       } finally {
@@ -1049,7 +1140,10 @@ export async function sendCouncilMessage(
     edgeModel(deps),
   ]);
 
-  const availableGeminiModels = await resolveAvailableGeminiModels(userId, providers, deps);
+  const [availableGeminiModels, availableNvidiaModels] = await Promise.all([
+    resolveAvailableGeminiModels(userId, providers, deps),
+    resolveAvailableNvidiaModels(userId, providers, deps),
+  ]);
   const statuses = buildMemberStatuses(
     providers,
     deps.env,
@@ -1057,6 +1151,13 @@ export async function sendCouncilMessage(
     connectorCount,
     edge,
   );
+  const gemDefaults = pickDefaultCouncilModels(
+    availableGeminiModels,
+    providers.find((p) => p.provider === "gemini")?.model ?? null,
+  );
+  const geminiModelOptions = availableGeminiModels.length
+    ? gemDefaults.options
+    : [...new Set([gemDefaults.gemini, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
   const liveTelemetry = await runWithTimeout(COUNCIL_TELEMETRY_TIMEOUT_MS, () =>
     deps.loadLiveTelemetry
       ? deps.loadLiveTelemetry(userId, statuses)
@@ -1163,10 +1264,15 @@ export async function sendCouncilMessage(
         ...(nvidiaModelOverride ? { nvidiaModelOverride } : {}),
         antigravityMode,
         availableGeminiModels,
+        availableNvidiaModels,
         connectorCount,
         deps,
       });
       result.meta.roundId = roundId;
+      if (result.meta.status === "ok" && result.meta.model) {
+        const st = statuses.find((s) => s.id === step.member.id);
+        if (st) st.model = result.meta.model;
+      }
       if (
         stepIndex === planSteps.length - 1 &&
         step.role === "builder" &&
@@ -1225,10 +1331,14 @@ export async function sendCouncilMessage(
         ...(nvidiaModelOverride ? { nvidiaModelOverride } : {}),
         antigravityMode,
         availableGeminiModels,
+        availableNvidiaModels,
         connectorCount,
         deps,
       });
       result.meta.roundId = roundId;
+      if (result.meta.status === "ok" && result.meta.model) {
+        memberStatus.model = result.meta.model;
+      }
       generatedResults.push(result);
       if (result.meta.status === "ok" && result.text) {
         roundReplies.push({ label: memberStatus.label, text: result.text });
@@ -1270,6 +1380,7 @@ export async function sendCouncilMessage(
         ...(nvidiaModelOverride ? { nvidiaModelOverride } : {}),
         antigravityMode,
         availableGeminiModels,
+        availableNvidiaModels,
         connectorCount,
         deps,
       });
@@ -1309,6 +1420,14 @@ export async function sendCouncilMessage(
     roundId,
     messages: savedMessages,
     members: statuses,
+    geminiDefaultModel:
+      statuses.find((s) => s.id === "gemini")?.model ?? gemDefaults.gemini,
+    antigravityDefaultModel:
+      statuses.find((s) => s.id === "antigravity")?.model ?? gemDefaults.antigravity,
+    geminiModelOptions,
+    geminiModelsVerifiedLive: availableGeminiModels.length > 0,
+    nvidiaDefaultModel:
+      statuses.find((s) => s.id === "nvidia")?.model ?? COUNCIL_DEFAULT_NVIDIA_MODEL,
     usedMinds: mindCtx.verifiedMinds,
     ...(actionPlan ? { actionPlan } : {}),
     usage: {

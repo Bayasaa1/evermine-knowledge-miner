@@ -352,6 +352,10 @@ function AiCouncilPage() {
       const data = (await res.json().catch(() => ({}))) as {
         messages?: CouncilStoredMessage[];
         members?: CouncilMemberStatus[];
+        geminiDefaultModel?: string;
+        antigravityDefaultModel?: string;
+        geminiModelOptions?: string[];
+        nvidiaDefaultModel?: string;
         usage?: { totalTokens?: number };
         error?: string;
       };
@@ -361,6 +365,10 @@ function AiCouncilPage() {
         if (data.messages.some((message) => message.meta?.actionPlan)) void loadTasks();
       }
       if (data.members?.length) setMembers(data.members);
+      if (data.geminiModelOptions?.length) setGeminiModelOptions(data.geminiModelOptions);
+      if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
+      if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
+      if (data.nvidiaDefaultModel) setNvidiaModel(data.nvidiaDefaultModel);
       if (typeof data.usage?.totalTokens === "number") {
         setLastRoundTokens(data.usage.totalTokens);
       }

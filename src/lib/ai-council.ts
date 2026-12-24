@@ -17,13 +17,13 @@ export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
   "claude-opus-4-6",
   "claude-sonnet-4-6",
 ] as const;
-export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 export const COUNCIL_NVIDIA_MODEL_OPTIONS = [
-  "nvidia/nemotron-3-ultra-550b-a55b",
   "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
   "moonshotai/kimi-k3.1-pro",
   "qwen/qwen4-35b-a3b",
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
 ] as const;
 export const COUNCIL_GEMINI_FALLBACK_OPTIONS = [
   "gemini-3.8-flash",

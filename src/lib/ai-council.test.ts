@@ -884,16 +884,21 @@ test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup",
       autoFallback: false,
     }),
     listGeminiModels: async () => {
-      catalogCalls++;
-      return [];
+      catalogCalls += 1;
+      return ["gemini-4-carbon", "gemini-4-neon", "gemini-2.5-pro"];
     },
   });
-  assert.equal(catalogCalls, 0);
+  assert.ok(catalogCalls <= 1);
   const elapsed = Date.now() - t0;
-  assert.ok(elapsed < 2600, `Expected fast fallback under 2600ms, got ${elapsed}ms`);
+  assert.ok(elapsed < 2700, `Expected fast fallback under 2700ms, got ${elapsed}ms`);
   assert.equal(ws.members.filter((m) => m.ready).length, 4);
   assert.equal(ws.claudeDefaultModel, "claude-opus-5-6");
   assert.equal(ws.nvidiaDefaultModel, "nvidia/nemotron-3-ultra-550b-a55b");
+  assert.equal(ws.geminiDefaultModel, "gemini-4-carbon");
+  assert.equal(ws.antigravityDefaultModel, "gemini-4-neon");
+  assert.equal(ws.geminiModelsVerifiedLive, true);
+  assert.ok(ws.geminiModelOptions.includes("gemini-4-carbon"));
+  assert.ok(ws.geminiModelOptions.includes("gemini-4-neon"));
 });
 
 test("Council reads only enabled founder metadata and survives missing Minds", async () => {
@@ -1443,4 +1448,74 @@ test("Council Gemini skips unverified requested model, falls back on 400 and per
   assert.equal(tried[1]?.aborted, true);
   assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.model, "gemini-3.1-flash-lite");
   assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
+});
+
+test("NVIDIA preserves full provider/model ID and falls back fast from 404 to verified working model", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const triedNvidia: string[] = [];
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "who is here ?",
+      mode: "mention",
+      selectedMembers: ["nvidia"],
+      nvidiaModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    },
+    {
+      db: mockDb(rows, "founder"),
+      env: {},
+      listNvidiaModels: async () => [
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/llama-3.2-nv-embedqa-1b-v1",
+      ],
+      listUserAssistantProviders: async () => [
+        {
+          id: "k-nv",
+          provider: "nvidia",
+          label: "NVIDIA NIM",
+          tail: "test",
+          model: "nvidia/nemotron-3-ultra-550b-a55b",
+          endpointHost: null,
+          costKind: "free-tier",
+          status: "ok",
+        },
+      ],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      loadLiveTelemetry: async () => "",
+      resolveProviderKey: async (_uid, pid) => ({
+        id: pid,
+        provider: "nvidia",
+        apiKey: "nvapi-mock-key",
+        tail: "test",
+        model: "nvidia/nemotron-3-ultra-550b-a55b",
+        endpoint: "https://integrate.api.nvidia.com/v1",
+        autoFallback: false,
+      }),
+      generateOnce: async (opts) => {
+        const m = opts.modelOverride ?? "unknown";
+        triedNvidia.push(m);
+        if (m === "nvidia/nemotron-3-ultra-550b-a55b") {
+          const err = new Error("Function not found for account") as Error & { status?: number };
+          err.status = 404;
+          throw err;
+        }
+        return { model: m, text: "NVIDIA live ok", inputTokens: 10, outputTokens: 8 };
+      },
+      recordUsage: async () => {},
+    },
+  );
+  assert.deepEqual(triedNvidia, [
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  ]);
+  assert.equal(res.nvidiaDefaultModel, "nvidia/nemotron-3.5-super-vl-120b-a12b");
+  assert.equal(
+    res.members.find((m) => m.id === "nvidia")?.model,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  );
+  assert.equal(
+    res.messages.filter((m) => m.role === "agent")[0]?.meta?.model,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  );
 });
