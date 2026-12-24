@@ -1519,3 +1519,86 @@ test("NVIDIA preserves full provider/model ID and falls back fast from 404 to ve
     "nvidia/nemotron-3.5-super-vl-120b-a12b",
   );
 });
+
+test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b and telemetry distinguishes empty vs error", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const tried: string[] = [];
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "who is here ?",
+      mode: "mention",
+      selectedMembers: ["nvidia"],
+      nvidiaModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    },
+    {
+      db: mockDb(rows, "founder"),
+      env: {},
+      listNvidiaModels: async () => [
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      ],
+      listUserAssistantProviders: async () => [
+        {
+          id: "k-nv",
+          provider: "nvidia",
+          label: "NVIDIA NIM",
+          tail: "test",
+          model: "nvidia/nemotron-3-ultra-550b-a55b",
+          endpointHost: null,
+          costKind: "free-tier",
+          status: "ok",
+        },
+      ],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      loadLiveTelemetry: async () => "",
+      resolveProviderKey: async (_uid, pid) => ({
+        id: pid,
+        provider: "nvidia",
+        apiKey: "nvapi-mock-key",
+        tail: "test",
+        model: "nvidia/nemotron-3-ultra-550b-a55b",
+        endpoint: "https://integrate.api.nvidia.com/v1",
+        autoFallback: false,
+      }),
+      generateOnce: async (opts) => {
+        const m = opts.modelOverride ?? "unknown";
+        tried.push(m);
+        if (m === "nvidia/nemotron-3-ultra-550b-a55b") {
+          throw new DOMException("The operation was aborted", "AbortError");
+        }
+        return { model: m, text: "Fallback after abort ok", inputTokens: 9, outputTokens: 7 };
+      },
+      recordUsage: async () => {},
+    },
+  );
+  assert.deepEqual(tried, [
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  ]);
+  assert.equal(
+    res.messages.filter((m) => m.role === "agent")[0]?.meta?.model,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  );
+  assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
+
+  // Telemetry must explicitly separate 0 rows (empty) from read errors (e.g. 42501 RLS).
+  const dbMix = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith("/council_tasks")) {
+          return Response.json([]);
+        }
+        if (url.pathname.endsWith("/agent_runs")) {
+          return Response.json({ code: "42501", message: "permission denied" }, { status: 403 });
+        }
+        return Response.json([]);
+      },
+    },
+  });
+  const block = await loadCouncilLiveTelemetry(dbMix, "founder", [], 1500);
+  assert.match(block, /council_tasks: 0 rows \(empty\)/);
+  assert.match(block, /agent_runs: read error\/unavailable \(42501\)/);
+});

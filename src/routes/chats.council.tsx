@@ -1236,7 +1236,7 @@ function AiCouncilPage() {
                 aria-label="NVIDIA model"
                 className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
               >
-                {COUNCIL_NVIDIA_MODEL_OPTIONS.map((model) => (
+                {[...new Set([nvidiaModel, ...COUNCIL_NVIDIA_MODEL_OPTIONS])].map((model) => (
                   <option key={model} value={model}>
                     {model}
                   </option>
