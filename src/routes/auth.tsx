@@ -169,8 +169,9 @@ function AuthPage() {
     void fetch(import.meta.env.VITE_SUPABASE_URL + "/auth/v1/settings", {
       headers: { apikey },
       signal: controller.signal,
-      redirect: "error",
+      redirect: "manual",
     }).then(async response => {
+      if (response.status >= 300 && response.status < 400) return;
       if (!response.ok) return;
       const { external } = await response.json();
       if (!controller.signal.aborted) {

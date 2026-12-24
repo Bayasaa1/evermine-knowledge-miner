@@ -730,6 +730,24 @@ async function errorDetail(res: Response, provider = "provider", secretKey?: str
   return formatSanitizedProviderError(provider, res.status, raw, secretKey);
 }
 
+function combineSignals(timeoutMs: number, outer?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!outer) return timeout;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([outer, timeout]);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  outer.addEventListener("abort", abort, { once: true });
+  timeout.addEventListener("abort", abort, { once: true });
+  return controller.signal;
+}
+
+async function assertNoRedirect(res: Response, provider: string): Promise<void> {
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel().catch(() => {});
+    throw new GeminiHttpError(502, `Unexpected redirect from ${provider}.`);
+  }
+}
+
 export async function generateRoleTextOnce(
   opts: Routing & {
     resolved: ResolvedUserKey;
@@ -741,6 +759,7 @@ export async function generateRoleTextOnce(
     model?: string;
     disableThinking?: boolean;
     anthropicVersion?: string;
+    signal?: AbortSignal;
   },
 ): Promise<RoleTextRun> {
   const { readUsageTokens } = await import("@/lib/ai-usage.server");
@@ -756,6 +775,7 @@ export async function generateRoleTextOnce(
       credential: { kind: "gemini_key", value: resolved.apiKey },
       ...(selected ? { model: selected, exact: true } : {}),
       fetchImpl: request,
+      ...(opts.signal ? { signal: opts.signal } : {}),
       onModel: (m) => {
         usedModel = m;
       },
@@ -783,8 +803,8 @@ export async function generateRoleTextOnce(
       DEFAULT_CLAUDE_MODEL;
     const res = await request("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
+      redirect: "manual",
+      signal: combineSignals(PROVIDER_REQUEST_TIMEOUT_MS, opts.signal),
       headers: {
         "Content-Type": "application/json",
         "x-api-key": resolved.apiKey,
@@ -797,6 +817,7 @@ export async function generateRoleTextOnce(
         messages: normalizeAnthropicMessages(opts.messages, opts.prompt),
       }),
     });
+    await assertNoRedirect(res, "anthropic");
     if (!res.ok)
       throw new GeminiHttpError(
         res.status,
@@ -838,8 +859,8 @@ export async function generateRoleTextOnce(
   // callers ask for, and an oversized cap is rejected outright.
   const cap = Math.min(opts.maxTokens ?? 2048, 4096);
   const res = await request(base + "/chat/completions" + url.search, {
-    redirect: "error",
-    signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
+    redirect: "manual",
+    signal: combineSignals(PROVIDER_REQUEST_TIMEOUT_MS, opts.signal),
     method: "POST",
     headers: {
       ...(router ? { "HTTP-Referer": "https://evermind.pages.dev", "X-Title": "Evermind" } : {}),
@@ -860,6 +881,7 @@ export async function generateRoleTextOnce(
       ],
     }),
   });
+  await assertNoRedirect(res, resolved.provider);
   if (!res.ok)
     throw new GeminiHttpError(
       res.status,
@@ -1562,8 +1584,9 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
     opts.onModel?.(model);
     res = await (opts.fetchImpl ?? fetch)(url, {
       method: "POST",
+      redirect: "manual",
       headers,
-      ...(opts.signal ? { signal: opts.signal } : {}),
+      signal: combineSignals(PROVIDER_REQUEST_TIMEOUT_MS, opts.signal),
       body: JSON.stringify({
         ...(opts.system ? { system_instruction: { parts: [{ text: opts.system }] } } : {}),
         contents: opts.turns,
@@ -1578,6 +1601,7 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
   } catch {
     throw new GeminiHttpError(502, "Could not reach Gemini.");
   }
+  await assertNoRedirect(res, "gemini");
   if (!res.ok) {
     if (opts.usage) {
       const { recordAiUsage } = await import("@/lib/ai-usage.server");

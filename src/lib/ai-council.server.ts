@@ -218,6 +218,10 @@ function keyCacheId(apiKey: string): string {
   return `${(h >>> 0).toString(36)}:${apiKey.length}:${apiKey.slice(-4)}`;
 }
 
+const GEMINI_COUNCIL_ATTEMPT_TIMEOUT_MS = 12_000;
+const GEMINI_COUNCIL_TOTAL_BUDGET_MS = 25_000;
+const GEMINI_FALLBACK_STATUSES = new Set([400, 404, 408, 429, 500, 502, 503, 504]);
+
 async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
   const cacheKey = keyCacheId(apiKey);
   const cached = GEMINI_CATALOG_CACHE.get(cacheKey);
@@ -229,9 +233,14 @@ async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
       {
         headers: { "x-goog-api-key": apiKey },
+        redirect: "manual",
         signal: controller.signal,
       },
     );
+    if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel().catch(() => {});
+      return cached?.models ?? [];
+    }
     if (!res.ok) return cached?.models ?? [];
     const data = (await res.json()) as {
       models?: { name?: string; supportedGenerationMethods?: string[] }[];
@@ -808,6 +817,11 @@ async function invokeCouncilMember(opts: {
               ? (sanitizeModelId(opts.nvidiaModelOverride) ?? sanitizeModelId(opts.member.model))
               : null;
 
+    const liveGemini = opts.availableGeminiModels ?? [];
+    const verifiedRequestedModel =
+      def.requiredProvider === "gemini" && liveGemini.length > 0 && requestedModel && !liveGemini.includes(requestedModel)
+        ? null
+        : requestedModel;
     const nonLiteSavedGemini =
       resolved.model && !/flash-lite/i.test(resolved.model) ? resolved.model : null;
     const candidates: (string | null)[] =
@@ -815,28 +829,44 @@ async function invokeCouncilMember(opts: {
         ? [
             ...new Set(
               [
-                requestedModel,
-                ...(opts.availableGeminiModels ?? []).slice(0, 3),
+                verifiedRequestedModel,
+                ...liveGemini.slice(0, 3),
                 nonLiteSavedGemini,
                 "gemini-2.5-flash",
                 "gemini-3.1-flash-lite",
               ].filter((m): m is string => Boolean(m)),
             ),
-          ]
+          ].slice(0, 4)
         : def.requiredProvider === "anthropic" && !viaEdge
           ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
           : [requestedModel];
 
     let run: RoleTextRun | null = null;
     let lastErr: unknown = null;
+    const geminiDeadline =
+      def.requiredProvider === "gemini" ? Date.now() + GEMINI_COUNCIL_TOTAL_BUDGET_MS : 0;
+    const minBudgetForRetry = Math.min(1500, timeoutMs);
     for (let i = 0; i < candidates.length; i += 1) {
       const modelOverride = candidates[i] ?? null;
+      const attemptController = new AbortController();
+      const attemptTimeoutMs =
+        def.requiredProvider === "gemini"
+          ? Math.max(
+              500,
+              Math.min(
+                timeoutMs,
+                GEMINI_COUNCIL_ATTEMPT_TIMEOUT_MS,
+                geminiDeadline - Date.now(),
+              ),
+            )
+          : timeoutMs;
+      const attemptAbortTimer = setTimeout(() => attemptController.abort(), attemptTimeoutMs);
       try {
         const messages: RoleTextMessage[] = [
           ...opts.priorTranscript,
           { role: "user", content: opts.prompt },
         ];
-        run = await runWithTimeout(timeoutMs, () =>
+        run = await runWithTimeout(attemptTimeoutMs, () =>
           viaEdge
             ? opts.deps.edgeClaude!.generate({ system, messages, maxTokens, model: modelOverride })
             : generate({
@@ -845,6 +875,7 @@ async function invokeCouncilMember(opts: {
                 prompt: opts.prompt,
                 messages,
                 maxTokens,
+                signal: attemptController.signal,
                 ...(modelOverride ? { modelOverride } : {}),
                 ...(def.requiredProvider === "anthropic"
                   ? { anthropicVersion: COUNCIL_ANTHROPIC_VERSION }
@@ -861,11 +892,17 @@ async function invokeCouncilMember(opts: {
             : err && typeof err === "object" && "httpStatus" in err
               ? Number((err as { httpStatus?: unknown }).httpStatus)
               : NaN;
+        const hasBudget =
+          def.requiredProvider !== "gemini" || geminiDeadline - Date.now() > minBudgetForRetry;
         const canFallback =
           i < candidates.length - 1 &&
-          ((def.requiredProvider === "gemini" && [404, 429, 500, 502, 503].includes(status)) ||
+          hasBudget &&
+          ((def.requiredProvider === "gemini" &&
+            (err instanceof CouncilTimeout || GEMINI_FALLBACK_STATUSES.has(status))) ||
             (def.requiredProvider === "anthropic" && status === 404));
         if (!canFallback) throw err;
+      } finally {
+        clearTimeout(attemptAbortTimer);
       }
     }
     if (!run || !run.text?.trim()) {

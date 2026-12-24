@@ -88,7 +88,7 @@ async function verifyAnthropicKey(apiKey: string, model?: string | null): Promis
     DEFAULT_CLAUDE_MODEL;
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
     headers: {
       "Content-Type": "application/json",
@@ -101,6 +101,10 @@ async function verifyAnthropicKey(apiKey: string, model?: string | null): Promis
       messages: [{ role: "user", content: "ok" }],
     }),
   });
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel();
+    throw new Error("Unexpected redirect from Anthropic.");
+  }
   if (res.ok) {
     await res.body?.cancel();
     return;
@@ -144,10 +148,13 @@ export const saveUserAiKey = createServerFn({ method: "POST" })
     if (data.provider === "nvidia") {
       const response = await fetch("https://integrate.api.nvidia.com/v1/models", {
         headers: { Authorization: "Bearer " + apiKey },
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(15000),
       });
       await response.body?.cancel();
+      if (response.status >= 300 && response.status < 400) {
+        throw new Error("Unexpected redirect from NVIDIA.");
+      }
       if (!response.ok) throw new Error("NVIDIA key check failed.");
     }
     const { error } = await context.supabase.from("user_ai_keys").upsert(

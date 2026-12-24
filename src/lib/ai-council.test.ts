@@ -1318,3 +1318,129 @@ test("council-bridge defaults to Claude/Antigravity without codex and formats cl
   assert.match(report.reportBody, /1234567890ab/);
   assert.equal(report.reportBody.includes("DO_NOT_LEAK_9999"), false);
 });
+
+test("no src/ file uses Cloudflare-incompatible redirect: error and AI providers reject 3xx manually", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const hits: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(?:tsx?|mjs|js)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+        const text = readFileSync(full, "utf8");
+        if (/redirect\s*:\s*['"]error['"]/.test(text)) hits.push(full);
+      }
+    }
+  };
+  walk("src");
+  assert.deepEqual(hits, []);
+
+  // Verify Anthropic, NVIDIA, and Gemini all pass redirect: "manual" and reject 3xx cleanly.
+  for (const [provider, model, endpoint] of [
+    ["anthropic", "claude-opus-5-6", null],
+    ["nvidia", "nvidia/nemotron-3-ultra-550b-a55b", "https://integrate.api.nvidia.com/v1"],
+    ["gemini", "gemini-2.5-flash", null],
+  ] as const) {
+    let seenRedirect: string | undefined;
+    await assert.rejects(
+      generateRoleTextOnce({
+        resolved: {
+          id: "k-test",
+          provider,
+          apiKey: "mock-key",
+          tail: "test",
+          model,
+          endpoint,
+          autoFallback: false,
+        },
+        system: "sys",
+        prompt: "hi",
+        fetchImpl: (async (_url, init) => {
+          seenRedirect = init?.redirect;
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "https://attacker.invalid/" },
+          });
+        }) as typeof fetch,
+      }),
+      /redirect/i,
+    );
+    assert.equal(seenRedirect, "manual", `${provider} must use redirect: "manual"`);
+  }
+});
+
+test("Council Gemini skips unverified requested model, falls back on 400 and per-attempt timeout with abort signal", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const tried: { model: string; aborted: boolean }[] = [];
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "who is here ?",
+      mode: "mention",
+      selectedMembers: ["gemini"],
+      geminiModel: "gemini-3.8-flash",
+    },
+    {
+      db: mockDb(rows, "founder"),
+      env: {},
+      turnTimeoutMs: 600,
+      listGeminiModels: async () => ["gemini-2.5-pro", "gemini-2.5-flash"],
+      listUserAssistantProviders: async () => [
+        {
+          id: "k-gem",
+          provider: "gemini",
+          label: "Gemini",
+          tail: "1111",
+          model: "gemini-3.1-flash-lite",
+          endpointHost: null,
+          costKind: "free",
+          status: "ok",
+        },
+      ],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      loadLiveTelemetry: async () => "",
+      resolveProviderKey: async (_uid, pid) => ({
+        id: pid,
+        provider: "gemini",
+        apiKey: "mock-gem-key",
+        tail: "1111",
+        model: "gemini-3.1-flash-lite",
+        endpoint: null,
+        autoFallback: false,
+      }),
+      generateOnce: async (opts) => {
+        const m = opts.modelOverride ?? "unknown";
+        const entry = { model: m, aborted: false };
+        tried.push(entry);
+        opts.signal?.addEventListener(
+          "abort",
+          () => {
+            entry.aborted = true;
+          },
+          { once: true },
+        );
+        if (m === "gemini-2.5-pro") {
+          const err = new Error("Unsupported argument") as Error & { status?: number };
+          err.status = 400;
+          throw err;
+        }
+        if (m === "gemini-2.5-flash") {
+          return new Promise<never>(() => {});
+        }
+        return { model: m, text: "Fast fallback reply", inputTokens: 8, outputTokens: 6 };
+      },
+      recordUsage: async () => {},
+    },
+  );
+  // 1) Unverified gemini-3.8-flash was skipped.
+  // 2) gemini-2.5-pro returned 400 -> immediately fell back.
+  // 3) gemini-2.5-flash timed out -> aborted signal & fell back.
+  assert.deepEqual(
+    tried.map((t) => t.model),
+    ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.1-flash-lite"],
+  );
+  assert.equal(tried[1]?.aborted, true);
+  assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.model, "gemini-3.1-flash-lite");
+  assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
+});
