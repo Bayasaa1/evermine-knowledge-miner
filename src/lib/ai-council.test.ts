@@ -28,6 +28,8 @@ import {
 import {
   assertCouncilFounder,
   clearCouncilThread,
+  formatControlCenterTelemetry,
+  loadCouncilControlCenter,
   loadCouncilLiveTelemetry,
   loadCouncilWorkspace,
   resolveFounderClaudeSecret,
@@ -784,6 +786,7 @@ test("Gemini Council turn falls back cleanly on 404 and NVIDIA uses reasoning-sa
       message: "Check both models",
       mode: "mention",
       selectedMembers: ["gemini", "nvidia"],
+      allowFreeFallback: true,
     },
     deps,
   );
@@ -1385,6 +1388,7 @@ test("Council Gemini skips unverified requested model, falls back on 400 and per
       mode: "mention",
       selectedMembers: ["gemini"],
       geminiModel: "gemini-3.8-flash",
+      allowFreeFallback: true,
     },
     {
       db: mockDb(rows, "founder"),
@@ -1599,8 +1603,8 @@ test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b 
     },
   });
   const block = await loadCouncilLiveTelemetry(dbMix, "founder", [], 1500);
-  assert.match(block, /council_tasks: 0 rows \(empty\)/);
-  assert.match(block, /agent_runs: read error\/unavailable \(42501\)/);
+  assert.match(block, /council_tasks=0 rows \(empty\)/);
+  assert.match(block, /agent_runs=read error\/unavailable \(42501\)/);
 });
 
 test("Gemini tiered fallback reaches flash-lite when flagship models return 429/403/404, caches working model, and teaches Mongolish", async () => {
@@ -1663,7 +1667,7 @@ test("Gemini tiered fallback reaches flash-lite when flagship models return 429/
     recordUsage: async () => {},
   });
 
-  // Turn 1: flagships fail 429 -> reaches working flash-lite model cleanly.
+  // Turn 1: flagships fail 429 -> reaches working flash-lite model cleanly when allowFreeFallback=true.
   const first = await sendCouncilMessage(
     "founder",
     {
@@ -1671,12 +1675,14 @@ test("Gemini tiered fallback reaches flash-lite when flagship models return 429/
       mode: "mention",
       selectedMembers: ["gemini"],
       geminiModel: "gemini-4-carbon",
+      allowFreeFallback: true,
     },
     makeDeps(),
   );
   const firstReply = first.messages.filter((m) => m.role === "agent")[0];
   assert.equal(firstReply?.meta?.status, "ok");
   assert.equal(firstReply?.meta?.model, "gemini-3.1-flash-lite");
+  assert.equal(firstReply?.meta?.fellBackFrom, "gemini-4-carbon");
   assert.equal(first.members.find((m) => m.id === "gemini")?.model, "gemini-3.1-flash-lite");
   assert.match(seenSystem, /Romanized\/Latin Mongolian/);
   assert.match(seenSystem, /Mongolish/);
@@ -1691,6 +1697,7 @@ test("Gemini tiered fallback reaches flash-lite when flagship models return 429/
       mode: "mention",
       selectedMembers: ["gemini"],
       geminiModel: "gemini-4-carbon",
+      allowFreeFallback: true,
     },
     makeDeps(),
   );
@@ -1705,6 +1712,7 @@ test("Gemini tiered fallback reaches flash-lite when flagship models return 429/
       mode: "mention",
       selectedMembers: ["gemini"],
       geminiModel: "gemini-4-carbon",
+      allowFreeFallback: true,
     },
     {
       ...makeDeps(),
@@ -1717,4 +1725,151 @@ test("Gemini tiered fallback reaches flash-lite when flagship models return 429/
     },
   );
   assert.match(failRes.messages.filter((m) => m.role === "agent")[0]?.meta?.error ?? "", /\[tried:.*\(429\)/);
+});
+
+test("strict flagship mode refuses silent downgrade from gemini-4-carbon/neon on 429/403 and returns billed-key diagnostic", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const tried: string[] = [];
+  const res = await sendCouncilMessage(
+    "founder",
+    {
+      message: "Check flagship strictness",
+      mode: "mention",
+      selectedMembers: ["gemini", "antigravity"],
+      geminiModel: "gemini-4-carbon",
+      antigravityModel: "gemini-4-neon",
+      // allowFreeFallback intentionally omitted (defaults to false!)
+    },
+    {
+      db: mockDb(rows, "founder"),
+      env: {},
+      listGeminiModels: async () => [
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-3.1-flash-lite",
+      ],
+      listUserAssistantProviders: async () => [
+        {
+          id: "k-gem",
+          provider: "gemini",
+          label: "Gemini Free",
+          tail: "free",
+          model: "gemini-3.1-flash-lite",
+          endpointHost: null,
+          costKind: "free-tier",
+          status: "ok",
+        },
+      ],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      loadLiveTelemetry: async () => "",
+      resolveProviderKey: async (_uid, pid) => ({
+        id: pid,
+        provider: "gemini",
+        apiKey: "mock-strict-flagship-key",
+        tail: "free",
+        model: "gemini-3.1-flash-lite",
+        endpoint: null,
+        autoFallback: false,
+      }),
+      generateOnce: async (opts) => {
+        const m = opts.modelOverride ?? "unknown";
+        tried.push(m);
+        const err = new Error("quota 0") as Error & { httpStatus?: number };
+        err.httpStatus = m === "gemini-4-carbon" ? 429 : 403;
+        throw err;
+      },
+      recordUsage: async () => {},
+    },
+  );
+  // Must NEVER silently try gemini-3.1-flash-lite!
+  assert.deepEqual(tried, ["gemini-4-carbon", "gemini-4-neon"]);
+  const replies = res.messages.filter((m) => m.role === "agent");
+  assert.equal(replies[0]?.meta?.status, "error");
+  assert.match(replies[0]?.meta?.error ?? "", /gemini-4-carbon requires a billed Gemini API key/);
+  assert.match(replies[0]?.meta?.error ?? "", /Allow Free Fallback/);
+  assert.equal(replies[1]?.meta?.status, "error");
+  assert.match(replies[1]?.meta?.error ?? "", /gemini-4-neon requires a billed Gemini API key/);
+});
+
+test("Control Center HUD distinguishes online/offline bridge heartbeat and mining/task/run ops buckets", async () => {
+  const recentIso = new Date(Date.now() - 10_000).toISOString();
+  const dbOnline = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const p = new URL(String(input)).pathname;
+        if (p.endsWith("/council_bridge_status")) {
+          return Response.json({
+            last_seen_at: recentIso,
+            agent: "claude-api",
+            branch: "cloudflare-live",
+            commit_sha: "abcdef1234567890abcdef1234567890abcdef12",
+          });
+        }
+        if (p.endsWith("/council_tasks")) return Response.json([{ title: "T1", status: "failed" }]);
+        if (p.endsWith("/agent_runs")) return Response.json([]);
+        if (p.endsWith("/mining_jobs")) return Response.json([{ status: "completed", source_label: "v1" }]);
+        return Response.json([]);
+      },
+    },
+  });
+  const online = await loadCouncilControlCenter(dbOnline, "founder", 1500);
+  assert.equal(online.snapshot.bridge.state, "online");
+  assert.equal(online.snapshot.bridge.agent, "claude-api");
+  assert.equal(online.snapshot.operations.councilTasks.count, 1);
+  assert.equal(online.snapshot.operations.councilTasks.failedCount, 1);
+  assert.equal(online.snapshot.operations.agentRuns.state, "empty");
+  assert.equal(online.snapshot.operations.miningJobs.count, 1);
+  const text = formatControlCenterTelemetry(online.snapshot, [], online.extraLines);
+  assert.match(text, /Local Bridge: Online/);
+  assert.match(text, /mining_jobs=1 recent \(0 failed\)/);
+
+  const staleIso = new Date(Date.now() - 300_000).toISOString();
+  const dbOffline = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const p = new URL(String(input)).pathname;
+        if (p.endsWith("/council_bridge_status")) {
+          return Response.json({ last_seen_at: staleIso, agent: "claude", branch: "cloudflare-live" });
+        }
+        return Response.json([]);
+      },
+    },
+  });
+  const offline = await loadCouncilControlCenter(dbOffline, "founder", 1500);
+  assert.equal(offline.snapshot.bridge.state, "offline");
+});
+
+test("[AUDIT] task creation queues safely and bridge audit report redacts secrets", async () => {
+  const { isAuditTask } = await import("../../scripts/council-bridge");
+  assert.equal(isAuditTask({ title: "[AUDIT] Full App & Repo Scan" }), true);
+  assert.equal(isAuditTask({ title: "Fix button spacing" }), false);
+
+  const calls: string[] = [];
+  const taskId = "22222222-2222-4222-8222-222222222222";
+  const db = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input, init) => {
+        calls.push(init?.method ?? "GET");
+        const payload = JSON.parse(String(init?.body ?? "{}"));
+        if (init?.method === "POST") {
+          assert.equal(payload.status, "pending_approval");
+          assert.equal(payload.approved_at, undefined);
+          return Response.json([{ id: taskId, ...payload }]);
+        }
+        assert.equal(payload.status, "queued");
+        return Response.json({
+          id: taskId,
+          title: "[AUDIT] Full App & Repo Scan",
+          task_prompt: "audit",
+          ...payload,
+        });
+      },
+    },
+  });
+  const created = await mutateCouncilTask("founder", { action: "create_audit", taskId }, db);
+  assert.deepEqual(calls, ["POST", "PATCH"]);
+  assert.equal(created.status, "queued");
 });

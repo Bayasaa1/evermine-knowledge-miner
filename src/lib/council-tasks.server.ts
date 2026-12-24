@@ -1,4 +1,10 @@
-import { COUNCIL_LOCKED_BRANCH, type CouncilTaskStatus, type CouncilTaskView } from "./ai-council";
+import {
+  COUNCIL_AUDIT_TASK_PROMPT,
+  COUNCIL_AUDIT_TITLE,
+  COUNCIL_LOCKED_BRANCH,
+  type CouncilTaskStatus,
+  type CouncilTaskView,
+} from "./ai-council";
 import { isValidUuid } from "./mind-id";
 
 type Db = typeof import("@/integrations/supabase/client.server").supabaseAdmin;
@@ -97,7 +103,7 @@ export async function listCouncilTasks(
 }
 
 export type CreateCouncilTaskInput = {
-  action?: "create_pending" | "approve_and_queue" | "cancel";
+  action?: "create_pending" | "approve_and_queue" | "cancel" | "create_audit";
   taskId?: string;
   title?: string;
   taskPrompt?: string;
@@ -115,8 +121,46 @@ export async function mutateCouncilTask(
   if (input.targetBranch !== undefined && input.targetBranch !== COUNCIL_LOCKED_BRANCH) {
     throw new CouncilTaskError("Council tasks are hard-locked to branch cloudflare-live.", 403);
   }
-  if (!action || !["approve_and_queue", "create_pending", "cancel"].includes(action)) {
+  if (
+    !action ||
+    !["approve_and_queue", "create_pending", "cancel", "create_audit"].includes(action)
+  ) {
     throw new CouncilTaskError("Explicit Council task action required.");
+  }
+  if (action === "create_audit") {
+    const client = getDb(db);
+    const id = input.taskId && isValidUuid(input.taskId) ? input.taskId : crypto.randomUUID();
+    const now = new Date().toISOString();
+    // Respect 0084 trigger: insert as pending_approval first, then immediately approve/queue.
+    await client
+      .from("council_tasks")
+      .insert({
+        id,
+        user_id: userId,
+        title: COUNCIL_AUDIT_TITLE,
+        task_prompt: COUNCIL_AUDIT_TASK_PROMPT,
+        debate_summary: "Founder triggered one-click read-only Full App & Repo Audit.",
+        target_branch: COUNCIL_LOCKED_BRANCH,
+        status: "pending_approval",
+        created_at: now,
+        updated_at: now,
+      })
+      .throwOnError();
+    const { data } = await client
+      .from("council_tasks")
+      .update({
+        status: "queued",
+        approved_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .eq("status", "pending_approval")
+      .eq("target_branch", COUNCIL_LOCKED_BRANCH)
+      .select("*")
+      .throwOnError()
+      .single();
+    return toView(data as TaskRow);
   }
   if (!input.taskId || !isValidUuid(input.taskId)) throw new CouncilTaskError("Invalid taskId.");
   const client = getDb(db);

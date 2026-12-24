@@ -30,6 +30,7 @@ async function validateSettings(
 
 const PROVIDER = z.enum([
   "gemini",
+  "gemini_council",
   "nvidia",
   "groq",
   "mistral",
@@ -55,7 +56,13 @@ async function verifyGeminiKey(apiKey: string): Promise<void> {
   // the account for its own model list before trying one of them.
   const list = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
     headers: { "x-goog-api-key": apiKey },
+    redirect: "manual",
+    signal: AbortSignal.timeout(15000),
   });
+  if (list.status >= 300 && list.status < 400) {
+    await list.body?.cancel();
+    throw new Error("Unexpected redirect from Gemini.");
+  }
   if (list.status === 429) {
     throw new Error(
       "That key works, but its free quota is used up for today. Try it again after the daily reset.",
@@ -138,6 +145,14 @@ export const saveUserAiKey = createServerFn({ method: "POST" })
     if (!KEY_RE.test(apiKey)) throw new Error("That does not look like an API key.");
     // Gemini is verified on save. Other engines are proved through the real
     // role test, which uses the same request and parser as the actual job.
+    if (data.provider === "gemini_council") {
+      const { isCouncilFounderUser } = await import("./ai-council");
+      const { data: userRes } = await context.supabase.auth.getUser();
+      if (!isCouncilFounderUser(userRes.user)) {
+        throw new Error("Forbidden: Council Flagship Gemini key is founder-only.");
+      }
+      await verifyGeminiKey(apiKey);
+    }
     if (data.provider === "gemini") await verifyGeminiKey(apiKey);
     if (data.provider === "anthropic") {
       if (!/^sk-ant-[A-Za-z0-9_-]{8,}$/.test(apiKey)) {

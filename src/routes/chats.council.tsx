@@ -31,10 +31,13 @@ import { apiFetch } from "@/lib/api-fetch";
 import {
   AI_COUNCIL_COPY,
   COUNCIL_CLAUDE_MODEL_OPTIONS,
+  COUNCIL_DEFAULT_ANTIGRAVITY_MODEL,
   COUNCIL_DEFAULT_CLAUDE_MODEL,
+  COUNCIL_DEFAULT_GEMINI_MODEL,
   COUNCIL_DEFAULT_NVIDIA_MODEL,
   COUNCIL_DEFAULT_SELECTED_MEMBERS,
   COUNCIL_GEMINI_FALLBACK_OPTIONS,
+  COUNCIL_GEMINI_FLAGSHIP_PROVIDER,
   COUNCIL_LOCKED_BRANCH,
   COUNCIL_MEMBERS,
   COUNCIL_NVIDIA_MODEL_OPTIONS,
@@ -43,6 +46,7 @@ import {
   isCouncilFounderUser,
   pickDefaultSelectedMembers,
   type AntigravityExecMode,
+  type CouncilControlCenterSnapshot,
   type CouncilMemberId,
   type CouncilMemberStatus,
   type CouncilMode,
@@ -55,6 +59,7 @@ import {
   type AssistantMindItem,
 } from "@/lib/assistant-hub";
 import { pickCopy, useLang } from "@/lib/i18n";
+import { saveUserAiKey } from "@/lib/user-ai-keys.functions";
 
 export const Route = createFileRoute("/chats/council")({
   head: () => ({
@@ -91,15 +96,22 @@ function AiCouncilPage() {
   );
   const [rounds, setRounds] = useState(2);
   const [claudeModel, setClaudeModel] = useState<string>(COUNCIL_DEFAULT_CLAUDE_MODEL);
-  const [geminiModel, setGeminiModel] = useState<string>(COUNCIL_GEMINI_FALLBACK_OPTIONS[0]);
+  const [geminiModel, setGeminiModel] = useState<string>(COUNCIL_DEFAULT_GEMINI_MODEL);
   const [antigravityModel, setAntigravityModel] = useState<string>(
-    COUNCIL_GEMINI_FALLBACK_OPTIONS[1],
+    COUNCIL_DEFAULT_ANTIGRAVITY_MODEL,
   );
   const [geminiModelOptions, setGeminiModelOptions] = useState<string[]>([
     ...COUNCIL_GEMINI_FALLBACK_OPTIONS,
   ]);
   const [nvidiaModel, setNvidiaModel] = useState<string>(COUNCIL_DEFAULT_NVIDIA_MODEL);
   const [antigravityMode, setAntigravityMode] = useState<AntigravityExecMode>("direct");
+  const [allowFreeFallback, setAllowFreeFallback] = useState(false);
+  const [flagshipGeminiConfigured, setFlagshipGeminiConfigured] = useState(false);
+  const [controlCenter, setControlCenter] = useState<CouncilControlCenterSnapshot | null>(null);
+  const [flagshipModalOpen, setFlagshipModalOpen] = useState(false);
+  const [flagshipKeyInput, setFlagshipKeyInput] = useState("");
+  const [savingFlagshipKey, setSavingFlagshipKey] = useState(false);
+  const [runningAudit, setRunningAudit] = useState(false);
   const [connectorCount, setConnectorCount] = useState<number>(0);
   const [modelsOpen, setModelsOpen] = useState(true);
   const [tasksSchemaReady, setTasksSchemaReady] = useState(true);
@@ -207,6 +219,8 @@ function AiCouncilPage() {
         geminiModelOptions?: string[];
         nvidiaDefaultModel?: string;
         connectorCount?: number;
+        controlCenter?: CouncilControlCenterSnapshot;
+        flagshipGeminiConfigured?: boolean;
         availableMinds?: AssistantMindItem[];
         error?: string;
       };
@@ -245,6 +259,10 @@ function AiCouncilPage() {
       if (data.geminiModelOptions?.length) setGeminiModelOptions(data.geminiModelOptions);
       if (data.nvidiaDefaultModel) setNvidiaModel(data.nvidiaDefaultModel);
       if (typeof data.connectorCount === "number") setConnectorCount(data.connectorCount);
+      if (data.controlCenter) setControlCenter(data.controlCenter);
+      if (typeof data.flagshipGeminiConfigured === "boolean") {
+        setFlagshipGeminiConfigured(data.flagshipGeminiConfigured);
+      }
       const nextMembers = data.members ?? [];
       if (nextMembers.length) {
         setMembers(nextMembers);
@@ -346,6 +364,7 @@ function AiCouncilPage() {
           antigravityModel,
           nvidiaModel,
           antigravityMode,
+          allowFreeFallback,
           lang: uiLang,
         }),
       });
@@ -418,6 +437,60 @@ function AiCouncilPage() {
     }
   };
 
+  const runFullAudit = async () => {
+    if (runningAudit) return;
+    setRunningAudit(true);
+    try {
+      const res = await apiFetch("/api/council-tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_audit",
+          targetBranch: COUNCIL_LOCKED_BRANCH,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        task?: CouncilTaskView;
+        error?: string;
+      };
+      if (!res.ok || !data.task) throw new Error(data.error || `HTTP ${res.status}`);
+      setTasks((prev) => [data.task!, ...prev.filter((x) => x.id !== data.task!.id)]);
+      setTasksOpen(true);
+      toast.success(t.auditQueued);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setRunningAudit(false);
+    }
+  };
+
+  const handleSaveFlagshipKey = async () => {
+    const trimmed = flagshipKeyInput.trim();
+    if (!trimmed || savingFlagshipKey) return;
+    setSavingFlagshipKey(true);
+    try {
+      await saveUserAiKey({
+        data: {
+          provider: COUNCIL_GEMINI_FLAGSHIP_PROVIDER,
+          apiKey: trimmed,
+          label: "Council Flagship Gemini",
+          rank: 1,
+          enabled: true,
+          model: COUNCIL_DEFAULT_GEMINI_MODEL,
+          costKind: "paid",
+        },
+      });
+      setFlagshipKeyInput("");
+      setFlagshipModalOpen(false);
+      toast.success(t.flagshipKeySaved);
+      void loadWorkspace();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t.requestFailed);
+    } finally {
+      setSavingFlagshipKey(false);
+    }
+  };
+
   const cancelTask = async (taskId: string) => {
     try {
       const res = await apiFetch("/api/council-tasks", {
@@ -458,6 +531,7 @@ function AiCouncilPage() {
           antigravityModel,
           nvidiaModel,
           antigravityMode,
+          allowFreeFallback,
           lang: uiLang,
         }),
       });
@@ -699,13 +773,26 @@ function AiCouncilPage() {
           >
             AG: {antigravityMode === "bridge" ? t.antigravityBridge : t.antigravityDirect}
           </button>
-          <Link
-            to="/keys"
+          <button
+            type="button"
+            onClick={() => setAllowFreeFallback((prev) => !prev)}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
+              allowFreeFallback
+                ? "border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+          >
+            {allowFreeFallback ? "✓ " : ""}
+            {t.allowFreeFallback}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFlagshipModalOpen(true)}
             className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <KeyRound className="h-3.5 w-3.5" />
-            {t.addKey}
-          </Link>
+            {flagshipGeminiConfigured ? t.flagshipKeyReady : t.addKey}
+          </button>
         </div>
         <p className=" text-[11px] text-muted-foreground ">
           {mode === "mention"
@@ -780,6 +867,54 @@ function AiCouncilPage() {
               </div>
             </div>
           </div>
+          {controlCenter && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-mono">
+                {controlCenter.branch}
+                {controlCenter.commitSha ? ` · ${controlCenter.commitSha.slice(0, 8)}` : ""}
+              </span>
+              <span
+                className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${
+                  controlCenter.dbStatus === "ok"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "bg-destructive/15 text-destructive"
+                }`}
+              >
+                DB: {controlCenter.dbStatus}
+              </span>
+              <span
+                className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${
+                  controlCenter.bridge.state === "online"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                }`}
+              >
+                {controlCenter.bridge.state === "online"
+                  ? t.bridgeOnline(controlCenter.bridge.secondsAgo ?? 0)
+                  : controlCenter.bridge.state === "schema_missing"
+                    ? t.bridgeSchemaMissing
+                    : t.bridgeOffline}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 tabular-nums">
+                Tasks:{" "}
+                {controlCenter.operations.councilTasks.state === "error"
+                  ? `err(${controlCenter.operations.councilTasks.code ?? "?"})`
+                  : `${controlCenter.operations.councilTasks.count}${controlCenter.operations.councilTasks.failedCount ? `/${controlCenter.operations.councilTasks.failedCount}!` : ""}`}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 tabular-nums">
+                Runs:{" "}
+                {controlCenter.operations.agentRuns.state === "error"
+                  ? `err(${controlCenter.operations.agentRuns.code ?? "?"})`
+                  : `${controlCenter.operations.agentRuns.count}${controlCenter.operations.agentRuns.failedCount ? `/${controlCenter.operations.agentRuns.failedCount}!` : ""}`}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 tabular-nums">
+                Mining:{" "}
+                {controlCenter.operations.miningJobs.state === "error"
+                  ? `err(${controlCenter.operations.miningJobs.code ?? "?"})`
+                  : `${controlCenter.operations.miningJobs.count}${controlCenter.operations.miningJobs.failedCount ? `/${controlCenter.operations.miningJobs.failedCount}!` : ""}`}
+              </span>
+            </div>
+          )}
         </header>
 
         <main className="min-h-0 min-w-0 overscroll-y-contain [overflow-wrap:anywhere] flex-1 overflow-y-auto px-3 py-3 sm:px-5">
@@ -867,6 +1002,11 @@ function AiCouncilPage() {
                         {msg.meta?.model && (
                           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                             {msg.meta.model}
+                          </span>
+                        )}
+                        {msg.meta?.fellBackFrom && msg.meta?.model && (
+                          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                            {t.fallbackBadge(msg.meta.fellBackFrom, msg.meta.model)}
                           </span>
                         )}
                         {msg.meta?.status === "ok" && (
@@ -1034,6 +1174,21 @@ function AiCouncilPage() {
             <X size={16} />
           </button>
         </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={runningAudit}
+          onClick={() => void runFullAudit()}
+          className="w-full min-h-[38px] gap-1.5 text-xs"
+        >
+          {runningAudit ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+          )}
+          {runningAudit ? t.auditing : t.runFullAudit}
+        </Button>
         {planMessage?.meta?.actionPlan && (
           <div className="space-y-2 rounded-xl border bg-card p-3 text-xs">
             <details>
@@ -1310,6 +1465,61 @@ function AiCouncilPage() {
           </div>
         )}
       </aside>
+      {flagshipModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.flagshipKeyTitle}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-border bg-card p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-foreground">{t.flagshipKeyTitle}</h2>
+                <p className="text-xs text-muted-foreground">{t.flagshipKeyHint}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setFlagshipModalOpen(false)}
+                className="rounded-full p-1 hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <input
+              type="password"
+              value={flagshipKeyInput}
+              onChange={(e) => setFlagshipKeyInput(e.target.value)}
+              placeholder={t.flagshipKeyPlaceholder}
+              className="h-10 w-full rounded-xl border border-border bg-background px-3 font-mono text-base sm:text-sm outline-none focus:border-primary"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                to="/keys"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-3 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                API Keys
+              </Link>
+              <Button
+                type="button"
+                size="sm"
+                disabled={savingFlagshipKey || !flagshipKeyInput.trim()}
+                onClick={() => void handleSaveFlagshipKey()}
+                className="min-h-[36px] gap-1.5"
+              >
+                {savingFlagshipKey ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <KeyRound className="h-3.5 w-3.5" />
+                )}
+                {savingFlagshipKey ? t.savingFlagshipKey : t.saveFlagshipKey}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

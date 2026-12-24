@@ -25,12 +25,22 @@ export const COUNCIL_NVIDIA_MODEL_OPTIONS = [
   "moonshotai/kimi-k3.1-pro",
   "qwen/qwen4-35b-a3b",
 ] as const;
+export const COUNCIL_GEMINI_FLAGSHIP_PROVIDER = "gemini_council";
+export const COUNCIL_DEFAULT_GEMINI_MODEL = "gemini-4-carbon";
+export const COUNCIL_DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-neon";
 export const COUNCIL_GEMINI_FALLBACK_OPTIONS = [
+  "gemini-4-carbon",
+  "gemini-4-neon",
   "gemini-3.8-flash",
   "gemini-2.5-pro",
   "gemini-2.5-flash",
   "gemini-3.1-flash-lite",
 ] as const;
+export const COUNCIL_AUDIT_TITLE_PREFIX = "[AUDIT]";
+export const COUNCIL_AUDIT_TITLE = "[AUDIT] Full App & Repo Scan";
+export const COUNCIL_AUDIT_TASK_PROMPT =
+  "Read-only full app & repository audit on branch cloudflare-live: report git status/branch/HEAD, src/ structure & API routes, package.json scripts, config/env variable NAMES only (zero values), migrations/RLS overview, tsc & security-scan status. Never modify files or print secrets.";
+export const COUNCIL_BRIDGE_ONLINE_WINDOW_MS = 90_000;
 export const MAX_DEBATE_ROUNDS = 3;
 
 export type AntigravityExecMode = "direct" | "bridge";
@@ -137,23 +147,33 @@ export function rankGeminiCouncilModels(modelNames: string[]): string[] {
  * (coding/UI/connector reasoning) from verified live models without blindly pinning
  * both onto `gemini-3.1-flash-lite`.
  */
+/**
+ * Officially binds Council Room's `Gemini` seat to `gemini-4-carbon` and
+ * `Antigravity` seat to `gemini-4-neon` (never silently pinning onto `gemini-3.1-flash-lite`).
+ */
 export function pickDefaultCouncilModels(
   availableGeminiModels: string[],
-  savedKeyModel?: string | null,
+  _savedKeyModel?: string | null,
 ): { gemini: string; antigravity: string; options: string[] } {
   const ranked = rankGeminiCouncilModels(availableGeminiModels);
-  const fallbackFlagship = COUNCIL_GEMINI_FALLBACK_OPTIONS[0];
-  const fallbackCoding = COUNCIL_GEMINI_FALLBACK_OPTIONS[1];
-  const saved = savedKeyModel?.trim() || "";
-  const fallback = saved && !/flash-lite/i.test(saved) ? saved : fallbackFlagship;
   const options = ranked.length
-    ? ranked
-    : [...new Set([fallback, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
-  const gemini = ranked[0] ?? fallback;
-  const codingCandidate =
-    ranked.find((m) => /(pro|neon|helium|hydrogen|coder|code)/i.test(m)) ??
-    ranked.find((m) => m !== gemini && !m.includes("flash-lite")) ??
-    (ranked.length ? gemini : fallbackCoding);
+    ? [
+        ...new Set([
+          COUNCIL_DEFAULT_GEMINI_MODEL,
+          COUNCIL_DEFAULT_ANTIGRAVITY_MODEL,
+          ...ranked,
+        ]),
+      ]
+    : [...COUNCIL_GEMINI_FALLBACK_OPTIONS];
+  const gemini = ranked.length
+    ? (ranked.find((m) => m === COUNCIL_DEFAULT_GEMINI_MODEL) ?? ranked[0]!)
+    : COUNCIL_DEFAULT_GEMINI_MODEL;
+  const codingCandidate = ranked.length
+    ? (ranked.find((m) => m === COUNCIL_DEFAULT_ANTIGRAVITY_MODEL) ??
+      ranked.find((m) => /(neon|pro|helium|hydrogen|coder|code)/i.test(m)) ??
+      ranked.find((m) => m !== gemini && !m.includes("flash-lite")) ??
+      gemini)
+    : COUNCIL_DEFAULT_ANTIGRAVITY_MODEL;
   return { gemini, antigravity: codingCandidate, options };
 }
 
@@ -326,6 +346,34 @@ export function getCouncilMember(id: CouncilMemberId): CouncilMemberDef {
   return COUNCIL_MEMBERS.find((m) => m.id === id) ?? COUNCIL_MEMBERS[0]!;
 }
 
+export type CouncilBridgeSnapshot = {
+  state: "online" | "offline" | "schema_missing" | "error";
+  lastSeenAt: string | null;
+  secondsAgo: number | null;
+  agent: string | null;
+  branch: string | null;
+  commitSha: string | null;
+};
+
+export type CouncilOpsBucket = {
+  state: "ok" | "empty" | "error";
+  count: number;
+  failedCount: number;
+  code?: string;
+};
+
+export type CouncilControlCenterSnapshot = {
+  branch: typeof COUNCIL_LOCKED_BRANCH;
+  commitSha: string | null;
+  dbStatus: "ok" | "error";
+  bridge: CouncilBridgeSnapshot;
+  operations: {
+    councilTasks: CouncilOpsBucket;
+    agentRuns: CouncilOpsBucket;
+    miningJobs: CouncilOpsBucket;
+  };
+};
+
 export type CouncilMemberStatus = {
   id: CouncilMemberId;
   label: string;
@@ -335,7 +383,7 @@ export type CouncilMemberStatus = {
   providerId: string | null;
   model: string | null;
   reason: "ready" | "missing_key";
-  source?: "byok" | "secret" | "edge" | "none";
+  source?: "byok" | "flagship" | "secret" | "edge" | "none";
   execMode?: AntigravityExecMode;
   connectorCount?: number;
 };
@@ -343,6 +391,7 @@ export type CouncilMemberStatus = {
 export type CouncilMessageMeta = {
   member: CouncilMemberId;
   model?: string;
+  fellBackFrom?: string;
   inputTokens?: number;
   outputTokens?: number;
   mode: CouncilMode;
@@ -424,6 +473,9 @@ export function decodeCouncilMessage(rawBody: string): {
       mode,
       status,
       ...(typeof parsed.model === "string" && parsed.model ? { model: parsed.model } : {}),
+      ...(typeof parsed.fellBackFrom === "string" && parsed.fellBackFrom
+        ? { fellBackFrom: parsed.fellBackFrom }
+        : {}),
       ...(typeof parsed.inputTokens === "number" ? { inputTokens: parsed.inputTokens } : {}),
       ...(typeof parsed.outputTokens === "number" ? { outputTokens: parsed.outputTokens } : {}),
       ...(typeof parsed.roundId === "string" ? { roundId: parsed.roundId } : {}),
@@ -555,6 +607,22 @@ export const AI_COUNCIL_COPY = {
     requestFailed: "Council request failed",
     noReadyTargets: "None of the selected models have an active API key yet.",
     openAssistant: "Assistant Hub",
+    allowFreeFallback: "Allow Free Fallback",
+    fallbackBadge: (from: string, to: string) => `fallback ${from} → ${to}`,
+    flagshipKeyTitle: "Council Flagship Gemini Key",
+    flagshipKeyHint:
+      "Dedicated paid Google AI Studio key for gemini-4-carbon & gemini-4-neon (isolated from the 15 free app-worker gemini keys).",
+    flagshipKeyPlaceholder: "AIza... (paid Gemini API key)",
+    saveFlagshipKey: "Save Flagship Key",
+    savingFlagshipKey: "Verifying & saving…",
+    flagshipKeySaved: "Council Flagship Gemini Key saved.",
+    flagshipKeyReady: "Paid Flagship Key Ready",
+    runFullAudit: "Run Full App Audit",
+    auditing: "Queueing Audit…",
+    auditQueued: "Full App Audit queued for Local Bridge.",
+    bridgeOnline: (sec: number) => `Bridge: Online (${sec}s ago)`,
+    bridgeOffline: "Bridge: Offline — run bun run council:bridge",
+    bridgeSchemaMissing: "Bridge: Apply migration 0085",
   },
   mn: {
     title: "AI Зөвлөл",
@@ -638,6 +706,22 @@ export const AI_COUNCIL_COPY = {
     requestFailed: "AI Зөвлөлийн хүсэлт амжилтгүй боллоо",
     noReadyTargets: "Сонгосон загваруудад идэвхтэй API түлхүүр алга байна.",
     openAssistant: "Туслах Төв",
+    allowFreeFallback: "Үнэгүй fallback зөвшөөрөх",
+    fallbackBadge: (from: string, to: string) => `fallback ${from} → ${to}`,
+    flagshipKeyTitle: "Council Flagship Gemini Түлхүүр",
+    flagshipKeyHint:
+      "Зөвхөн gemini-4-carbon ба gemini-4-neon-д зориулсан төлбөртэй түлхүүр (15 үнэгүй апп-ын gemini түлхүүртэй огт холилдохгүй).",
+    flagshipKeyPlaceholder: "AIza... (төлбөртэй Gemini API key)",
+    saveFlagshipKey: "Flagship түлхүүр хадгалах",
+    savingFlagshipKey: "Шалгаж хадгалж байна…",
+    flagshipKeySaved: "Council Flagship Gemini түлхүүр хадгалагдлаа.",
+    flagshipKeyReady: "Төлбөртэй Flagship бэлэн",
+    runFullAudit: "Бүрэн Аудит Ажиллуулах",
+    auditing: "Аудит дараалалд оруулж байна…",
+    auditQueued: "Бүрэн аудит Local Bridge дараалалд орлоо.",
+    bridgeOnline: (sec: number) => `Bridge: Онлайн (${sec}с өмнө)`,
+    bridgeOffline: "Bridge: Офлайн — bun run council:bridge ажиллуулна уу",
+    bridgeSchemaMissing: "Bridge: 0085 migration хийнэ үү",
   },
   ko: {
     title: "AI 카운슬",
@@ -719,5 +803,21 @@ export const AI_COUNCIL_COPY = {
     requestFailed: "AI 카운슬 요청에 실패했습니다",
     noReadyTargets: "선택한 모델에 활성 API 키가 없습니다.",
     openAssistant: "어시스턴트 허브",
+    allowFreeFallback: "무료 폴백 허용",
+    fallbackBadge: (from: string, to: string) => `폴백 ${from} → ${to}`,
+    flagshipKeyTitle: "Council 플래그십 Gemini 키",
+    flagshipKeyHint:
+      "gemini-4-carbon 및 gemini-4-neon 전용 유료 키 (기존 무료 15개 키와 완전 분리).",
+    flagshipKeyPlaceholder: "AIza... (유료 Gemini API 키)",
+    saveFlagshipKey: "플래그십 키 저장",
+    savingFlagshipKey: "확인 및 저장 중…",
+    flagshipKeySaved: "Council 플래그십 Gemini 키가 저장되었습니다.",
+    flagshipKeyReady: "유료 플래그십 키 준비됨",
+    runFullAudit: "전체 앱 감사 실행",
+    auditing: "감사 등록 중…",
+    auditQueued: "전체 앱 감사가 로컬 브리지 대기열에 등록되었습니다.",
+    bridgeOnline: (sec: number) => `Bridge: 온라인 (${sec}초 전)`,
+    bridgeOffline: "Bridge: 오프라인 — bun run council:bridge 실행",
+    bridgeSchemaMissing: "Bridge: 0085 마이그레이션 적용 필요",
   },
 } as const;

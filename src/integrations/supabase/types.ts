@@ -258,6 +258,34 @@ export type Database = {
         }
         Relationships: []
       }
+      council_bridge_status: {
+        Row: {
+          agent: string
+          branch: string
+          commit_sha: string | null
+          last_seen_at: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agent?: string
+          branch?: string
+          commit_sha?: string | null
+          last_seen_at?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          agent?: string
+          branch?: string
+          commit_sha?: string | null
+          last_seen_at?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       council_tasks: {
         Row: {
           approved_at: string | null

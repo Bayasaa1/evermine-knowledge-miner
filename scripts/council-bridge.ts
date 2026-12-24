@@ -18,6 +18,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { projectUrl } from "../src/supabase-project.ts";
 import {
   COUNCIL_ANTHROPIC_VERSION,
+  COUNCIL_AUDIT_TITLE_PREFIX,
   COUNCIL_DEFAULT_CLAUDE_MODEL,
   COUNCIL_LOCKED_BRANCH,
   COUNCIL_THREAD_ID,
@@ -366,7 +367,165 @@ const checks = [
   "bun run build",
 ];
 
+export function isAuditTask(task: Pick<Task, "title">): boolean {
+  return task.title.trim().toUpperCase().startsWith(COUNCIL_AUDIT_TITLE_PREFIX);
+}
+
+function readEnvKeyNamesOnly(filePath: string): string[] {
+  if (!existsSync(filePath)) return [];
+  const names: string[] = [];
+  for (const rawLine of readFileSync(filePath, "utf8").split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(rawLine);
+    if (match?.[1]) names.push(match[1]);
+  }
+  return [...new Set(names)];
+}
+
+/**
+ * Generates a read-only, secret-redacted full repository & app audit report
+ * for `[AUDIT]` tasks. NEVER reads or prints `.env*` values or raw keys.
+ */
+export function buildAuditReport(repoRoot: string): {
+  summary: string;
+  logs: string;
+  reportBody: string;
+} {
+  const branch = git(repoRoot, "branch", "--show-current");
+  const head = git(repoRoot, "rev-parse", "HEAD");
+  const statusShort = git(repoRoot, "status", "--short") || "(clean)";
+  const apiRoutes: string[] = [];
+  const walkApi = (rel: string) => {
+    const abs = join(repoRoot, rel);
+    if (!existsSync(abs)) return;
+    for (const entry of readdirSync(abs, { withFileTypes: true })) {
+      const next = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walkApi(next);
+      else if (entry.isFile() && /\.tsx?$/.test(entry.name)) apiRoutes.push(next);
+    }
+  };
+  walkApi("src/routes/api");
+  const migrations = existsSync(join(repoRoot, "drizzle/migrations"))
+    ? readdirSync(join(repoRoot, "drizzle/migrations"))
+        .filter((f) => f.endsWith(".sql"))
+        .sort()
+    : [];
+  const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+    scripts?: Record<string, string>;
+  };
+  const envExampleKeys = readEnvKeyNamesOnly(join(repoRoot, ".env.example"));
+  const envLocalKeys = readEnvKeyNamesOnly(join(repoRoot, ".env.local"));
+  const tsc = spawnSync("bun", ["x", "tsc", "--noEmit"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  const sec = spawnSync("bun", ["scripts/security-scan.mjs"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  const secLine =
+    (sec.stdout || "")
+      .trim()
+      .split(/\r?\n/)
+      .at(-1) ?? `exit ${sec.status ?? "err"}`;
+  const logs = sanitizeReportText(
+    [
+      `AUDIT branch=${branch} head=${head.slice(0, 12)}`,
+      `tsc --noEmit: exit ${tsc.status ?? "err"}`,
+      `security-scan: ${secLine}`,
+      `api_routes: ${apiRoutes.length}`,
+      `migrations: ${migrations.length}`,
+    ].join("\n"),
+  );
+  const reportBody = sanitizeReportText(
+    [
+      `**[AUDIT] Full App & Repo Scan** · Branch: \`${branch}\` · HEAD: \`${head.slice(0, 12)}\``,
+      `**Git status:**\n\`\`\`\n${statusShort.slice(0, 400)}\n\`\`\``,
+      `**Checks:** \`tsc --noEmit\` exit **${tsc.status ?? "err"}** · \`security-scan\`: ${secLine}`,
+      `**API Routes (${apiRoutes.length}):**\n${apiRoutes.slice(0, 35).map((r) => `- \`${r}\``).join("\n")}`,
+      `**Migrations (${migrations.length}, latest 10):**\n${migrations.slice(-10).map((m) => `- \`${m}\``).join("\n")}`,
+      `**Config Key Names Only (ZERO values):**\n- \`.env.example\`: ${envExampleKeys.join(", ") || "none"}\n- \`.env.local\`: ${envLocalKeys.join(", ") || "none"}`,
+      `**Package scripts:** ${Object.keys(pkg.scripts ?? {}).join(", ")}`,
+    ].join("\n\n"),
+  );
+  return {
+    summary: `[AUDIT] Completed on ${branch} @ ${head.slice(0, 8)} (tsc=${tsc.status}, routes=${apiRoutes.length}, migrations=${migrations.length})`,
+    logs,
+    reportBody,
+  };
+}
+
+let warnedMissingHeartbeat = false;
+async function sendBridgeHeartbeat(db: Client, owner: string, agent: string) {
+  try {
+    const commitSha = git(root, "rev-parse", "HEAD");
+    const { error } = await db.from("council_bridge_status").upsert({
+      user_id: owner,
+      last_seen_at: new Date().toISOString(),
+      agent,
+      branch: LOCKED_BRANCH,
+      commit_sha: /^[a-f0-9]{40}$/.test(commitSha) ? commitSha : null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error && !warnedMissingHeartbeat) {
+      warnedMissingHeartbeat = true;
+      console.warn("Bridge heartbeat skipped (apply 0085_council_bridge_heartbeat.sql if missing).");
+    }
+  } catch {
+    if (!warnedMissingHeartbeat) {
+      warnedMissingHeartbeat = true;
+      console.warn("Bridge heartbeat unavailable.");
+    }
+  }
+}
+
+async function runAuditTask(db: Client, owner: string, task: Task) {
+  const slug = task.id.slice(0, 8);
+  const sha = git(root, "rev-parse", "HEAD");
+  const tag =
+    "v-" +
+    new Date().toISOString().replace(/[-:]/g, "").slice(0, 13).replace("T", "-") +
+    "-council-" +
+    slug;
+  const audit = buildAuditReport(root);
+  const { data } = await db
+    .from("council_tasks")
+    .update({
+      status: "succeeded",
+      commit_sha: sha,
+      release_tag: tag,
+      logs: audit.logs,
+      result_summary: audit.summary,
+    })
+    .eq("id", task.id)
+    .eq("user_id", owner)
+    .eq("status", "running")
+    .eq("started_at", task.started_at!)
+    .select("id")
+    .maybeSingle()
+    .throwOnError();
+  if (!data) throw Error("Stale audit task");
+  const body = encodeCouncilMessage(
+    {
+      member: "claude",
+      mode: "debate",
+      model: "local-bridge-audit",
+      status: "ok",
+    },
+    audit.reportBody,
+  );
+  await db
+    .from("chat_messages")
+    .insert({ user_id: owner, mind_id: COUNCIL_THREAD_ID, role: "agent", lang: "en", body })
+    .throwOnError();
+}
+
 async function runTask(db: Client, owner: string, task: Task) {
+  if (isAuditTask(task)) {
+    await runAuditTask(db, owner, task);
+    return;
+  }
   const log: string[] = [];
   let changedFiles: string[] = [];
   let selectedAgent: BridgeAgentName = "claude";
@@ -601,7 +760,18 @@ async function main() {
   if (!user || !isCouncilFounderUser(user) || (await db.rpc("is_council_founder")).data !== true)
     throw Error("Forbidden");
   console.log("Council bridge active on cloudflare-live.");
+  let heartbeatAgent = "claude";
+  try {
+    heartbeatAgent = resolveBridgeAgent(process.env["COUNCIL_AGENT"]);
+  } catch {
+    heartbeatAgent = "claude";
+  }
+  let lastBeat = 0;
   do {
+    if (Date.now() - lastBeat >= 30_000) {
+      await sendBridgeHeartbeat(db, user.id, heartbeatAgent);
+      lastBeat = Date.now();
+    }
     await pollOnce(db, user.id);
     if (process.argv.includes("--once")) return;
     await new Promise((resolve) => setTimeout(resolve, 15000));

@@ -48,7 +48,11 @@ export const Route = createFileRoute("/api/council-tasks")({
           return Response.json({ error: "Invalid JSON body" }, { status: 400 });
         }
         try {
-          if (body?.action !== "approve_and_queue" && body?.action !== "cancel") {
+          if (
+            body?.action !== "approve_and_queue" &&
+            body?.action !== "cancel" &&
+            body?.action !== "create_audit"
+          ) {
             throw new CouncilTaskError("Choose an existing task to approve or cancel.");
           }
           const task = await mutateCouncilTask(auth.userId, body, councilRequest(request).db);
