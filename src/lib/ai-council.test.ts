@@ -1602,3 +1602,119 @@ test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b 
   assert.match(block, /council_tasks: 0 rows \(empty\)/);
   assert.match(block, /agent_runs: read error\/unavailable \(42501\)/);
 });
+
+test("Gemini tiered fallback reaches flash-lite when flagship models return 429/403/404, caches working model, and teaches Mongolish", async () => {
+  const rows: Record<string, unknown>[] = [];
+  const triedModels: string[] = [];
+  let seenSystem = "";
+  const makeDeps = (): CouncilDeps => ({
+    db: mockDb(rows, "founder"),
+    env: {},
+    enableWorkingModelCache: true,
+    listGeminiModels: async () => [
+      "gemini-4-neon",
+      "gemini-4-carbon",
+      "gemini-2.5-pro",
+      "gemini-3.8-flash",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ],
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-gem",
+        provider: "gemini",
+        label: "Gemini Free",
+        tail: "tier",
+        model: "gemini-3.1-flash-lite",
+        endpointHost: null,
+        costKind: "free-tier",
+        status: "ok",
+      },
+    ],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    loadLiveTelemetry: async () => "",
+    resolveProviderKey: async (_uid, pid) => ({
+      id: pid,
+      provider: "gemini",
+      apiKey: "mock-tiered-cache-key-9999",
+      tail: "9999",
+      model: "gemini-3.1-flash-lite",
+      endpoint: null,
+      autoFallback: false,
+    }),
+    generateOnce: async (opts) => {
+      const m = opts.modelOverride ?? "unknown";
+      seenSystem = opts.system;
+      triedModels.push(m);
+      if (
+        m === "gemini-4-neon" ||
+        m === "gemini-4-carbon" ||
+        m === "gemini-2.5-pro" ||
+        m === "gemini-3.8-flash" ||
+        m === "gemini-2.5-flash"
+      ) {
+        const err = new Error("Free tier quota 0") as Error & { httpStatus?: number };
+        err.httpStatus = m === "gemini-2.5-pro" ? 403 : 429;
+        throw err;
+      }
+      return { model: m, text: "Сайн байна уу!", inputTokens: 12, outputTokens: 8 };
+    },
+    recordUsage: async () => {},
+  });
+
+  // Turn 1: flagships fail 429 -> reaches working flash-lite model cleanly.
+  const first = await sendCouncilMessage(
+    "founder",
+    {
+      message: "za ta nar yu yu chadah ve ?",
+      mode: "mention",
+      selectedMembers: ["gemini"],
+      geminiModel: "gemini-4-carbon",
+    },
+    makeDeps(),
+  );
+  const firstReply = first.messages.filter((m) => m.role === "agent")[0];
+  assert.equal(firstReply?.meta?.status, "ok");
+  assert.equal(firstReply?.meta?.model, "gemini-3.1-flash-lite");
+  assert.equal(first.members.find((m) => m.id === "gemini")?.model, "gemini-3.1-flash-lite");
+  assert.match(seenSystem, /Romanized\/Latin Mongolian/);
+  assert.match(seenSystem, /Mongolish/);
+  assert.match(seenSystem, /Pashto/);
+
+  // Turn 2: working-model cache answers immediately without retrying quota-0 flagships.
+  triedModels.length = 0;
+  const second = await sendCouncilMessage(
+    "founder",
+    {
+      message: "dahiad neg asuult",
+      mode: "mention",
+      selectedMembers: ["gemini"],
+      geminiModel: "gemini-4-carbon",
+    },
+    makeDeps(),
+  );
+  assert.deepEqual(triedModels, ["gemini-3.1-flash-lite"]);
+  assert.equal(second.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
+
+  // All-fail diagnostic message must list safe tried statuses.
+  const failRes = await sendCouncilMessage(
+    "founder",
+    {
+      message: "test all fail",
+      mode: "mention",
+      selectedMembers: ["gemini"],
+      geminiModel: "gemini-4-carbon",
+    },
+    {
+      ...makeDeps(),
+      enableWorkingModelCache: false,
+      generateOnce: async () => {
+        const err = new Error("quota exceeded") as Error & { httpStatus?: number };
+        err.httpStatus = 429;
+        throw err;
+      },
+    },
+  );
+  assert.match(failRes.messages.filter((m) => m.role === "agent")[0]?.meta?.error ?? "", /\[tried:.*\(429\)/);
+});
