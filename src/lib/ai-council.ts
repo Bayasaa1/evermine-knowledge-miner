@@ -3,7 +3,9 @@ export const COUNCIL_FOUNDER_EMAIL = "bayasaa61@gmail.com";
 export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
-export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-sonnet-4-6";
+export const COUNCIL_CHIEF_ORCHESTRATOR_ID: CouncilMemberId = "claude";
+export const COUNCIL_DEFAULT_SELECTED_MEMBERS: CouncilMemberId[] = ["claude", "nvidia"];
+export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
 export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
   "claude-opus-5-6",
   "claude-sonnet-5-6",
@@ -140,14 +142,30 @@ export function pickDefaultCouncilModels(
   savedKeyModel?: string | null,
 ): { gemini: string; antigravity: string; options: string[] } {
   const ranked = rankGeminiCouncilModels(availableGeminiModels);
-  const fallback = savedKeyModel?.trim() || "gemini-3.1-flash-lite";
-  const options = ranked.length ? ranked : [fallback];
+  const fallbackFlagship = COUNCIL_GEMINI_FALLBACK_OPTIONS[0];
+  const fallbackCoding = COUNCIL_GEMINI_FALLBACK_OPTIONS[1];
+  const saved = savedKeyModel?.trim() || "";
+  const fallback = saved && !/flash-lite/i.test(saved) ? saved : fallbackFlagship;
+  const options = ranked.length
+    ? ranked
+    : [...new Set([fallback, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
   const gemini = ranked[0] ?? fallback;
   const codingCandidate =
     ranked.find((m) => /(pro|neon|helium|hydrogen|coder|code)/i.test(m)) ??
     ranked.find((m) => m !== gemini && !m.includes("flash-lite")) ??
-    gemini;
+    (ranked.length ? gemini : fallbackCoding);
   return { gemini, antigravity: codingCandidate, options };
+}
+
+/**
+ * Selects the Founder dev-room leaders by default (`claude` + `nvidia`).
+ * Falls back to whichever members are ready if neither leader is ready yet.
+ */
+export function pickDefaultSelectedMembers(members: CouncilMemberStatus[]): CouncilMemberId[] {
+  const readyIds = members.filter((m) => m.ready).map((m) => m.id);
+  const chiefDefaults = COUNCIL_DEFAULT_SELECTED_MEMBERS.filter((id) => readyIds.includes(id));
+  if (chiefDefaults.length > 0) return chiefDefaults;
+  return readyIds.length > 0 ? readyIds : [...COUNCIL_DEFAULT_SELECTED_MEMBERS];
 }
 
 export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity" | "nvidia";
@@ -248,9 +266,9 @@ export const COUNCIL_MEMBERS: CouncilMemberDef[] = [
     label: "Claude",
     shortLabel: "CL",
     role: {
-      en: "Deep Architecture & Critical Review",
-      mn: "Архитектур ба Шүүмж",
-      ko: "아키텍처 및 심층 리뷰",
+      en: "Chief Orchestrator & Architecture",
+      mn: "Ерөнхий Удирдагч ба Архитектур",
+      ko: "총괄 오케스트레이터 및 아키텍처",
     },
     badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
     avatarClass: "bg-amber-500/15 text-amber-700 ring-amber-500/30 dark:text-amber-300",

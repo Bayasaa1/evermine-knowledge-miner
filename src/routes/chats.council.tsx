@@ -33,6 +33,7 @@ import {
   COUNCIL_CLAUDE_MODEL_OPTIONS,
   COUNCIL_DEFAULT_CLAUDE_MODEL,
   COUNCIL_DEFAULT_NVIDIA_MODEL,
+  COUNCIL_DEFAULT_SELECTED_MEMBERS,
   COUNCIL_GEMINI_FALLBACK_OPTIONS,
   COUNCIL_LOCKED_BRANCH,
   COUNCIL_MEMBERS,
@@ -40,6 +41,7 @@ import {
   MAX_COUNCIL_MINDS,
   getCouncilMember,
   isCouncilFounderUser,
+  pickDefaultSelectedMembers,
   type AntigravityExecMode,
   type CouncilMemberId,
   type CouncilMemberStatus,
@@ -88,11 +90,10 @@ function AiCouncilPage() {
     })),
   );
   const [rounds, setRounds] = useState(2);
-  const [claudeEdgeMissing, setClaudeEdgeMissing] = useState(false);
   const [claudeModel, setClaudeModel] = useState<string>(COUNCIL_DEFAULT_CLAUDE_MODEL);
   const [geminiModel, setGeminiModel] = useState<string>(COUNCIL_GEMINI_FALLBACK_OPTIONS[0]);
   const [antigravityModel, setAntigravityModel] = useState<string>(
-    COUNCIL_GEMINI_FALLBACK_OPTIONS[0],
+    COUNCIL_GEMINI_FALLBACK_OPTIONS[1],
   );
   const [geminiModelOptions, setGeminiModelOptions] = useState<string[]>([
     ...COUNCIL_GEMINI_FALLBACK_OPTIONS,
@@ -103,7 +104,9 @@ function AiCouncilPage() {
   const [modelsOpen, setModelsOpen] = useState(true);
   const [tasksSchemaReady, setTasksSchemaReady] = useState(true);
   const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
-  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(["gemini"]);
+  const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(
+    COUNCIL_DEFAULT_SELECTED_MEMBERS,
+  );
   const [selectedMindIds, setSelectedMindIds] = useState<string[]>([]);
   const [mode, setMode] = useState<CouncilMode>("mention");
   const [pickerOpen, setPickerOpen] = useState(true);
@@ -236,7 +239,6 @@ function AiCouncilPage() {
       }
       setHistoryUnavailable(Boolean(data.historyUnavailable));
       if (!data.historyUnavailable) setMessages(data.messages);
-      setClaudeEdgeMissing(data.claudeEdgeMissing === true);
       if (data.claudeDefaultModel) setClaudeModel(data.claudeDefaultModel);
       if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
       if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
@@ -248,8 +250,7 @@ function AiCouncilPage() {
         setMembers(nextMembers);
         if (!initializedSelectionRef.current) {
           initializedSelectionRef.current = true;
-          const readyIds = nextMembers.filter((m) => m.ready).map((m) => m.id);
-          setSelectedMembers(readyIds.length ? readyIds : ["gemini"]);
+          setSelectedMembers(pickDefaultSelectedMembers(nextMembers));
         }
       }
       setAvailableMinds(data.availableMinds ?? []);
@@ -515,8 +516,7 @@ function AiCouncilPage() {
   const nvidiaStatus = members.find((m) => m.id === "nvidia");
   const showMissingKeyBanner =
     hasLoadedWorkspace &&
-    ((claudeStatus && (!claudeStatus.ready || claudeEdgeMissing)) ||
-      (nvidiaStatus && !nvidiaStatus.ready));
+    ((claudeStatus && !claudeStatus.ready) || (nvidiaStatus && !nvidiaStatus.ready));
 
   const planMessage = [...messages]
     .reverse()
@@ -628,10 +628,9 @@ function AiCouncilPage() {
         )}
         {showMissingKeyBanner && (
           <div className="flex flex-col gap-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
-            {claudeStatus && (!claudeStatus.ready || claudeEdgeMissing) && (
+            {claudeStatus && !claudeStatus.ready && (
               <span className="flex items-center gap-1.5">
                 <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                {claudeStatus.ready ? "Edge · " : ""}
                 {t.claudeSecretNeeded}
               </span>
             )}

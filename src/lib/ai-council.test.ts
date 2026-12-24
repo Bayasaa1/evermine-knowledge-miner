@@ -5,6 +5,8 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   AI_COUNCIL_COPY,
   COUNCIL_ANTHROPIC_VERSION,
+  COUNCIL_DEFAULT_CLAUDE_MODEL,
+  COUNCIL_DEFAULT_SELECTED_MEMBERS,
   COUNCIL_FOUNDER_EMAIL,
   COUNCIL_LOCKED_BRANCH,
   COUNCIL_THREAD_ID,
@@ -17,6 +19,7 @@ import {
   isCouncilFounderUser,
   parseCouncilMentions,
   pickDefaultCouncilModels,
+  pickDefaultSelectedMembers,
   rankAnthropicCouncilModels,
   rankGeminiCouncilModels,
   rankNvidiaCouncilModels,
@@ -25,6 +28,7 @@ import {
 import {
   assertCouncilFounder,
   clearCouncilThread,
+  loadCouncilLiveTelemetry,
   loadCouncilWorkspace,
   resolveFounderClaudeSecret,
   resolveFounderNvidiaSecret,
@@ -1096,4 +1100,221 @@ test("approval promotes the stored prompt once, scoped to the caller, without re
   assert.equal(task.status, "queued");
   assert.equal(task.taskPrompt, "stored plan");
   await assert.rejects(approve(), { status: 404 });
+});
+
+test("dev room defaults to Claude Opus 5.6 + NVIDIA Ultra, hides demo Minds, and clears Edge warning when BYOK is ready", async () => {
+  assert.equal(COUNCIL_DEFAULT_CLAUDE_MODEL, "claude-opus-5-6");
+  assert.deepEqual(COUNCIL_DEFAULT_SELECTED_MEMBERS, ["claude", "nvidia"]);
+
+  const defaults = pickDefaultSelectedMembers([
+    {
+      id: "gemini",
+      label: "Gemini",
+      handle: "@gemini",
+      requiredProvider: "gemini",
+      ready: true,
+      providerId: "k-gem",
+      model: "gemini-3.8-flash",
+      reason: "ready",
+      source: "byok",
+    },
+    {
+      id: "claude",
+      label: "Claude",
+      handle: "@claude",
+      requiredProvider: "anthropic",
+      ready: true,
+      providerId: "k-ant",
+      model: "claude-opus-5-6",
+      reason: "ready",
+      source: "byok",
+    },
+    {
+      id: "nvidia",
+      label: "NVIDIA NIM",
+      handle: "@nvidia",
+      requiredProvider: "nvidia",
+      ready: true,
+      providerId: "k-nv",
+      model: "nvidia/nemotron-3-ultra-550b-a55b",
+      reason: "ready",
+      source: "byok",
+    },
+  ]);
+  assert.deepEqual(defaults, ["claude", "nvidia"]);
+
+  // Never pin Council Room Gemini/Antigravity onto gemini-3.1-flash-lite when catalog is empty.
+  const offlineGem = pickDefaultCouncilModels([], "gemini-3.1-flash-lite");
+  assert.notEqual(offlineGem.gemini, "gemini-3.1-flash-lite");
+  assert.notEqual(offlineGem.antigravity, "gemini-3.1-flash-lite");
+
+  const ws = await loadCouncilWorkspace("founder", {
+    db: mockDb([], "founder"),
+    env: {},
+    attachedMindChoices: async () => [
+      { mindId: "project:real-1", name: "Founder Real Mind", kind: "project" },
+    ],
+    edgeClaude: {
+      status: async () => "",
+      generate: async () => {
+        throw new Error("unused");
+      },
+    },
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-ant",
+        provider: "anthropic",
+        label: "Claude BYOK",
+        tail: "0001",
+        model: "claude-opus-5-6",
+        endpointHost: null,
+        costKind: "paid",
+        status: "ok",
+      },
+    ],
+  });
+  assert.equal(ws.claudeConfigured, true);
+  assert.equal(ws.claudeEdgeMissing, false);
+  assert.deepEqual(
+    ws.availableMinds.map((m) => m.mindId),
+    ["project:real-1"],
+  );
+  assert.equal(
+    ws.availableMinds.some((m) => /Batbold|Saraa|Erdene/i.test(m.name)),
+    false,
+  );
+});
+
+test("live telemetry injects read-only council_tasks and agent_runs without secrets and stays non-blocking", async () => {
+  const seenUrls: string[] = [];
+  const fakeKey = ["sk", "ant", "live", "SECRETVALUE1234"].join("-");
+  const db = createClient<Database>("https://example.invalid", "fixture", {
+    auth: { persistSession: false },
+    global: {
+      fetch: async (input) => {
+        const url = new URL(String(input));
+        seenUrls.push(url.pathname + url.search);
+        if (url.pathname.endsWith("/council_tasks")) {
+          return Response.json([
+            {
+              title: "Fix Council history",
+              status: "succeeded",
+              target_branch: "cloudflare-live",
+              commit_sha: "abcdef1234567890",
+              result_summary: `Done with ${fakeKey}`,
+              created_at: "2026-12-24T00:00:00Z",
+            },
+          ]);
+        }
+        if (url.pathname.endsWith("/agent_runs")) {
+          return Response.json([
+            {
+              goal: "Check connector health",
+              status: "failed",
+              error_message: "Timeout 504",
+              current_step: 2,
+              max_steps: 6,
+              created_at: "2026-12-24T00:00:00Z",
+            },
+          ]);
+        }
+        return Response.json([]);
+      },
+    },
+  });
+
+  const block = await loadCouncilLiveTelemetry(
+    db,
+    "founder",
+    [
+      {
+        id: "claude",
+        label: "Claude",
+        handle: "@claude",
+        requiredProvider: "anthropic",
+        ready: true,
+        providerId: "k-ant",
+        model: "claude-opus-5-6",
+        reason: "ready",
+        source: "byok",
+      },
+    ],
+    1500,
+  );
+  assert.match(block, /Branch: cloudflare-live/);
+  assert.match(block, /claude-opus-5-6/);
+  assert.match(block, /Fix Council history/);
+  assert.match(block, /abcdef12/);
+  assert.match(block, /Check connector health/);
+  assert.match(block, /Timeout 504/);
+  assert.equal(block.includes("SECRETVALUE1234"), false);
+  assert.equal(
+    seenUrls.some((u) => u.includes("lease_token") || u.includes("api_key")),
+    false,
+  );
+
+  // Slow telemetry must never stall sendCouncilMessage.
+  const t0 = Date.now();
+  const slowRes = await sendCouncilMessage(
+    "founder",
+    {
+      message: "Status?",
+      mode: "mention",
+      selectedMembers: ["claude"],
+    },
+    {
+      db: mockDb([], "founder"),
+      env: { ANTHROPIC_API_KEY: "mock-key", CLAUDE_COUNCIL_MODEL: "claude-opus-5-6" },
+      loadLiveTelemetry: async () => new Promise<string>(() => {}),
+      listUserAssistantProviders: async () => [],
+      loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+      generateOnce: async () => ({
+        model: "claude-opus-5-6",
+        text: "All good",
+        inputTokens: 10,
+        outputTokens: 5,
+      }),
+      recordUsage: async () => {},
+    },
+  );
+  assert.ok(Date.now() - t0 < 2500);
+  assert.equal(slowRes.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
+});
+
+test("council-bridge defaults to Claude/Antigravity without codex and formats closed-loop report safely", async () => {
+  const { resolveBridgeAgent, bridgeReportIdentity, formatBridgeReport, agentSpec } =
+    await import("../../scripts/council-bridge");
+  assert.equal(resolveBridgeAgent(undefined, (b) => b === "claude", true), "claude");
+  assert.equal(resolveBridgeAgent(undefined, (b) => b === "agy", true), "antigravity");
+  assert.equal(
+    resolveBridgeAgent(undefined, () => false, true),
+    "claude-api",
+  );
+  assert.throws(() =>
+    resolveBridgeAgent(undefined, () => false, false),
+  );
+  assert.equal(resolveBridgeAgent("codex", () => false, false), "codex");
+  assert.equal(agentSpec("claude")[0], "claude");
+  assert.equal(agentSpec("antigravity")[0], "agy");
+  assert.throws(() => agentSpec("bash"));
+
+  assert.equal(bridgeReportIdentity("claude").member, "claude");
+  assert.equal(bridgeReportIdentity("antigravity").member, "antigravity");
+
+  const leaked = ["sk", "ant", "test", "DO_NOT_LEAK_9999"].join("-");
+  const report = formatBridgeReport({
+    taskTitle: "Add status badge",
+    agent: "claude",
+    changedFiles: ["src/components/badge.tsx"],
+    logs: `PASS bun run build\n${leaked}`,
+    release: {
+      commit_sha: "1234567890abcdef1234567890abcdef12345678",
+      release_tag: "v-20261224-1500-council-12345678",
+    },
+    stage: "push",
+  });
+  assert.match(report.summary, /SUCCEEDED/);
+  assert.match(report.reportBody, /src\/components\/badge\.tsx/);
+  assert.match(report.reportBody, /1234567890ab/);
+  assert.equal(report.reportBody.includes("DO_NOT_LEAK_9999"), false);
 });

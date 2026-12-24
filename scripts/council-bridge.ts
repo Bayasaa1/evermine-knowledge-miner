@@ -2,20 +2,33 @@
  * The CLI sees an exported source snapshot. Proposed changes are checked in a
  * disposable clone and tested in a container without credentials or networking. */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { projectUrl } from "../src/supabase-project.ts";
 import {
+  COUNCIL_ANTHROPIC_VERSION,
+  COUNCIL_DEFAULT_CLAUDE_MODEL,
   COUNCIL_LOCKED_BRANCH,
+  COUNCIL_THREAD_ID,
   encodeCouncilMessage,
   isCouncilFounderUser,
+  type CouncilMemberId,
 } from "../src/lib/ai-council.ts";
 import type { Database } from "../src/integrations/supabase/types.ts";
 
 export const LOCKED_BRANCH = COUNCIL_LOCKED_BRANCH;
+export const BRIDGE_DEFAULT_CLAUDE_MODEL = COUNCIL_DEFAULT_CLAUDE_MODEL;
 const root = fileURLToPath(new URL("../", import.meta.url));
 type Client = SupabaseClient<Database>;
 type Task = Database["public"]["Tables"]["council_tasks"]["Row"];
@@ -70,11 +83,21 @@ export function checkClaim(
     throw Error("Invalid claim");
 }
 
-export function agentSpec(name: string) {
+export type BridgeAgentName =
+  | "claude"
+  | "antigravity"
+  | "agy"
+  | "claude-api"
+  | "codex"
+  | "astra";
+
+export function agentSpec(name: string): string[] {
   if (name === "claude")
     return [
       "claude",
       "-p",
+      "--model",
+      BRIDGE_DEFAULT_CLAUDE_MODEL,
       "--tools",
       "Read,Glob,Grep",
       "--strict-mcp-config",
@@ -84,8 +107,184 @@ export function agentSpec(name: string) {
       "--output-format",
       "text",
     ];
-  if (!["astra", "codex"].includes(name)) throw Error("Unknown agent");
-  return ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "-"];
+  if (name === "antigravity" || name === "agy") return ["agy", "-p"];
+  if (name === "claude-api") return ["claude-api"];
+  // ChatGPT/Codex is strictly optional and only runs when explicitly requested via COUNCIL_AGENT.
+  if (name === "astra" || name === "codex")
+    return ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "-"];
+  throw Error("Unknown agent");
+}
+
+function defaultHasCli(bin: string): boolean {
+  const probe = spawnSync(bin, ["--version"], {
+    stdio: "ignore",
+    shell: false,
+    timeout: 4000,
+  });
+  return probe.status === 0;
+}
+
+function readLocalEnvValue(name: string): string | undefined {
+  const fromEnv = process.env[name]?.trim();
+  if (fromEnv) return fromEnv;
+  const envLocalPath = join(root, ".env.local");
+  if (!existsSync(envLocalPath)) return undefined;
+  for (const rawLine of readFileSync(envLocalPath, "utf8").split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const match = new RegExp(`^(?:export\\s+)?${name}\\s*=\\s*(.*)$`).exec(trimmed);
+    if (!match) continue;
+    const value = match[1]!
+      .trim()
+      .replace(/^["']|["']$/g, "")
+      .trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the bridge executor without defaulting to expired ChatGPT/codex:
+ * explicit `COUNCIL_AGENT` wins; otherwise Claude CLI -> Antigravity (`agy`) -> Anthropic API (`claude-opus-5-6`).
+ */
+export function resolveBridgeAgent(
+  requested?: string,
+  hasCli: (bin: string) => boolean = defaultHasCli,
+  hasAnthropicKey = Boolean(readLocalEnvValue("ANTHROPIC_API_KEY")),
+): BridgeAgentName {
+  const clean = requested?.trim().toLowerCase();
+  if (clean) {
+    agentSpec(clean); // Validate allowlist
+    return clean as BridgeAgentName;
+  }
+  if (hasCli("claude")) return "claude";
+  if (hasCli("agy")) return "antigravity";
+  if (hasAnthropicKey) return "claude-api";
+  throw Error(
+    "No Claude/Antigravity executor available. Install claude/agy CLI, configure ANTHROPIC_API_KEY, or explicitly set COUNCIL_AGENT=codex.",
+  );
+}
+
+export function bridgeReportIdentity(agent: BridgeAgentName): {
+  member: CouncilMemberId;
+  model: string;
+} {
+  if (agent === "antigravity" || agent === "agy") {
+    return { member: "antigravity", model: "agy-local" };
+  }
+  if (agent === "codex" || agent === "astra") {
+    return { member: "chatgpt", model: "local-bridge-codex" };
+  }
+  return { member: "claude", model: BRIDGE_DEFAULT_CLAUDE_MODEL };
+}
+
+function sanitizeReportText(raw: string): string {
+  return raw
+    .replace(
+      /\b(?:sk-[\w-]{8,}|AIza[\w-]{8,}|nvapi-[\w-]{8,}|sbp_[\w-]{8,}|sb_secret_[\w-]{8,}|sb_publishable_[\w-]{8,}|gh[pousr]_[\w-]{8,}|github_pat_[\w-]{8,}|cf[a-z]{2}_[\w-]{8,}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]*)\b/g,
+      "[redacted]",
+    )
+    .replace(/Bearer\s+[\w.-]{8,}/gi, "Bearer [redacted]")
+    .trim();
+}
+
+export function formatBridgeReport(opts: {
+  taskTitle: string;
+  agent: BridgeAgentName;
+  changedFiles: string[];
+  logs: string;
+  release?: { commit_sha: string; release_tag: string } | undefined;
+  stage: string;
+  errorLine?: string | undefined;
+}): { summary: string; reportBody: string } {
+  const identity = bridgeReportIdentity(opts.agent);
+  const statusLabel = opts.release ? "SUCCEEDED" : "FAILED";
+  const summary = opts.release
+    ? `[${statusLabel}] ${opts.taskTitle} · ${identity.model} · ${opts.release.release_tag} (${opts.release.commit_sha.slice(0, 8)})`
+    : `[${statusLabel}] ${opts.taskTitle} · Stopped during ${opts.stage}`;
+  const filesBlock =
+    opts.changedFiles.length > 0
+      ? `Changed files (${opts.changedFiles.length}):\n` +
+        opts.changedFiles
+          .slice(0, 20)
+          .map((f) => `- ${f}`)
+          .join("\n")
+      : "Changed files: none";
+  const lines = [
+    `**Bridge Task ${statusLabel}** · Branch: \`${LOCKED_BRANCH}\` · Runner: \`${opts.agent}\` (\`${identity.model}\`)`,
+    `Task: ${sanitizeReportText(opts.taskTitle).slice(0, 140)}`,
+    opts.release
+      ? `Commit: \`${opts.release.commit_sha.slice(0, 12)}\` · Tag: \`${opts.release.release_tag}\``
+      : `Error: ${sanitizeReportText(opts.errorLine || `Stopped during ${opts.stage}`).slice(0, 240)}`,
+    filesBlock,
+    "Checks / Logs:",
+    "```",
+    sanitizeReportText(opts.logs).slice(0, 1800) || "(no log lines)",
+    "```",
+  ];
+  return {
+    summary: sanitizeReportText(summary).slice(0, 240),
+    reportBody: lines.join("\n\n"),
+  };
+}
+
+function listScopedSrcFiles(sourceDir: string): string[] {
+  const out: string[] = [];
+  const walk = (rel: string, depth: number) => {
+    if (depth > 4 || out.length >= 200) return;
+    const abs = join(sourceDir, rel);
+    if (!existsSync(abs)) return;
+    for (const entry of readdirSync(abs, { withFileTypes: true })) {
+      const next = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(next, depth + 1);
+      } else if (entry.isFile() && /\.(?:tsx?|css)$/.test(entry.name)) {
+        out.push(next);
+        if (out.length >= 200) return;
+      }
+    }
+  };
+  for (const sub of ["src/components", "src/routes", "src/hooks", "src/lib"]) {
+    walk(sub, 1);
+  }
+  return out;
+}
+
+async function generatePatchViaClaudeApi(prompt: string, sourceDir: string): Promise<string> {
+  const apiKey = readLocalEnvValue("ANTHROPIC_API_KEY");
+  if (!apiKey) throw new StageFailure("claude-api missing ANTHROPIC_API_KEY");
+  const listing = listScopedSrcFiles(sourceDir).join("\n") || "(file listing unavailable)";
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(120_000),
+    headers: {
+      "content-type": "application/json",
+      "anthropic-version": COUNCIL_ANTHROPIC_VERSION,
+      "x-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      model: BRIDGE_DEFAULT_CLAUDE_MODEL,
+      max_tokens: 8192,
+      system:
+        "You are Claude Opus generating a minimal scoped unified Git diff for branch cloudflare-live. Output ONLY a raw `diff --git a/... b/...` patch without markdown fences. Never touch secrets, auth, migrations, server endpoints, council, mining, or vaults.",
+      messages: [
+        {
+          role: "user",
+          content: `${prompt}\n\nAvailable src files:\n${listing}`,
+        },
+      ],
+    }),
+  });
+  if (!res.ok) throw new StageFailure(`claude-api HTTP ${res.status}`);
+  const data = (await res.json()) as { content?: { type?: string; text?: string }[] };
+  const text = (data.content ?? [])
+    .filter((b) => b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text!)
+    .join("")
+    .trim();
+  if (!text) throw new StageFailure("claude-api empty response");
+  return text + "\n";
 }
 
 // No shell, untrusted arguments, inherited application secrets or raw subprocess
@@ -169,6 +368,8 @@ const checks = [
 
 async function runTask(db: Client, owner: string, task: Task) {
   const log: string[] = [];
+  let changedFiles: string[] = [];
+  let selectedAgent: BridgeAgentName = "claude";
   let stage = "Validate approved task";
   let temp: string | undefined;
   let release: { commit_sha: string; release_tag: string } | undefined;
@@ -186,10 +387,10 @@ async function runTask(db: Client, owner: string, task: Task) {
     if (base !== git(root, "rev-parse", "HEAD")) throw Error("Pull latest release first");
     git(repo, "checkout-index", "-a", "--prefix=" + source + "/");
     // The repository contains public settings only. Do not expose env files to the CLI.
-    for (const file of [".env.production", ".env.example"])
+    for (const file of [".env.production", ".env.example", ".env.local"])
       rmSync(join(source, file), { force: true });
     stage = "Generate source patch";
-    const [agent, ...args] = agentSpec(process.env["COUNCIL_AGENT"] || "astra");
+    selectedAgent = resolveBridgeAgent(process.env["COUNCIL_AGENT"]);
     const prompt = [
       "Read this exported snapshot only. No commands that change files, no Git, network or deployment.",
       "Return only a complete unified Git diff (diff --git a/path b/path) without fences.",
@@ -198,11 +399,18 @@ async function runTask(db: Client, owner: string, task: Task) {
       "Approved cloudflare-live task:",
       task.task_prompt,
     ].join("\n");
-    const patch = command(source, agent!, args, prompt).trimEnd() + "\n";
+    const patch =
+      selectedAgent === "claude-api"
+        ? await generatePatchViaClaudeApi(prompt, source)
+        : (() => {
+            const [agent, ...args] = agentSpec(selectedAgent);
+            return command(source, agent!, args, prompt).trimEnd() + "\n";
+          })();
     stage = "Validate patch and scan staged changes";
     validatePatch(patch);
     command(repo, "git", ["apply", "--index", "--whitespace=error", "-"], patch);
     const files = git(repo, "diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean);
+    changedFiles = files;
     if (!files.length || files.some(isForbiddenPath)) throw Error("Blocked path");
     for (const file of files) {
       if (
@@ -314,9 +522,16 @@ async function runTask(db: Client, owner: string, task: Task) {
       }
   }
   const logs = log.join("\n");
-  const summary = release
-    ? "All checks passed. Pushed " + release.release_tag
-    : "Stopped during " + stage + ". Check the local runner.";
+  const { summary, reportBody } = formatBridgeReport({
+    taskTitle: task.title,
+    agent: selectedAgent,
+    changedFiles,
+    logs,
+    release,
+    stage,
+    errorLine: !release ? log.at(-1) : undefined,
+  });
+  const identity = bridgeReportIdentity(selectedAgent);
   const { data } = await db
     .from("council_tasks")
     .update({ ...release, logs, result_summary: summary, status: release ? "succeeded" : "failed" })
@@ -328,19 +543,21 @@ async function runTask(db: Client, owner: string, task: Task) {
     .maybeSingle()
     .throwOnError();
   if (!data) throw Error("Stale task");
+  // Automatically post the structured execution report back into council:hub so Claude Opus 5.6
+  // reads the result on the next turn without manual copy-paste.
   const body = encodeCouncilMessage(
     {
-      member: "chatgpt",
+      member: identity.member,
       mode: "debate",
-      model: "local-bridge",
+      model: identity.model,
       status: release ? "ok" : "error",
-      ...(!release ? { error: summary + " " + log.at(-1) } : {}),
+      ...(!release ? { error: summary } : {}),
     },
-    summary + "\n\n" + logs,
+    reportBody,
   );
   await db
     .from("chat_messages")
-    .insert({ user_id: owner, mind_id: "council:hub", role: "agent", lang: "en", body })
+    .insert({ user_id: owner, mind_id: COUNCIL_THREAD_ID, role: "agent", lang: "en", body })
     .throwOnError();
   if (release) {
     preflight();
