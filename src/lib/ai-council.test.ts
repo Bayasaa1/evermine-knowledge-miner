@@ -26,12 +26,19 @@ import {
   resolveCouncilTargets,
 } from "./ai-council";
 import {
+  NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_TOTAL_BUDGET_MS,
   assertCouncilFounder,
+  buildNvidiaCouncilCandidates,
   clearCouncilThread,
+  clearNvidiaUnavailableCache,
   formatControlCenterTelemetry,
+  isNvidiaModelCachedUnavailable,
   loadCouncilControlCenter,
   loadCouncilLiveTelemetry,
   loadCouncilWorkspace,
+  markNvidiaModelUnavailable,
   resolveFounderClaudeSecret,
   resolveFounderNvidiaSecret,
   sendCouncilMessage,
@@ -896,7 +903,7 @@ test("loadCouncilWorkspace never stalls on slow external Gemini catalog lookup",
   assert.ok(elapsed < 2700, `Expected fast fallback under 2700ms, got ${elapsed}ms`);
   assert.equal(ws.members.filter((m) => m.ready).length, 4);
   assert.equal(ws.claudeDefaultModel, "claude-opus-5-6");
-  assert.equal(ws.nvidiaDefaultModel, "nvidia/nemotron-3-ultra-550b-a55b");
+  assert.equal(ws.nvidiaDefaultModel, "nvidia/nemotron-3.5-super-vl-120b-a12b");
   assert.equal(ws.geminiDefaultModel, "gemini-4-carbon");
   assert.equal(ws.antigravityDefaultModel, "gemini-4-neon");
   assert.equal(ws.geminiModelsVerifiedLive, true);
@@ -1510,7 +1517,6 @@ test("NVIDIA preserves full provider/model ID and falls back fast from 404 to ve
     },
   );
   assert.deepEqual(triedNvidia, [
-    "nvidia/nemotron-3-ultra-550b-a55b",
     "nvidia/nemotron-3.5-super-vl-120b-a12b",
   ]);
   assert.equal(res.nvidiaDefaultModel, "nvidia/nemotron-3.5-super-vl-120b-a12b");
@@ -1541,6 +1547,7 @@ test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b 
       listNvidiaModels: async () => [
         "nvidia/nemotron-3-ultra-550b-a55b",
         "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
       ],
       listUserAssistantProviders: async () => [
         {
@@ -1568,7 +1575,7 @@ test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b 
       generateOnce: async (opts) => {
         const m = opts.modelOverride ?? "unknown";
         tried.push(m);
-        if (m === "nvidia/nemotron-3-ultra-550b-a55b") {
+        if (m === "nvidia/nemotron-3.5-super-vl-120b-a12b") {
           throw new DOMException("The operation was aborted", "AbortError");
         }
         return { model: m, text: "Fallback after abort ok", inputTokens: 9, outputTokens: 7 };
@@ -1577,12 +1584,12 @@ test("NVIDIA immediately falls back on DOMException AbortError to super-vl-120b 
     },
   );
   assert.deepEqual(tried, [
-    "nvidia/nemotron-3-ultra-550b-a55b",
     "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
   ]);
   assert.equal(
     res.messages.filter((m) => m.role === "agent")[0]?.meta?.model,
-    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
   );
   assert.equal(res.messages.filter((m) => m.role === "agent")[0]?.meta?.status, "ok");
 
@@ -1872,4 +1879,138 @@ test("[AUDIT] task creation queues safely and bridge audit report redacts secret
   const created = await mutateCouncilTask("founder", { action: "create_audit", taskId }, db);
   assert.deepEqual(calls, ["POST", "PATCH"]);
   assert.equal(created.status, "queued");
+});
+
+test("NVIDIA 404 negative cache skips ultra-550b, excludes kimi-k3.1-pro auto-fallback, and gives super-vl-120b >=18s budget", async () => {
+  clearNvidiaUnavailableCache();
+  assert.ok(NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS >= 18_000);
+  assert.ok(NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS >= 15_000);
+  assert.ok(NVIDIA_TOTAL_BUDGET_MS >= 35_000);
+
+  const apiKey = "nvapi-neg-cache-test";
+  const initialCandidates = buildNvidiaCouncilCandidates({
+    apiKey,
+    requestedModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    explicitOverride: null,
+    liveModels: [
+      "moonshotai/kimi-k3.1-pro",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ],
+  });
+  assert.equal(initialCandidates[0], "nvidia/nemotron-3.5-super-vl-120b-a12b");
+  assert.equal(initialCandidates[1], "nvidia/nemotron-3.5-lightning-30b-a3b");
+  assert.equal(initialCandidates.includes("moonshotai/kimi-k3.1-pro"), false);
+
+  // Manual selection of kimi-k3.1-pro still works.
+  const manualKimi = buildNvidiaCouncilCandidates({
+    apiKey,
+    requestedModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    explicitOverride: "moonshotai/kimi-k3.1-pro",
+    liveModels: ["moonshotai/kimi-k3.1-pro"],
+  });
+  assert.equal(manualKimi[0], "moonshotai/kimi-k3.1-pro");
+
+  // Marking ultra-550b unavailable via 404 caches it for 30 minutes and removes it completely.
+  markNvidiaModelUnavailable(apiKey, "nvidia/nemotron-3-ultra-550b-a55b");
+  assert.equal(isNvidiaModelCachedUnavailable(apiKey, "nvidia/nemotron-3-ultra-550b-a55b"), true);
+  const after404 = buildNvidiaCouncilCandidates({
+    apiKey,
+    requestedModel: "nvidia/nemotron-3-ultra-550b-a55b",
+    explicitOverride: "nvidia/nemotron-3-ultra-550b-a55b",
+    liveModels: ["moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"],
+  });
+  assert.deepEqual(after404, [
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+  ]);
+
+  // Real sendCouncilMessage call caches a 404 model and skips it on the next request.
+  const rows: Record<string, unknown>[] = [];
+  const triedFirst: string[] = [];
+  const triedSecond: string[] = [];
+  let attempt = 1;
+  const makeDeps = (tried: string[]): CouncilDeps => ({
+    db: mockDb(rows, "founder"),
+    env: {},
+    listNvidiaModels: async () => [
+      "moonshotai/kimi-k3.1-pro",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ],
+    listUserAssistantProviders: async () => [
+      {
+        id: "k-nv",
+        provider: "nvidia",
+        label: "NVIDIA NIM",
+        tail: "test",
+        model: "nvidia/nemotron-3-ultra-550b-a55b",
+        endpointHost: null,
+        costKind: "free-tier",
+        status: "ok",
+      },
+    ],
+    loadSelectedMindsContext: async () => ({ verifiedMinds: [], contextText: "" }),
+    loadLiveTelemetry: async () => "",
+    resolveProviderKey: async (_uid, pid) => ({
+      id: pid,
+      provider: "nvidia",
+      apiKey,
+      tail: "test",
+      model: "nvidia/nemotron-3-ultra-550b-a55b",
+      endpoint: "https://integrate.api.nvidia.com/v1",
+      autoFallback: false,
+    }),
+    generateOnce: async (opts) => {
+      const m = opts.modelOverride ?? "unknown";
+      tried.push(m);
+      if (attempt === 1 && m === "nvidia/custom-dead-404") {
+        const err = new Error("Function not found") as Error & { status?: number };
+        err.status = 404;
+        throw err;
+      }
+      return { model: m, text: "NVIDIA 120B ok", inputTokens: 8, outputTokens: 6 };
+    },
+    recordUsage: async () => {},
+  });
+
+  const firstRes = await sendCouncilMessage(
+    "founder",
+    {
+      message: "test 404 cache",
+      mode: "mention",
+      selectedMembers: ["nvidia"],
+      nvidiaModel: "nvidia/custom-dead-404",
+    },
+    makeDeps(triedFirst),
+  );
+  assert.deepEqual(triedFirst, [
+    "nvidia/custom-dead-404",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  ]);
+  assert.equal(isNvidiaModelCachedUnavailable(apiKey, "nvidia/custom-dead-404"), true);
+  assert.equal(
+    firstRes.messages.filter((m) => m.role === "agent")[0]?.meta?.model,
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  );
+
+  attempt = 2;
+  const secondRes = await sendCouncilMessage(
+    "founder",
+    {
+      message: "test skip cached 404",
+      mode: "mention",
+      selectedMembers: ["nvidia"],
+      nvidiaModel: "nvidia/custom-dead-404",
+    },
+    makeDeps(triedSecond),
+  );
+  assert.deepEqual(triedSecond, ["nvidia/nemotron-3.5-super-vl-120b-a12b"]);
+  assert.equal(
+    secondRes.messages.filter((m) => m.role === "agent")[0]?.meta?.status,
+    "ok",
+  );
+  clearNvidiaUnavailableCache();
 });

@@ -219,9 +219,66 @@ const PERSONA_PROMPTS: Record<CouncilMemberId, string> = {
 const GEMINI_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
 const GEMINI_WORKING_MODEL_CACHE = new Map<string, { model: string; at: number }>();
 const NVIDIA_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
+const NVIDIA_UNAVAILABLE_MODEL_CACHE = new Map<string, number>();
 const GEMINI_CATALOG_TTL_MS = 10 * 60_000;
+const NVIDIA_UNAVAILABLE_TTL_MS = 30 * 60_000;
+const NVIDIA_FAST_FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+const NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK = new Set(["moonshotai/kimi-k3.1-pro"]);
 const EXCLUDED_NVIDIA_MODEL_RE =
   /(embed|rerank|guard|safety|retriever|whisper|speech|audio|image|decision|parse)/i;
+
+export function isNvidiaModelCachedUnavailable(apiKey: string, modelId: string): boolean {
+  const key = `${keyCacheId(apiKey)}:${modelId}`;
+  const expiresAt = NVIDIA_UNAVAILABLE_MODEL_CACHE.get(key);
+  if (!expiresAt) return false;
+  if (Date.now() > expiresAt) {
+    NVIDIA_UNAVAILABLE_MODEL_CACHE.delete(key);
+    return false;
+  }
+  return true;
+}
+
+export function markNvidiaModelUnavailable(apiKey: string, modelId: string): void {
+  const key = `${keyCacheId(apiKey)}:${modelId}`;
+  NVIDIA_UNAVAILABLE_MODEL_CACHE.set(key, Date.now() + NVIDIA_UNAVAILABLE_TTL_MS);
+}
+
+/**
+ * Builds the NVIDIA NIM candidate order:
+ * - Skips any model cached as HTTP 404 for the past 30 minutes for this key.
+ * - Prefers fast, verified `nvidia/nemotron-3.5-super-vl-120b-a12b` first and
+ *   `nvidia/nemotron-3.5-lightning-30b-a3b` second.
+ * - Never auto-adds slow `moonshotai/kimi-k3.1-pro` (manual dropdown selection only).
+ */
+export function buildNvidiaCouncilCandidates(opts: {
+  apiKey: string;
+  requestedModel: string | null;
+  explicitOverride?: string | null;
+  liveModels: string[];
+}): string[] {
+  const manualPick = sanitizeModelId(opts.explicitOverride);
+  const legacyDeadModel = "nvidia/nemotron-3-ultra-550b-a55b";
+  const rawList = [
+    manualPick && manualPick !== legacyDeadModel ? manualPick : null,
+    COUNCIL_DEFAULT_NVIDIA_MODEL,
+    NVIDIA_FAST_FALLBACK_MODEL,
+    opts.requestedModel && opts.requestedModel !== legacyDeadModel ? opts.requestedModel : null,
+    ...opts.liveModels.filter((m) => !NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK.has(m)).slice(0, 2),
+    manualPick === legacyDeadModel || opts.requestedModel === legacyDeadModel ? legacyDeadModel : null,
+  ].filter((m): m is string => Boolean(m));
+  const filtered = [...new Set(rawList)].filter((m) => {
+    if (NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK.has(m) && manualPick !== m) return false;
+    return !isNvidiaModelCachedUnavailable(opts.apiKey, m);
+  });
+  return (filtered.length > 0 ? filtered : [COUNCIL_DEFAULT_NVIDIA_MODEL, NVIDIA_FAST_FALLBACK_MODEL]).slice(
+    0,
+    3,
+  );
+}
+
+export function clearNvidiaUnavailableCache(): void {
+  NVIDIA_UNAVAILABLE_MODEL_CACHE.clear();
+}
 
 /**
  * Builds a tiered Gemini candidate list so quota-0 flagship models can never
@@ -274,6 +331,9 @@ function keyCacheId(apiKey: string): string {
 
 const PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS = 9_000;
 const PROVIDER_FALLBACK_TOTAL_BUDGET_MS = 25_000;
+export const NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS = 20_000;
+export const NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS = 15_000;
+export const NVIDIA_TOTAL_BUDGET_MS = 38_000;
 const PROVIDER_FALLBACK_STATUSES = new Set([400, 403, 404, 408, 429, 500, 502, 503, 504]);
 
 async function fetchNvidiaTextModels(apiKey: string): Promise<string[]> {
@@ -977,7 +1037,9 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     geminiModelOptions,
     geminiModelsVerifiedLive: availableGeminiModels.length > 0,
     nvidiaDefaultModel:
-      sanitizeModelId(nvidiaByokModel) ??
+      (nvidiaByokModel && nvidiaByokModel !== "nvidia/nemotron-3-ultra-550b-a55b"
+        ? sanitizeModelId(nvidiaByokModel)
+        : null) ??
       sanitizeModelId(readSecret("NVIDIA_MODEL", deps.env)) ??
       COUNCIL_DEFAULT_NVIDIA_MODEL,
     nvidiaModelOptions: [...COUNCIL_NVIDIA_MODEL_OPTIONS],
@@ -1212,16 +1274,12 @@ async function invokeCouncilMember(opts: {
             cachedWorkingModel,
           })
       : def.requiredProvider === "nvidia"
-          ? [
-              ...new Set(
-                [
-                  requestedModel,
-                  COUNCIL_DEFAULT_NVIDIA_MODEL,
-                  ...liveNvidia.slice(0, 3),
-                  "nvidia/nemotron-3.5-lightning-30b-a3b",
-                ].filter((m): m is string => Boolean(m)),
-              ),
-            ].slice(0, 4)
+          ? buildNvidiaCouncilCandidates({
+              apiKey: resolved.apiKey,
+              requestedModel,
+              explicitOverride: opts.nvidiaModelOverride ?? null,
+              liveModels: liveNvidia,
+            })
           : def.requiredProvider === "anthropic" && !viaEdge
             ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
             : [requestedModel];
@@ -1229,24 +1287,23 @@ async function invokeCouncilMember(opts: {
     let run: RoleTextRun | null = null;
     let lastErr: unknown = null;
     const triedSummary: string[] = [];
-    const usesBoundedFallback =
-      def.requiredProvider === "gemini" || def.requiredProvider === "nvidia";
-    const providerDeadline = usesBoundedFallback
-      ? Date.now() + PROVIDER_FALLBACK_TOTAL_BUDGET_MS
-      : 0;
+    const isNvidiaSeat = def.requiredProvider === "nvidia";
+    const usesBoundedFallback = isGeminiSeat || isNvidiaSeat;
+    const providerTotalBudgetMs = isNvidiaSeat
+      ? NVIDIA_TOTAL_BUDGET_MS
+      : PROVIDER_FALLBACK_TOTAL_BUDGET_MS;
+    const providerDeadline = usesBoundedFallback ? Date.now() + providerTotalBudgetMs : 0;
     const minBudgetForRetry = Math.min(1500, timeoutMs);
     for (let i = 0; i < candidates.length; i += 1) {
       const modelOverride = candidates[i] ?? null;
       const attemptController = new AbortController();
+      const targetAttemptMs = isNvidiaSeat
+        ? i === 0
+          ? NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS
+          : NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS
+        : PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS;
       const attemptTimeoutMs = usesBoundedFallback
-        ? Math.max(
-            500,
-            Math.min(
-              timeoutMs,
-              PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS,
-              providerDeadline - Date.now(),
-            ),
-          )
+        ? Math.max(500, Math.min(timeoutMs, targetAttemptMs, providerDeadline - Date.now()))
         : timeoutMs;
       const attemptAbortTimer = setTimeout(() => attemptController.abort(), attemptTimeoutMs + 250);
       try {
@@ -1295,6 +1352,9 @@ async function invokeCouncilMember(opts: {
             ? "timeout"
             : "err";
         triedSummary.push(`${modelOverride ?? "default"}(${label})`);
+        if (isNvidiaSeat && status === 404 && modelOverride) {
+          markNvidiaModelUnavailable(resolved.apiKey, modelOverride);
+        }
         const hasBudget = !usesBoundedFallback || providerDeadline - Date.now() > minBudgetForRetry;
         const canFallback =
           i < candidates.length - 1 &&

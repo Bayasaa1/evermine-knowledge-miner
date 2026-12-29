@@ -1,30 +1,45 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
   ArrowLeft,
+  Brain,
   Check,
   CheckCircle2,
+  ChevronUp,
+  Cpu,
+  ExternalLink,
+  Eye,
   GitBranch,
+  Home,
   KeyRound,
   Loader2,
+  LogOut,
+  Menu,
+  MessageCircle,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
+  Plug,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Send,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
+  User,
   Users,
   X,
 } from "lucide-react";
 
 import { MessageResponse } from "@/components/ai-elements/message";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-fetch";
@@ -74,10 +89,30 @@ export const Route = createFileRoute("/chats/council")({
   component: AiCouncilPage,
 });
 
+const ALLOWED_PREVIEW_ROUTES = [
+  { value: "/", label: "Home (/)" },
+  { value: "/vaults", label: "Minds (/vaults)" },
+  { value: "/chats", label: "Chats (/chats)" },
+  { value: "/mining", label: "Mining (/mining)" },
+  { value: "/profile", label: "Profile (/profile)" },
+  { value: "/keys", label: "API Keys (/keys)" },
+  { value: "/settings", label: "Settings (/settings)" },
+] as const;
+
+type PreviewRoute = (typeof ALLOWED_PREVIEW_ROUTES)[number]["value"];
+type RightPanelTab = "tasks" | "models" | "preview";
+
+function safePreviewSrc(route: string): PreviewRoute {
+  if (route.startsWith("/chats/council")) return "/";
+  const match = ALLOWED_PREVIEW_ROUTES.find((r) => r.value === route);
+  return match ? match.value : "/";
+}
+
 function AiCouncilPage() {
   const { lang } = useLang();
   const t = pickCopy(AI_COUNCIL_COPY, lang);
-  const { isAuthenticated, loading: authLoading, user, userId } = useAuth();
+  const navigate = useNavigate();
+  const { isAuthenticated, loading: authLoading, user, userId, signOut } = useAuth();
   const isFounder = isCouncilFounderUser(user);
 
   const [messages, setMessages] = useState<CouncilStoredMessage[]>([]);
@@ -113,7 +148,6 @@ function AiCouncilPage() {
   const [savingFlagshipKey, setSavingFlagshipKey] = useState(false);
   const [runningAudit, setRunningAudit] = useState(false);
   const [connectorCount, setConnectorCount] = useState<number>(0);
-  const [modelsOpen, setModelsOpen] = useState(true);
   const [tasksSchemaReady, setTasksSchemaReady] = useState(true);
   const [availableMinds, setAvailableMinds] = useState<AssistantMindItem[]>([]);
   const [selectedMembers, setSelectedMembers] = useState<CouncilMemberId[]>(
@@ -141,7 +175,158 @@ function AiCouncilPage() {
   const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [rightTab, setRightTab] = useState<RightPanelTab>("tasks");
+  const [previewRoute, setPreviewRoute] = useState<PreviewRoute>("/");
+  const [previewKey, setPreviewKey] = useState(0);
   const [historyUnavailable, setHistoryUnavailable] = useState(false);
+  const handleSignOut = async () => {
+    setProfileMenuOpen(false);
+    setMobileNavOpen(false);
+    await signOut();
+    void navigate({ to: "/auth" });
+  };
+  const founderEmail = user?.email ?? "Founder";
+  const founderInitial = founderEmail.charAt(0).toUpperCase() || "F";
+  const safePreviewPath = safePreviewSrc(previewRoute);
+  const renderNavLinks = (collapsed: boolean, closeDrawer?: () => void) => (
+    <nav aria-label="Primary navigation" className="flex flex-col gap-1">
+      <Link
+        to="/"
+        onClick={closeDrawer}
+        title="Home"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <Home className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">Home</span>}
+      </Link>
+      <Link
+        to="/vaults"
+        onClick={closeDrawer}
+        title="Minds"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <Brain className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">Minds</span>}
+      </Link>
+      <Link
+        to="/chats"
+        onClick={closeDrawer}
+        title="Chats"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <MessageCircle className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">Chats</span>}
+      </Link>
+      <Link
+        to="/mining"
+        onClick={closeDrawer}
+        title="Mining"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <Cpu className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">Mining</span>}
+      </Link>
+      <Link
+        to="/chats/council"
+        onClick={closeDrawer}
+        title="AI Council"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl bg-primary/15 px-2.5 text-sm font-semibold text-primary transition-colors ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <Sparkles className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">AI Council</span>}
+      </Link>
+      <Link
+        to="/settings"
+        search={{ panel: "connectors" }}
+        onClick={closeDrawer}
+        title="Connectors"
+        className={`flex min-h-[38px] items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <Plug className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">Connectors</span>}
+      </Link>
+    </nav>
+  );
+  const renderProfileFooter = (collapsed: boolean, closeDrawer?: () => void) => (
+    <div className="relative border-t border-border pt-2">
+      {profileMenuOpen && (
+        <div
+          role="menu"
+          className={`absolute bottom-full mb-2 w-48 rounded-xl border border-border bg-card p-1.5 shadow-lg ${collapsed ? "left-0" : "left-0 right-0 w-auto"}`}
+        >
+          <Link
+            to="/profile"
+            role="menuitem"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              closeDrawer?.();
+            }}
+            className="flex min-h-[34px] items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            <User className="h-3.5 w-3.5 text-muted-foreground" />
+            Profile
+          </Link>
+          <Link
+            to="/keys"
+            role="menuitem"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              closeDrawer?.();
+            }}
+            className="flex min-h-[34px] items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+            API Keys
+          </Link>
+          <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => {
+              setProfileMenuOpen(false);
+              closeDrawer?.();
+            }}
+            className="flex min-h-[34px] items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+          >
+            <Settings className="h-3.5 w-3.5 text-muted-foreground" />
+            Settings
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => void handleSignOut()}
+            className="flex min-h-[34px] w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        aria-expanded={profileMenuOpen}
+        aria-label="Profile and settings menu"
+        onClick={() => setProfileMenuOpen((open) => !open)}
+        className={`flex min-h-[42px] w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted ${collapsed ? "justify-center px-0" : ""}`}
+      >
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+          {founderInitial}
+        </span>
+        {!collapsed && (
+          <>
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+              {founderEmail}
+            </span>
+            <ChevronUp
+              className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${profileMenuOpen ? "rotate-180" : ""}`}
+            />
+          </>
+        )}
+      </button>
+    </div>
+  );
   const toggle = (side: "left" | "right") => {
     if (window.matchMedia("(min-width: 1280px)").matches) {
       (side === "left" ? setLeft : setRight)((shown) => !shown);
@@ -609,9 +794,80 @@ function AiCouncilPage() {
     <div
       className="relative flex min-h-0 min-w-0 h-screen supports-[height:100dvh]:h-[100dvh] w-full overflow-hidden bg-background text-foreground"
       onKeyDown={(e) => {
-        if (e.key === "Escape") setDrawer(null);
+        if (e.key === "Escape") {
+          setDrawer(null);
+          setMobileNavOpen(false);
+          setProfileMenuOpen(false);
+        }
       }}
     >
+      <aside
+        aria-label="Workspace navigation"
+        className={`hidden shrink-0 flex-col justify-between border-r border-border bg-card/60 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] transition-[width] duration-150 lg:flex ${navCollapsed ? "w-[64px]" : "w-[216px]"}`}
+      >
+        <div className="space-y-3">
+          <div
+            className={`flex items-center px-1 ${navCollapsed ? "justify-center" : "justify-between"}`}
+          >
+            {!navCollapsed && (
+              <Link to="/" className="truncate px-1.5 text-sm font-bold tracking-tight text-foreground">
+                Evermind
+              </Link>
+            )}
+            <button
+              type="button"
+              aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
+              title={navCollapsed ? "Expand navigation" : "Collapse navigation"}
+              onClick={() => setNavCollapsed((c) => !c)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {navCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+          {renderNavLinks(navCollapsed)}
+        </div>
+        {renderProfileFooter(navCollapsed)}
+      </aside>
+      {mobileNavOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Close navigation"
+            className="absolute inset-0 z-40 bg-black/50 lg:hidden"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside
+            aria-label="Mobile navigation"
+            className="absolute inset-y-0 left-0 z-50 flex w-[236px] max-w-[85%] flex-col justify-between border-r border-border bg-card px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl lg:hidden"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <Link
+                  to="/"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="text-sm font-bold tracking-tight text-foreground"
+                >
+                  Evermind
+                </Link>
+                <button
+                  type="button"
+                  aria-label="Close navigation"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {renderNavLinks(false, () => setMobileNavOpen(false))}
+            </div>
+            {renderProfileFooter(false, () => setMobileNavOpen(false))}
+          </aside>
+        </>
+      )}
       {drawer && (
         <button
           aria-label="Close"
@@ -807,6 +1063,14 @@ function AiCouncilPage() {
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Open navigation"
+                  onClick={() => setMobileNavOpen(true)}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
                 <Link
                   to="/chats"
                   aria-label="Back"
@@ -958,7 +1222,12 @@ function AiCouncilPage() {
               messages.map((msg) => {
                 if (msg.role === "user") {
                   return (
-                    <div key={msg.id} className="flex justify-end">
+                    <div key={msg.id} className="group flex items-end justify-end gap-1.5">
+                      <CopyButton
+                        text={msg.text}
+                        className="shrink-0 opacity-70 hover:opacity-100"
+                        label="Copy message"
+                      />
                       <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2.5 text-sm text-primary-foreground">
                         <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                       </div>
@@ -1013,6 +1282,13 @@ function AiCouncilPage() {
                           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">
                             {t.tokens(msg.meta.inputTokens ?? 0, msg.meta.outputTokens ?? 0)}
                           </span>
+                        )}
+                        {!isError && !isMissingKey && msg.text.trim() && (
+                          <CopyButton
+                            text={msg.text}
+                            className="ml-auto shrink-0"
+                            label={`Copy ${memberDef.label} reply`}
+                          />
                         )}
                       </div>
 
@@ -1151,29 +1427,186 @@ function AiCouncilPage() {
 
       <aside
         aria-label="Tools"
-        className={`${panel} right-0 w-[320px] border-l ${drawer === "right" ? "block" : "hidden"} ${right ? "" : "xl:!hidden"}`}
+        className={`${panel} right-0 w-[340px] border-l ${drawer === "right" ? "block" : "hidden"} ${right ? "" : "xl:!hidden"}`}
       >
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              setTasksOpen((o) => !o);
-              if (!tasksOpen) void loadTasks();
-            }}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-border px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+        <div className="flex items-center justify-between gap-1.5">
+          <div
+            role="tablist"
+            aria-label="Right panel views"
+            className="inline-flex min-w-0 flex-1 rounded-xl border border-border bg-card p-0.5"
           >
-            <GitBranch className="h-3.5 w-3.5 text-primary" />
-            <span className="inline">{t.tasksTitle}</span>
-            {tasks.length > 0 && (
-              <span className="rounded-full bg-muted px-1.5 text-[10px] tabular-nums">
-                {tasks.length}
-              </span>
-            )}
-          </button>
-          <button aria-label="Close tools" className="p-2" onClick={() => toggle("right")}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "tasks"}
+              onClick={() => {
+                setRightTab("tasks");
+                void loadTasks();
+              }}
+              className={`inline-flex min-h-[32px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
+                rightTab === "tasks"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <GitBranch className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Tasks</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "models"}
+              onClick={() => setRightTab("models")}
+              className={`inline-flex min-h-[32px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
+                rightTab === "models"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Models</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rightTab === "preview"}
+              onClick={() => setRightTab("preview")}
+              className={`inline-flex min-h-[32px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
+                rightTab === "preview"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Preview</span>
+            </button>
+          </div>
+          <button aria-label="Close tools" className="shrink-0 p-1.5" onClick={() => toggle("right")}>
             <X size={16} />
           </button>
         </div>
+
+        {rightTab === "preview" ? (
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-1.5">
+              <select
+                value={safePreviewPath}
+                onChange={(e) => setPreviewRoute(safePreviewSrc(e.target.value))}
+                aria-label="Preview route"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 font-mono text-base text-foreground outline-none focus:border-primary sm:text-xs"
+              >
+                {ALLOWED_PREVIEW_ROUTES.map((route) => (
+                  <option key={route.value} value={route.value}>
+                    {route.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setPreviewKey((k) => k + 1)}
+                aria-label="Refresh preview"
+                title="Refresh preview"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+              <a
+                href={safePreviewPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open preview in new tab"
+                title="Open in new tab"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+            <iframe
+              key={`${safePreviewPath}-${previewKey}`}
+              src={safePreviewPath}
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              title="Evermind Live Preview"
+              className="h-[520px] w-full rounded-xl border border-border bg-background"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Sandboxed same-origin preview of live routes. Recursive /chats/council nesting is blocked.
+            </p>
+          </div>
+        ) : rightTab === "models" ? (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-foreground">{t.modelOverridesLabel}</p>
+            <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-2.5">
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Gemini</span>
+                <select
+                  value={geminiModel}
+                  onChange={(e) => setGeminiModel(e.target.value)}
+                  aria-label="Gemini model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
+                >
+                  {geminiModelOptions.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Antigravity</span>
+                <select
+                  value={antigravityModel}
+                  onChange={(e) => setAntigravityModel(e.target.value)}
+                  aria-label="Antigravity model"
+                  disabled={antigravityMode === "bridge"}
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
+                >
+                  {geminiModelOptions.map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">Claude</span>
+                <select
+                  value={claudeModel}
+                  onChange={(e) => setClaudeModel(e.target.value)}
+                  aria-label="Claude model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
+                >
+                  {[
+                    ...new Set(
+                      claudeStatus?.source === "edge"
+                        ? [claudeStatus.model!, "claude-sonnet-4-6", "claude-opus-4-6"]
+                        : [claudeModel, ...COUNCIL_CLAUDE_MODEL_OPTIONS],
+                    ),
+                  ].map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1 text-[11px] text-muted-foreground">
+                <span className="font-medium text-foreground">NVIDIA NIM</span>
+                <select
+                  value={nvidiaModel}
+                  onChange={(e) => setNvidiaModel(e.target.value)}
+                  aria-label="NVIDIA model"
+                  className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
+                >
+                  {[...new Set([nvidiaModel, ...COUNCIL_NVIDIA_MODEL_OPTIONS])].map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
         <Button
           type="button"
           size="sm"
@@ -1320,88 +1753,6 @@ function AiCouncilPage() {
         )}
         <button
           type="button"
-          onClick={() => setModelsOpen((o) => !o)}
-          className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors ${
-            modelsOpen
-              ? "border-primary bg-primary/10 text-primary"
-              : "border-border text-foreground hover:bg-muted"
-          }`}
-        >
-          {t.modelOverridesLabel}
-        </button>
-        {modelsOpen && (
-          <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-card p-2.5 ">
-            <label className="space-y-1 text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground">Gemini</span>
-              <select
-                value={geminiModel}
-                onChange={(e) => setGeminiModel(e.target.value)}
-                aria-label="Gemini model"
-                className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
-              >
-                {geminiModelOptions.map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground">Antigravity</span>
-              <select
-                value={antigravityModel}
-                onChange={(e) => setAntigravityModel(e.target.value)}
-                aria-label="Antigravity model"
-                disabled={antigravityMode === "bridge"}
-                className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary disabled:opacity-50"
-              >
-                {geminiModelOptions.map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground">Claude</span>
-              <select
-                value={claudeModel}
-                onChange={(e) => setClaudeModel(e.target.value)}
-                aria-label="Claude model"
-                className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
-              >
-                {[
-                  ...new Set(
-                    claudeStatus?.source === "edge"
-                      ? [claudeStatus.model!, "claude-sonnet-4-6", "claude-opus-4-6"]
-                      : [claudeModel, ...COUNCIL_CLAUDE_MODEL_OPTIONS],
-                  ),
-                ].map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-[11px] text-muted-foreground">
-              <span className="font-medium text-foreground">NVIDIA NIM</span>
-              <select
-                value={nvidiaModel}
-                onChange={(e) => setNvidiaModel(e.target.value)}
-                aria-label="NVIDIA model"
-                className="h-9 w-full rounded-lg border border-border bg-background px-2 font-mono text-base sm:text-sm text-foreground outline-none focus:border-primary"
-              >
-                {[...new Set([nvidiaModel, ...COUNCIL_NVIDIA_MODEL_OPTIONS])].map((model) => (
-                  <option key={model} value={model}>
-                    {model}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-        <button
-          type="button"
           onClick={() => setPickerOpen((o) => !o)}
           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium text-foreground hover:bg-muted"
         >
@@ -1462,6 +1813,8 @@ function AiCouncilPage() {
                 })
               )}
             </div>
+          </div>
+        )}
           </div>
         )}
       </aside>
