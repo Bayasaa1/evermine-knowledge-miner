@@ -1,5 +1,42 @@
 import { readWithDeadline } from "@/integrations/supabase/read-deadline";
 import {
+  NVIDIA_AUTO_CANDIDATES,
+  NVIDIA_COUNCIL_MAX_TOKENS,
+  NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_FALLBACK_MODEL,
+  NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_PRIMARY_MODEL,
+  NVIDIA_SINGLE_TURN_ORCHESTRATION_TIMEOUT_MS,
+  NVIDIA_TOTAL_BUDGET_MS,
+  isLegacyNvidiaUltraModel,
+  normalizeNvidiaCouncilModel,
+  type NvidiaAttemptTelemetry,
+  type NvidiaConnectionState,
+  type NvidiaDiagnosticResult,
+} from "./nvidia-council";
+import {
+  buildCompactNvidiaSystem,
+  buildNvidiaCouncilCandidates,
+  clearNvidiaUnavailableCache,
+  deriveNvidiaConnectionState,
+  executeNvidiaCouncilTurn,
+  getRecentNvidiaTelemetry,
+  isNvidiaModelCachedUnavailable,
+  markNvidiaModelUnavailable,
+  testNvidiaConnection,
+} from "./nvidia-council.server";
+
+export {
+  NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_TOTAL_BUDGET_MS,
+  buildNvidiaCouncilCandidates,
+  clearNvidiaUnavailableCache,
+  isNvidiaModelCachedUnavailable,
+  markNvidiaModelUnavailable,
+};
+
+import {
   COUNCIL_ANTHROPIC_VERSION,
   COUNCIL_BRIDGE_ONLINE_WINDOW_MS,
   COUNCIL_DEFAULT_ANTIGRAVITY_MODEL,
@@ -23,7 +60,6 @@ import {
   parseCouncilMentions,
   pickDefaultCouncilModels,
   rankGeminiCouncilModels,
-  rankNvidiaCouncilModels,
   resolveCouncilTargets,
   type AntigravityExecMode,
   type CouncilActionPlan,
@@ -115,11 +151,18 @@ export function resolveFounderNvidiaSecret(env?: Record<string, string | undefin
   apiKey: string;
   model: string;
   endpoint: string;
+  remappedFrom: string | null;
 } | null {
   const apiKey = readSecret("NVIDIA_API_KEY", env);
   if (!apiKey) return null;
-  const model = sanitizeModelId(readSecret("NVIDIA_MODEL", env)) ?? COUNCIL_DEFAULT_NVIDIA_MODEL;
-  return { apiKey, model, endpoint: DEFAULT_NVIDIA_ENDPOINT };
+  const rawModel = sanitizeModelId(readSecret("NVIDIA_MODEL", env));
+  const normalized = normalizeNvidiaCouncilModel(rawModel);
+  return {
+    apiKey,
+    model: normalized.model,
+    endpoint: DEFAULT_NVIDIA_ENDPOINT,
+    remappedFrom: normalized.remappedFrom,
+  };
 }
 
 type RoleTextRun = Awaited<ReturnType<typeof generateRoleTextOnce>>;
@@ -154,6 +197,10 @@ export type CouncilDeps = {
   generateOnce?: typeof generateRoleTextOnce;
   recordUsage?: typeof recordAiUsage;
   turnTimeoutMs?: number;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+  nowMs?: () => number;
+  wallNowMs?: () => number;
   env?: Record<string, string | undefined>;
   listGeminiModels?: (apiKey: string) => Promise<string[]>;
   listNvidiaModels?: (apiKey: string) => Promise<string[]>;
@@ -198,8 +245,8 @@ async function edgeModel(deps: CouncilDeps) {
 }
 
 const DB_FIELDS = "id,role,body,lang,created_at";
-const MAX_TURN_TOKENS = 700;
-const MAX_SYNTHESIS_TOKENS = 450;
+const MAX_TURN_TOKENS = NVIDIA_COUNCIL_MAX_TOKENS; // 2048 tokens across Council turns
+const MAX_SYNTHESIS_TOKENS = 768;
 
 const database = async (deps: CouncilDeps): Promise<Db> =>
   deps.db ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
@@ -218,67 +265,7 @@ const PERSONA_PROMPTS: Record<CouncilMemberId, string> = {
 
 const GEMINI_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
 const GEMINI_WORKING_MODEL_CACHE = new Map<string, { model: string; at: number }>();
-const NVIDIA_CATALOG_CACHE = new Map<string, { models: string[]; at: number }>();
-const NVIDIA_UNAVAILABLE_MODEL_CACHE = new Map<string, number>();
 const GEMINI_CATALOG_TTL_MS = 10 * 60_000;
-const NVIDIA_UNAVAILABLE_TTL_MS = 30 * 60_000;
-const NVIDIA_FAST_FALLBACK_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
-const NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK = new Set(["moonshotai/kimi-k3.1-pro"]);
-const EXCLUDED_NVIDIA_MODEL_RE =
-  /(embed|rerank|guard|safety|retriever|whisper|speech|audio|image|decision|parse)/i;
-
-export function isNvidiaModelCachedUnavailable(apiKey: string, modelId: string): boolean {
-  const key = `${keyCacheId(apiKey)}:${modelId}`;
-  const expiresAt = NVIDIA_UNAVAILABLE_MODEL_CACHE.get(key);
-  if (!expiresAt) return false;
-  if (Date.now() > expiresAt) {
-    NVIDIA_UNAVAILABLE_MODEL_CACHE.delete(key);
-    return false;
-  }
-  return true;
-}
-
-export function markNvidiaModelUnavailable(apiKey: string, modelId: string): void {
-  const key = `${keyCacheId(apiKey)}:${modelId}`;
-  NVIDIA_UNAVAILABLE_MODEL_CACHE.set(key, Date.now() + NVIDIA_UNAVAILABLE_TTL_MS);
-}
-
-/**
- * Builds the NVIDIA NIM candidate order:
- * - Skips any model cached as HTTP 404 for the past 30 minutes for this key.
- * - Prefers fast, verified `nvidia/nemotron-3.5-super-vl-120b-a12b` first and
- *   `nvidia/nemotron-3.5-lightning-30b-a3b` second.
- * - Never auto-adds slow `moonshotai/kimi-k3.1-pro` (manual dropdown selection only).
- */
-export function buildNvidiaCouncilCandidates(opts: {
-  apiKey: string;
-  requestedModel: string | null;
-  explicitOverride?: string | null;
-  liveModels: string[];
-}): string[] {
-  const manualPick = sanitizeModelId(opts.explicitOverride);
-  const legacyDeadModel = "nvidia/nemotron-3-ultra-550b-a55b";
-  const rawList = [
-    manualPick && manualPick !== legacyDeadModel ? manualPick : null,
-    COUNCIL_DEFAULT_NVIDIA_MODEL,
-    NVIDIA_FAST_FALLBACK_MODEL,
-    opts.requestedModel && opts.requestedModel !== legacyDeadModel ? opts.requestedModel : null,
-    ...opts.liveModels.filter((m) => !NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK.has(m)).slice(0, 2),
-    manualPick === legacyDeadModel || opts.requestedModel === legacyDeadModel ? legacyDeadModel : null,
-  ].filter((m): m is string => Boolean(m));
-  const filtered = [...new Set(rawList)].filter((m) => {
-    if (NVIDIA_SLOW_EXCLUDED_FROM_AUTO_FALLBACK.has(m) && manualPick !== m) return false;
-    return !isNvidiaModelCachedUnavailable(opts.apiKey, m);
-  });
-  return (filtered.length > 0 ? filtered : [COUNCIL_DEFAULT_NVIDIA_MODEL, NVIDIA_FAST_FALLBACK_MODEL]).slice(
-    0,
-    3,
-  );
-}
-
-export function clearNvidiaUnavailableCache(): void {
-  NVIDIA_UNAVAILABLE_MODEL_CACHE.clear();
-}
 
 /**
  * Builds a tiered Gemini candidate list so quota-0 flagship models can never
@@ -331,41 +318,7 @@ function keyCacheId(apiKey: string): string {
 
 const PROVIDER_FALLBACK_ATTEMPT_TIMEOUT_MS = 9_000;
 const PROVIDER_FALLBACK_TOTAL_BUDGET_MS = 25_000;
-export const NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS = 20_000;
-export const NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS = 15_000;
-export const NVIDIA_TOTAL_BUDGET_MS = 38_000;
 const PROVIDER_FALLBACK_STATUSES = new Set([400, 403, 404, 408, 429, 500, 502, 503, 504]);
-
-async function fetchNvidiaTextModels(apiKey: string): Promise<string[]> {
-  const cacheKey = keyCacheId(apiKey);
-  const cached = NVIDIA_CATALOG_CACHE.get(cacheKey);
-  if (cached && Date.now() - cached.at < GEMINI_CATALOG_TTL_MS) return cached.models;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
-  try {
-    const res = await fetch("https://integrate.api.nvidia.com/v1/models", {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      redirect: "manual",
-      signal: controller.signal,
-    });
-    if (res.status >= 300 && res.status < 400) {
-      await res.body?.cancel().catch(() => {});
-      return cached?.models ?? [];
-    }
-    if (!res.ok) return cached?.models ?? [];
-    const data = (await res.json()) as { data?: { id?: string }[] };
-    const names = (data.data ?? [])
-      .map((m) => (typeof m.id === "string" ? m.id.trim() : ""))
-      .filter((id) => id.includes("/") && !EXCLUDED_NVIDIA_MODEL_RE.test(id));
-    const ranked = rankNvidiaCouncilModels(names);
-    NVIDIA_CATALOG_CACHE.set(cacheKey, { models: ranked, at: Date.now() });
-    return ranked;
-  } catch {
-    return cached?.models ?? [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 function isAbortOrTimeoutError(err: unknown): boolean {
   if (err instanceof CouncilTimeout) return true;
@@ -377,53 +330,6 @@ function isAbortOrTimeoutError(err: unknown): boolean {
     name === "TimeoutError" ||
     /operation was aborted|timed out|aborted/i.test(message)
   );
-}
-
-async function resolveAvailableNvidiaModels(
-  userId: string,
-  providers: Pick<ProviderRow, "id" | "provider" | "model">[],
-  deps: CouncilDeps,
-  db?: Db,
-): Promise<string[]> {
-  const nvProvider = providers.find((p) => p.provider === "nvidia");
-  if (!nvProvider && !deps.env?.["NVIDIA_API_KEY"]?.trim()) return [];
-  if (deps.listNvidiaModels) {
-    try {
-      const apiKey = nvProvider
-        ? (
-            deps.resolveProviderKey
-              ? await deps.resolveProviderKey(userId, nvProvider.id)
-              : await resolveUserAiKey(userId, "assistant", [], {
-                  providerId: nvProvider.id,
-                  ...(db ? { supabaseAdmin: db } : {}),
-                })
-          ).apiKey
-        : (resolveFounderNvidiaSecret(deps.env)?.apiKey ?? "");
-      if (!apiKey) return [];
-      return rankNvidiaCouncilModels(
-        (await deps.listNvidiaModels(apiKey)).filter(
-          (id) => id.includes("/") && !EXCLUDED_NVIDIA_MODEL_RE.test(id),
-        ),
-      );
-    } catch {
-      return [];
-    }
-  }
-  if (deps.resolveProviderKey || deps.generateOnce) return [];
-  try {
-    const apiKey = nvProvider
-      ? (
-          await resolveUserAiKey(userId, "assistant", [], {
-            providerId: nvProvider.id,
-            ...(db ? { supabaseAdmin: db } : {}),
-          })
-        ).apiKey
-      : (resolveFounderNvidiaSecret(deps.env)?.apiKey ?? "");
-    if (!apiKey) return [];
-    return await fetchNvidiaTextModels(apiKey);
-  } catch {
-    return [];
-  }
 }
 
 async function fetchGeminiTextModels(apiKey: string): Promise<string[]> {
@@ -520,6 +426,7 @@ function buildMemberStatuses(
   availableGeminiModels: string[] = [],
   connectorCount = 0,
   edge: string | null = null,
+  userId?: string,
 ): CouncilMemberStatus[] {
   const claudeSecret = resolveFounderClaudeSecret(env);
   const nvidiaSecret = resolveFounderNvidiaSecret(env);
@@ -549,12 +456,16 @@ function buildMemberStatuses(
       ? (gemFlagship ?? gemFree)
       : providers.find((p) => p.provider === member.requiredProvider);
     if (match) {
+      const normalizedNvidia =
+        member.id === "nvidia" ? normalizeNvidiaCouncilModel(match.model) : null;
       const model =
         member.id === "gemini"
           ? gemDefaults.gemini
           : member.id === "antigravity"
             ? gemDefaults.antigravity
-            : match.model;
+            : normalizedNvidia
+              ? normalizedNvidia.model
+              : match.model;
       return {
         id: member.id,
         label: member.label,
@@ -565,6 +476,10 @@ function buildMemberStatuses(
         model,
         reason: "ready",
         source: isGeminiSeat && gemFlagship ? "flagship" : "byok",
+        ...(normalizedNvidia?.remappedFrom ? { remappedFrom: normalizedNvidia.remappedFrom } : {}),
+        ...(member.id === "nvidia"
+          ? { connectionState: deriveNvidiaConnectionState(userId ?? "", true) }
+          : {}),
         ...(member.id === "antigravity" ? { execMode: "direct" as const, connectorCount } : {}),
       };
     }
@@ -592,6 +507,8 @@ function buildMemberStatuses(
         model: nvidiaSecret.model,
         reason: "ready",
         source: "secret",
+        ...(nvidiaSecret.remappedFrom ? { remappedFrom: nvidiaSecret.remappedFrom } : {}),
+        connectionState: deriveNvidiaConnectionState(userId ?? "", true),
       };
     }
     return {
@@ -604,6 +521,7 @@ function buildMemberStatuses(
       model: null,
       reason: "missing_key",
       source: "none",
+      ...(member.id === "nvidia" ? { connectionState: "unknown" as const } : {}),
       ...(member.id === "antigravity" ? { execMode: "bridge" as const, connectorCount } : {}),
     };
   });
@@ -684,9 +602,25 @@ export function formatControlCenterTelemetry(
   snap: CouncilControlCenterSnapshot,
   members: CouncilMemberStatus[],
   extraLines: string[] = [],
+  nvidiaTelemetry: NvidiaAttemptTelemetry[] = [],
 ): string {
   const modelsLine = members
-    .map((m) => `${m.id}: ${m.model ?? "none"} (${m.ready ? (m.source ?? "ready") : "off"})`)
+    .map((m) => {
+      if (m.id === "nvidia" && m.ready) {
+        const last = nvidiaTelemetry[nvidiaTelemetry.length - 1];
+        const stateLabel =
+          m.connectionState && m.connectionState !== "configured"
+            ? m.connectionState
+            : last?.finalContentReceived && last?.httpStatus === 200
+              ? "responding"
+              : (m.connectionState ?? "configured");
+        const detail = last
+          ? `${stateLabel}, http=${last.httpStatus ?? "none"}, ${last.elapsedMs}ms${last.fallbackUsed ? ", fallback" : ""}`
+          : stateLabel;
+        return `${m.id}: ${m.model ?? NVIDIA_PRIMARY_MODEL} (${detail})`;
+      }
+      return `${m.id}: ${m.model ?? "none"} (${m.ready ? (m.source ?? "ready") : "off"})`;
+    })
     .join(" | ");
   const bridgeLine =
     snap.bridge.state === "online"
@@ -903,7 +837,7 @@ export async function loadCouncilLiveTelemetry(
   timeoutMs = COUNCIL_TELEMETRY_TIMEOUT_MS,
 ): Promise<string> {
   const { snapshot, extraLines } = await loadCouncilControlCenter(db, userId, timeoutMs);
-  return formatControlCenterTelemetry(snapshot, members, extraLines);
+  return formatControlCenterTelemetry(snapshot, members, extraLines, getRecentNvidiaTelemetry(userId));
 }
 
 async function loadHistory(db: Db, userId: string, limit = 60): Promise<CouncilStoredMessage[]> {
@@ -1007,14 +941,20 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     availableGeminiModels,
     connectorCount,
     edge,
+    userId,
   );
   const geminiModelOptions = availableGeminiModels.length
     ? gemDefaults.options
     : [...new Set([gemDefaults.gemini, ...COUNCIL_GEMINI_FALLBACK_OPTIONS])];
   const claudeMember = members.find((m) => m.id === "claude");
+  const nvidiaMember = members.find((m) => m.id === "nvidia");
   const claudeConfigured = Boolean(claudeMember?.ready);
   const claudeByokModel = claudeMember?.model ?? null;
-  const nvidiaByokModel = members.find((m) => m.id === "nvidia")?.model ?? null;
+  const nvidiaNormalized = normalizeNvidiaCouncilModel(nvidiaMember?.model);
+  const nvidiaRemappedFrom = nvidiaMember?.remappedFrom ?? nvidiaNormalized.remappedFrom ?? null;
+  const nvidiaConnectionState: NvidiaConnectionState =
+    nvidiaMember?.connectionState ?? deriveNvidiaConnectionState(userId, Boolean(nvidiaMember?.ready));
+  const nvidiaTelemetry = getRecentNvidiaTelemetry(userId).slice(-5);
   return {
     threadId: COUNCIL_THREAD_ID,
     messages: messages ?? [],
@@ -1025,7 +965,10 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     flagshipGeminiConfigured: providers.some((p) => p.provider === COUNCIL_GEMINI_FLAGSHIP_PROVIDER),
     claudeEdgeMissing: edge === "" && !claudeConfigured,
     claudeConfigured,
-    nvidiaConfigured: Boolean(members.find((m) => m.id === "nvidia")?.ready),
+    nvidiaConfigured: Boolean(nvidiaMember?.ready),
+    nvidiaRemappedFrom,
+    nvidiaConnectionState,
+    nvidiaTelemetry,
     claudeDefaultModel:
       sanitizeModelId(claudeByokModel) ??
       sanitizeModelId(
@@ -1036,12 +979,7 @@ export async function loadCouncilWorkspace(userId: string, deps: CouncilDeps = {
     antigravityDefaultModel: gemDefaults.antigravity,
     geminiModelOptions,
     geminiModelsVerifiedLive: availableGeminiModels.length > 0,
-    nvidiaDefaultModel:
-      (nvidiaByokModel && nvidiaByokModel !== "nvidia/nemotron-3-ultra-550b-a55b"
-        ? sanitizeModelId(nvidiaByokModel)
-        : null) ??
-      sanitizeModelId(readSecret("NVIDIA_MODEL", deps.env)) ??
-      COUNCIL_DEFAULT_NVIDIA_MODEL,
+    nvidiaDefaultModel: nvidiaNormalized.model,
     nvidiaModelOptions: [...COUNCIL_NVIDIA_MODEL_OPTIONS],
     availableMinds: [...new Map(choices.map((m) => [m.mindId, m])).values()],
   };
@@ -1099,7 +1037,15 @@ async function invokeCouncilMember(opts: {
   deps: CouncilDeps;
 }): Promise<{ meta: CouncilMessageMeta; text: string }> {
   const def = getCouncilMember(opts.member.id);
-  const timeoutMs = Math.min(60_000, Math.max(500, opts.deps.turnTimeoutMs ?? 45_000));
+  const isNvidiaMember = def.requiredProvider === "nvidia";
+  const timeoutMs = Math.min(
+    60_000,
+    Math.max(
+      500,
+      opts.deps.turnTimeoutMs ??
+        (isNvidiaMember ? NVIDIA_SINGLE_TURN_ORCHESTRATION_TIMEOUT_MS : 45_000),
+    ),
+  );
 
   // Antigravity Bridge mode: queue a structured task for local execution / connectors
   // instead of duplicating a direct Gemini chat completion.
@@ -1215,9 +1161,9 @@ async function invokeCouncilMember(opts: {
     .join("\n\n");
 
   const baseMaxTokens = opts.isSynthesis ? MAX_SYNTHESIS_TOKENS : MAX_TURN_TOKENS;
-  // NVIDIA Nemotron reasoning models spend hundreds of hidden reasoning tokens before emitting text.
+  // Canonical Council output token limit is 2048 for NVIDIA (no hidden 700-token cap).
   const maxTokens =
-    def.requiredProvider === "nvidia" ? Math.max(baseMaxTokens, 1600) : baseMaxTokens;
+    def.requiredProvider === "nvidia" ? NVIDIA_COUNCIL_MAX_TOKENS : baseMaxTokens;
 
   try {
     const viaEdge = opts.member.providerId === "edge:anthropic";
@@ -1232,6 +1178,97 @@ async function invokeCouncilMember(opts: {
           autoFallback: false,
         }
       : await resolveKey(opts.userId, opts.member.providerId);
+
+    // Production NVIDIA path: use canonical nvidia-council.server.ts engine directly
+    // (fixed endpoint, redirect: "manual", 22s/15s/40s monotonic budget, enable_thinking: false,
+    // compat retry, body timeout, reasoning-only isolation, 30m opaque negative cache, telemetry).
+    if (isNvidiaMember && !opts.deps.generateOnce) {
+      const siblingSummary = opts.liveTelemetry
+        ? opts.liveTelemetry
+            .split("\n")
+            .find((line) => line.startsWith("- Active models:"))
+            ?.replace("- Active models:", "")
+            .trim()
+        : undefined;
+      const compactSystem = buildCompactNvidiaSystem({
+        personaPrompt: PERSONA_PROMPTS.nvidia,
+        lang: opts.lang,
+        ...(siblingSummary ? { siblingStatusSummary: siblingSummary } : {}),
+        ...(opts.mindContext ? { mindContext: opts.mindContext } : {}),
+        ...(opts.roundReplies.length ? { roundReplies: opts.roundReplies } : {}),
+        ...(roleDirective ? { debateRoleDirective: roleDirective } : {}),
+        ...(synthesisDirective ? { synthesisDirective } : {}),
+      });
+      const nvidiaRemapped =
+        normalizeNvidiaCouncilModel(opts.nvidiaModelOverride ?? resolved.model ?? opts.member.model)
+          .remappedFrom ??
+        opts.member.remappedFrom ??
+        null;
+      const nvRes = await executeNvidiaCouncilTurn({
+        userId: opts.userId,
+        keyId: resolved.id,
+        keyVersion: resolved.updatedAt ?? null,
+        apiKey: resolved.apiKey,
+        requestedModel: opts.nvidiaModelOverride ?? resolved.model ?? opts.member.model,
+        system: compactSystem,
+        priorTranscript: opts.priorTranscript,
+        currentPrompt: opts.prompt,
+        maxTokens: NVIDIA_COUNCIL_MAX_TOKENS,
+        outerBudgetMs: Math.min(timeoutMs, NVIDIA_TOTAL_BUDGET_MS),
+        ...(opts.deps.signal ? { parentSignal: opts.deps.signal } : {}),
+        ...(opts.deps.fetchImpl ? { fetchImpl: opts.deps.fetchImpl } : {}),
+        ...(opts.deps.nowMs ? { nowMs: opts.deps.nowMs } : {}),
+        ...(opts.deps.wallNowMs ? { wallNowMs: opts.deps.wallNowMs } : {}),
+      });
+      const effectiveRemappedFrom = nvRes.remappedFrom ?? nvidiaRemapped;
+      if (!nvRes.ok) {
+        return {
+          meta: {
+            member: opts.member.id,
+            model: nvRes.model,
+            mode: opts.mode,
+            status: "error",
+            ...(effectiveRemappedFrom ? { remappedFrom: effectiveRemappedFrom } : {}),
+            ...(nvRes.telemetry.length ? { nvidiaTelemetry: nvRes.telemetry.slice(-4) } : {}),
+            ...(opts.debateRole ? { debateRole: opts.debateRole } : {}),
+            ...(opts.isSynthesis ? { isSynthesis: true } : {}),
+            error: safeErrMessage(new Error(nvRes.error)),
+            prompt: opts.prompt,
+          },
+          text: "",
+        };
+      }
+      void record(
+        {
+          userId: opts.userId,
+          role: "assistant",
+          provider: "nvidia",
+          keyId: resolved.id.startsWith("env:") ? null : resolved.id,
+          model: nvRes.model,
+          subjectKind: "other",
+          subjectLabel: `AI Council · ${def.label}`,
+        },
+        { inputTokens: nvRes.inputTokens, outputTokens: nvRes.outputTokens, status: "ok" },
+      );
+      return {
+        meta: {
+          member: opts.member.id,
+          model: nvRes.model,
+          ...(nvRes.fellBackFrom ? { fellBackFrom: nvRes.fellBackFrom } : {}),
+          ...(effectiveRemappedFrom ? { remappedFrom: effectiveRemappedFrom } : {}),
+          ...(nvRes.telemetry.length ? { nvidiaTelemetry: nvRes.telemetry.slice(-4) } : {}),
+          inputTokens: nvRes.inputTokens,
+          outputTokens: nvRes.outputTokens,
+          mode: opts.mode,
+          status: "ok",
+          ...(opts.debateRole ? { debateRole: opts.debateRole } : {}),
+          ...(opts.isSynthesis ? { isSynthesis: true } : {}),
+          prompt: opts.prompt,
+        },
+        text: nvRes.text,
+      };
+    }
+
     const requestedModel =
       def.requiredProvider === "anthropic"
         ? sanitizeModelId(opts.claudeModelOverride)
@@ -1240,11 +1277,10 @@ async function invokeCouncilMember(opts: {
           : opts.member.id === "antigravity"
             ? (sanitizeModelId(opts.antigravityModelOverride) ?? sanitizeModelId(opts.member.model))
             : def.requiredProvider === "nvidia"
-              ? (sanitizeModelId(opts.nvidiaModelOverride) ?? sanitizeModelId(opts.member.model))
+              ? normalizeNvidiaCouncilModel(opts.nvidiaModelOverride ?? opts.member.model).model
               : null;
 
     const liveGemini = opts.availableGeminiModels ?? [];
-    const liveNvidia = opts.availableNvidiaModels ?? [];
     const allowFreeFallback = opts.allowFreeFallback === true;
     const isGeminiSeat = def.requiredProvider === "gemini";
     const strictGeminiFlagship = isGeminiSeat && !allowFreeFallback;
@@ -1264,6 +1300,11 @@ async function invokeCouncilMember(opts: {
       opts.member.id === "antigravity"
         ? COUNCIL_DEFAULT_ANTIGRAVITY_MODEL
         : COUNCIL_DEFAULT_GEMINI_MODEL;
+    const nvidiaScope = {
+      userId: opts.userId,
+      keyId: resolved.id,
+      keyVersion: resolved.updatedAt ?? null,
+    };
     const candidates: (string | null)[] = isGeminiSeat
       ? strictGeminiFlagship
         ? [requestedModel ?? seatDefaultGemini]
@@ -1274,12 +1315,7 @@ async function invokeCouncilMember(opts: {
             cachedWorkingModel,
           })
       : def.requiredProvider === "nvidia"
-          ? buildNvidiaCouncilCandidates({
-              apiKey: resolved.apiKey,
-              requestedModel,
-              explicitOverride: opts.nvidiaModelOverride ?? null,
-              liveModels: liveNvidia,
-            })
+          ? buildNvidiaCouncilCandidates(nvidiaScope, (opts.deps.wallNowMs ?? Date.now)())
           : def.requiredProvider === "anthropic" && !viaEdge
             ? [...new Set([requestedModel ?? resolved.model, "claude-sonnet-4-6"])]
             : [requestedModel];
@@ -1353,14 +1389,20 @@ async function invokeCouncilMember(opts: {
             : "err";
         triedSummary.push(`${modelOverride ?? "default"}(${label})`);
         if (isNvidiaSeat && status === 404 && modelOverride) {
-          markNvidiaModelUnavailable(resolved.apiKey, modelOverride);
+          markNvidiaModelUnavailable(nvidiaScope, modelOverride, (opts.deps.wallNowMs ?? Date.now)());
+        }
+        if (isNvidiaSeat && status === 401) {
+          throw new Error(`Authentication failed (HTTP 401) [tried: ${triedSummary.join(", ")}]`);
         }
         const hasBudget = !usesBoundedFallback || providerDeadline - Date.now() > minBudgetForRetry;
         const canFallback =
           i < candidates.length - 1 &&
           hasBudget &&
           ((usesBoundedFallback &&
-            (isAbortOrTimeoutError(err) || PROVIDER_FALLBACK_STATUSES.has(status))) ||
+            (isAbortOrTimeoutError(err) ||
+              (isNvidiaSeat
+                ? status === 403 || status === 404 || status === 408 || status >= 500
+                : PROVIDER_FALLBACK_STATUSES.has(status)))) ||
             (def.requiredProvider === "anthropic" && status === 404));
         if (!canFallback) {
           if (strictGeminiFlagship && [400, 403, 404, 429].includes(status)) {
@@ -1438,7 +1480,7 @@ async function invokeCouncilMember(opts: {
 }
 
 export type SendCouncilInput = {
-  action?: "send" | "retry";
+  action?: "send" | "retry" | "test_nvidia";
   message?: string;
   mode?: CouncilMode;
   selectedMembers?: CouncilMemberId[];
@@ -1536,16 +1578,14 @@ export async function sendCouncilMessage(
     edgeModel(deps),
   ]);
 
-  const [availableGeminiModels, availableNvidiaModels] = await Promise.all([
-    resolveAvailableGeminiModels(userId, providers, deps, db),
-    resolveAvailableNvidiaModels(userId, providers, deps, db),
-  ]);
+  const availableGeminiModels = await resolveAvailableGeminiModels(userId, providers, deps, db);
   const statuses = buildMemberStatuses(
     providers,
     deps.env,
     availableGeminiModels,
     connectorCount,
     edge,
+    userId,
   );
   const gemDefaults = pickDefaultCouncilModels(
     availableGeminiModels,
@@ -1562,7 +1602,9 @@ export async function sendCouncilMessage(
   const claudeModelOverride = sanitizeModelId(input.claudeModel) ?? undefined;
   const geminiModelOverride = sanitizeModelId(input.geminiModel) ?? undefined;
   const antigravityModelOverride = sanitizeModelId(input.antigravityModel) ?? undefined;
-  const nvidiaModelOverride = sanitizeModelId(input.nvidiaModel) ?? undefined;
+  const nvidiaModelOverride = input.nvidiaModel
+    ? normalizeNvidiaCouncilModel(input.nvidiaModel).model
+    : undefined;
   const antigravityMode: AntigravityExecMode =
     input.antigravityMode === "bridge" ? "bridge" : "direct";
   const allowFreeFallback = input.allowFreeFallback === true;
@@ -1662,14 +1704,16 @@ export async function sendCouncilMessage(
         antigravityMode,
         allowFreeFallback,
         availableGeminiModels,
-        availableNvidiaModels,
         connectorCount,
         deps,
       });
       result.meta.roundId = roundId;
       if (result.meta.status === "ok" && result.meta.model) {
         const st = statuses.find((s) => s.id === step.member.id);
-        if (st) st.model = result.meta.model;
+        if (st) {
+          st.model = result.meta.model;
+          if (st.id === "nvidia") st.connectionState = deriveNvidiaConnectionState(userId, true);
+        }
       }
       if (
         stepIndex === planSteps.length - 1 &&
@@ -1730,13 +1774,15 @@ export async function sendCouncilMessage(
         antigravityMode,
         allowFreeFallback,
         availableGeminiModels,
-        availableNvidiaModels,
         connectorCount,
         deps,
       });
       result.meta.roundId = roundId;
       if (result.meta.status === "ok" && result.meta.model) {
         memberStatus.model = result.meta.model;
+        if (memberStatus.id === "nvidia") {
+          memberStatus.connectionState = deriveNvidiaConnectionState(userId, true);
+        }
       }
       generatedResults.push(result);
       if (result.meta.status === "ok" && result.text) {
@@ -1780,7 +1826,6 @@ export async function sendCouncilMessage(
         antigravityMode,
         allowFreeFallback,
         availableGeminiModels,
-        availableNvidiaModels,
         connectorCount,
         deps,
       });
@@ -1828,6 +1873,13 @@ export async function sendCouncilMessage(
     geminiModelsVerifiedLive: availableGeminiModels.length > 0,
     nvidiaDefaultModel:
       statuses.find((s) => s.id === "nvidia")?.model ?? COUNCIL_DEFAULT_NVIDIA_MODEL,
+    nvidiaRemappedFrom:
+      statuses.find((s) => s.id === "nvidia")?.remappedFrom ?? null,
+    nvidiaConnectionState: deriveNvidiaConnectionState(
+      userId,
+      Boolean(statuses.find((s) => s.id === "nvidia")?.ready),
+    ),
+    nvidiaTelemetry: getRecentNvidiaTelemetry(userId).slice(-5),
     usedMinds: mindCtx.verifiedMinds,
     ...(actionPlan ? { actionPlan } : {}),
     usage: {
@@ -1836,6 +1888,78 @@ export async function sendCouncilMessage(
       totalTokens: totalInputTokens + totalOutputTokens,
     },
   };
+}
+
+export async function runNvidiaConnectionDiagnostic(
+  userId: string,
+  deps: CouncilDeps = {},
+): Promise<NvidiaDiagnosticResult> {
+  const db = await database(deps);
+  const providers = deps.listUserAssistantProviders
+    ? await deps.listUserAssistantProviders(userId)
+    : await readWithDeadline(
+        (signal) =>
+          db
+            .from("user_ai_keys")
+            .select("id,provider,model")
+            .eq("user_id", userId)
+            .eq("enabled", true)
+            .eq("provider", "nvidia")
+            .order("rank", { ascending: true })
+            .order("updated_at", { ascending: false })
+            .limit(1)
+            .abortSignal(signal)
+            .retry(false),
+        3500,
+      ).then(({ data, error }) => {
+        if (error) throw new CouncilError("PROVIDERS_UNAVAILABLE", 503);
+        return (data ?? []).map((row) => ({ ...row, model: sanitizeModelId(row.model) }));
+      });
+  const nvRow = providers.find((p) => p.provider === "nvidia");
+  let apiKey: string | null = null;
+  let keyId: string | null = null;
+  let keyVersion: string | null = null;
+  let storedModel: string | null = null;
+
+  if (nvRow) {
+    try {
+      const resolved = deps.resolveProviderKey
+        ? await deps.resolveProviderKey(userId, nvRow.id)
+        : await resolveUserAiKey(userId, "assistant", [], {
+            providerId: nvRow.id,
+            supabaseAdmin: db,
+          });
+      apiKey = resolved.apiKey;
+      keyId = resolved.id;
+      keyVersion = resolved.updatedAt ?? null;
+      storedModel = resolved.model ?? nvRow.model ?? null;
+    } catch {
+      apiKey = null;
+    }
+  } else {
+    const secret = resolveFounderNvidiaSecret(deps.env);
+    if (secret) {
+      apiKey = secret.apiKey;
+      keyId = "env:nvidia";
+      storedModel = secret.remappedFrom ?? secret.model;
+    }
+  }
+
+  return await testNvidiaConnection({
+    userId,
+    keyId,
+    keyVersion,
+    apiKey,
+    storedModel,
+    ...(deps.signal ? { parentSignal: deps.signal } : {}),
+    ...(deps.fetchImpl ? { fetchImpl: optsFetch(deps) } : {}),
+    ...(deps.nowMs ? { nowMs: deps.nowMs } : {}),
+    ...(deps.wallNowMs ? { wallNowMs: deps.wallNowMs } : {}),
+  });
+}
+
+function optsFetch(deps: CouncilDeps): typeof fetch {
+  return deps.fetchImpl ?? fetch;
 }
 
 export async function clearCouncilThread(userId: string, deps: CouncilDeps = {}) {

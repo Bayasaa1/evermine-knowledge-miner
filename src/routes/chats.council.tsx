@@ -57,6 +57,8 @@ import {
   COUNCIL_MEMBERS,
   COUNCIL_NVIDIA_MODEL_OPTIONS,
   MAX_COUNCIL_MINDS,
+  NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS,
+  computeCouncilClientTimeoutMs,
   getCouncilMember,
   isCouncilFounderUser,
   pickDefaultSelectedMembers,
@@ -67,6 +69,7 @@ import {
   type CouncilMode,
   type CouncilStoredMessage,
   type CouncilTaskView,
+  type NvidiaDiagnosticResult,
 } from "@/lib/ai-council";
 import {
   filterAssistantMinds,
@@ -139,6 +142,11 @@ function AiCouncilPage() {
     ...COUNCIL_GEMINI_FALLBACK_OPTIONS,
   ]);
   const [nvidiaModel, setNvidiaModel] = useState<string>(COUNCIL_DEFAULT_NVIDIA_MODEL);
+  const [nvidiaRemappedFrom, setNvidiaRemappedFrom] = useState<string | null>(null);
+  const [nvidiaDiagnostic, setNvidiaDiagnostic] = useState<NvidiaDiagnosticResult | null>(null);
+  const [testingNvidia, setTestingNvidia] = useState(false);
+  const testingNvidiaRef = useRef(false);
+  const nvidiaDiagAbortRef = useRef<AbortController | null>(null);
   const [antigravityMode, setAntigravityMode] = useState<AntigravityExecMode>("direct");
   const [allowFreeFallback, setAllowFreeFallback] = useState(false);
   const [flagshipGeminiConfigured, setFlagshipGeminiConfigured] = useState(false);
@@ -403,6 +411,7 @@ function AiCouncilPage() {
         antigravityDefaultModel?: string;
         geminiModelOptions?: string[];
         nvidiaDefaultModel?: string;
+        nvidiaRemappedFrom?: string | null;
         connectorCount?: number;
         controlCenter?: CouncilControlCenterSnapshot;
         flagshipGeminiConfigured?: boolean;
@@ -443,6 +452,9 @@ function AiCouncilPage() {
       if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
       if (data.geminiModelOptions?.length) setGeminiModelOptions(data.geminiModelOptions);
       if (data.nvidiaDefaultModel) setNvidiaModel(data.nvidiaDefaultModel);
+      if ("nvidiaRemappedFrom" in data) {
+        setNvidiaRemappedFrom(data.nvidiaRemappedFrom ?? null);
+      }
       if (typeof data.connectorCount === "number") setConnectorCount(data.connectorCount);
       if (data.controlCenter) setControlCenter(data.controlCenter);
       if (typeof data.flagshipGeminiConfigured === "boolean") {
@@ -485,6 +497,8 @@ function AiCouncilPage() {
       window.removeEventListener("evermind:ai-keys-changed", onKeys);
       loadAbortRef.current?.abort();
       loadAbortRef.current = null;
+      nvidiaDiagAbortRef.current?.abort();
+      nvidiaDiagAbortRef.current = null;
     };
   }, [authLoading, isFounder, loadWorkspace, loadTasks]);
 
@@ -527,16 +541,118 @@ function AiCouncilPage() {
     setSelectedMindIds(res.next);
   };
 
+  const appendUniqueMessages = useCallback((incoming: CouncilStoredMessage[]) => {
+    if (!incoming.length) return;
+    setMessages((prev) => {
+      const seen = new Set(prev.map((m) => m.id));
+      const added = incoming.filter((m) => {
+        if (seen.has(m.id)) return false;
+        seen.add(m.id);
+        return true;
+      });
+      return added.length ? [...prev, ...added] : prev;
+    });
+  }, []);
+
+  const runNvidiaDiagnostic = useCallback(async () => {
+    if (!isFounder || testingNvidiaRef.current) return;
+    testingNvidiaRef.current = true;
+    setTestingNvidia(true);
+    setNvidiaDiagnostic(null);
+    nvidiaDiagAbortRef.current?.abort();
+    const controller = new AbortController();
+    nvidiaDiagAbortRef.current = controller;
+    const timeoutMs = NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS + 10_000;
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    const startMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+    try {
+      const res = await apiFetch("/api/ai-council", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ action: "test_nvidia" }),
+      });
+      const data = (await res.json().catch(() => null)) as NvidiaDiagnosticResult | null;
+      if (controller.signal.aborted && !data) return;
+      if (!res.ok || !data || typeof data.ok !== "boolean" || typeof data.model !== "string") {
+        const elapsed = Math.max(
+          0,
+          Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startMs),
+        );
+        setNvidiaDiagnostic({
+          ok: false,
+          provider: "nvidia",
+          model: nvidiaModel,
+          remappedFrom: nvidiaRemappedFrom,
+          httpStatus: res.status || null,
+          httpStatusText: res.status ? `${res.status}` : null,
+          latencyMs: elapsed,
+          finalContentReceived: false,
+          compatRetryUsed: false,
+          failureCategory: res.status === 429 ? "rate_limited" : res.status === 403 ? "forbidden_account" : "network_error",
+          timeoutStage: "none",
+          reason:
+            res.status === 429
+              ? "Too many diagnostic requests — wait a moment"
+              : res.status === 403
+                ? "Founder authorization required"
+                : "Diagnostic request failed",
+        });
+        return;
+      }
+      setNvidiaDiagnostic(data);
+      if (data.model) setNvidiaModel(data.model);
+      if (data.remappedFrom !== undefined) setNvidiaRemappedFrom(data.remappedFrom);
+    } catch {
+      const elapsed = Math.max(
+        0,
+        Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startMs),
+      );
+      setNvidiaDiagnostic({
+        ok: false,
+        provider: "nvidia",
+        model: nvidiaModel,
+        remappedFrom: nvidiaRemappedFrom,
+        httpStatus: null,
+        httpStatusText: null,
+        latencyMs: elapsed,
+        finalContentReceived: false,
+        compatRetryUsed: false,
+        failureCategory: controller.signal.aborted ? "primary_timeout" : "network_error",
+        timeoutStage: controller.signal.aborted ? "primary_attempt" : "none",
+        reason: controller.signal.aborted
+          ? "Diagnostic request timed out"
+          : "Network connection failure",
+      });
+    } finally {
+      window.clearTimeout(timer);
+      if (nvidiaDiagAbortRef.current === controller) {
+        nvidiaDiagAbortRef.current = null;
+      }
+      testingNvidiaRef.current = false;
+      setTestingNvidia(false);
+    }
+  }, [isFounder, nvidiaModel, nvidiaRemappedFrom]);
+
   const send = async () => {
     const text = input.trim();
     if (!text || sending) return;
     setSending(true);
     setInput("");
+    const controller = new AbortController();
+    const targetCount =
+      mode === "debate"
+        ? Math.max(1, rounds) * 2 + 1
+        : Math.max(1, selectedMembers.length);
+    const includesNvidia = selectedMembers.includes("nvidia") || /@(?:nvidia|nim)\b/i.test(text);
+    const timeoutMs = computeCouncilClientTimeoutMs(targetCount, includesNvidia);
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
       const uiLang = lang === "mn" || lang === "ko" ? lang : "en";
       const res = await apiFetch("/api/ai-council", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           action: "send",
           message: text,
@@ -560,12 +676,13 @@ function AiCouncilPage() {
         antigravityDefaultModel?: string;
         geminiModelOptions?: string[];
         nvidiaDefaultModel?: string;
+        nvidiaRemappedFrom?: string | null;
         usage?: { totalTokens?: number };
         error?: string;
       };
-      if (!res.ok) throw new Error(`HTTP ${res.status} · REQUEST_ERROR`);
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status} · REQUEST_ERROR`);
       if (data.messages?.length) {
-        setMessages((prev) => [...prev, ...data.messages!]);
+        appendUniqueMessages(data.messages);
         if (data.messages.some((message) => message.meta?.actionPlan)) void loadTasks();
       }
       if (data.members?.length) setMembers(data.members);
@@ -573,13 +690,21 @@ function AiCouncilPage() {
       if (data.geminiDefaultModel) setGeminiModel(data.geminiDefaultModel);
       if (data.antigravityDefaultModel) setAntigravityModel(data.antigravityDefaultModel);
       if (data.nvidiaDefaultModel) setNvidiaModel(data.nvidiaDefaultModel);
+      if ("nvidiaRemappedFrom" in data) setNvidiaRemappedFrom(data.nvidiaRemappedFrom ?? null);
       if (typeof data.usage?.totalTokens === "number") {
         setLastRoundTokens(data.usage.totalTokens);
       }
     } catch (err) {
       setInput(text);
-      toast.error(err instanceof Error ? err.message : t.requestFailed);
+      toast.error(
+        controller.signal.aborted
+          ? `Request timed out after ${Math.round(timeoutMs / 1000)}s`
+          : err instanceof Error
+            ? err.message
+            : t.requestFailed,
+      );
     } finally {
+      window.clearTimeout(timer);
       setSending(false);
     }
   };
@@ -699,11 +824,15 @@ function AiCouncilPage() {
     const prompt = msg.meta?.prompt;
     if (!memberId || !prompt || retryingKey) return;
     setRetryingKey(msg.id);
+    const controller = new AbortController();
+    const timeoutMs = computeCouncilClientTimeoutMs(1, memberId === "nvidia");
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
       const uiLang = lang === "mn" || lang === "ko" ? lang : "en";
       const res = await apiFetch("/api/ai-council", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           action: "retry",
           message: prompt,
@@ -725,17 +854,24 @@ function AiCouncilPage() {
         usage?: { totalTokens?: number };
         error?: string;
       };
-      if (!res.ok) throw new Error(`HTTP ${res.status} · REQUEST_ERROR`);
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status} · REQUEST_ERROR`);
       if (data.messages?.length) {
-        setMessages((prev) => [...prev, ...data.messages!]);
+        appendUniqueMessages(data.messages);
         if (data.messages.some((message) => message.meta?.actionPlan)) void loadTasks();
       }
       if (typeof data.usage?.totalTokens === "number") {
         setLastRoundTokens(data.usage.totalTokens);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t.requestFailed);
+      toast.error(
+        controller.signal.aborted
+          ? `Retry timed out after ${Math.round(timeoutMs / 1000)}s`
+          : err instanceof Error
+            ? err.message
+            : t.requestFailed,
+      );
     } finally {
+      window.clearTimeout(timer);
       setRetryingKey(null);
     }
   };
@@ -933,7 +1069,7 @@ function AiCouncilPage() {
                     </span>
                   </span>
                   <span
-                    className={`block text-[11px] ${
+                    className={`block break-all text-[11px] [overflow-wrap:anywhere] ${
                       !hasLoadedWorkspace
                         ? "text-muted-foreground"
                         : displayReady
@@ -949,6 +1085,11 @@ function AiCouncilPage() {
                           ? activeModel || (status.source === "secret" ? t.readySecret : t.ready)
                           : t.needsKey}
                   </span>
+                  {hasLoadedWorkspace && status.id === "nvidia" && nvidiaRemappedFrom && (
+                    <span className="mt-0.5 block text-[10px] text-amber-700 dark:text-amber-300">
+                      Legacy model remapped
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -1603,6 +1744,68 @@ function AiCouncilPage() {
                   ))}
                 </select>
               </label>
+              {nvidiaRemappedFrom && (
+                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-snug text-amber-800 dark:text-amber-300 [overflow-wrap:anywhere]">
+                  {t.nvidiaLegacyRemapNotice}
+                </p>
+              )}
+              {isFounder && (
+                <div className="space-y-2 border-t border-border/70 pt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={testingNvidia}
+                      onClick={() => void runNvidiaDiagnostic()}
+                      className="min-h-[36px] flex-1 gap-1.5 text-xs"
+                    >
+                      {testingNvidia ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Cpu className="h-3.5 w-3.5" />
+                      )}
+                      {testingNvidia ? t.testingNvidiaConnection : t.testNvidiaConnection}
+                    </Button>
+                    <Link
+                      to="/keys"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-border px-2.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      {t.addKey}
+                    </Link>
+                  </div>
+                  {nvidiaDiagnostic && (
+                    <div
+                      role="status"
+                      data-testid="nvidia-diagnostic-result"
+                      className={`min-w-0 space-y-1 rounded-lg border p-2.5 font-mono text-[11px] leading-relaxed [overflow-wrap:anywhere] ${
+                        nvidiaDiagnostic.ok
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200"
+                          : "border-destructive/40 bg-destructive/10 text-destructive"
+                      }`}
+                    >
+                      <p className="font-sans text-xs font-semibold">
+                        {nvidiaDiagnostic.ok ? t.nvidiaConnected : t.nvidiaFailed}
+                      </p>
+                      <p className="break-all">Model: {nvidiaDiagnostic.model}</p>
+                      <p>
+                        HTTP: {nvidiaDiagnostic.httpStatusText ?? (nvidiaDiagnostic.httpStatus ?? "No response")}
+                      </p>
+                      <p>Latency: {nvidiaDiagnostic.latencyMs} ms</p>
+                      <p>
+                        Final content: {nvidiaDiagnostic.finalContentReceived ? "Received" : "Not received"}
+                      </p>
+                      {nvidiaDiagnostic.compatRetryUsed && (
+                        <p>Compatibility retry: Used</p>
+                      )}
+                      {!nvidiaDiagnostic.ok && (
+                        <p className="font-sans">Reason: {nvidiaDiagnostic.reason}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         ) : (

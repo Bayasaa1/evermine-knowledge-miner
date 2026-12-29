@@ -124,6 +124,8 @@ export type ResolvedUserKey = {
   model: string | null;
   endpoint: string | null;
   autoFallback: boolean;
+  /** Opaque row revision timestamp for cache invalidation (never a credential). */
+  updatedAt?: string | null;
   /** True only after the owner passed the active-admin check for a custom address. */
   customEndpointAllowed?: boolean;
   /** Set when this is NOT the key the user picked for the job. */
@@ -237,7 +239,7 @@ export async function resolveUserAiKey(
   if (opts?.providerId !== undefined) {
     const { data: r } = await supabaseAdmin
       .from("user_ai_keys")
-      .select("id,provider,api_key,model,endpoint")
+      .select("id,provider,api_key,model,endpoint,updated_at")
       .eq("id", opts.providerId)
       .eq("user_id", userId)
       .eq("enabled", true)
@@ -259,6 +261,7 @@ export async function resolveUserAiKey(
       model: r.model,
       endpoint: r.endpoint,
       autoFallback: false,
+      updatedAt: r.updated_at ?? null,
       ...(custom ? { customEndpointAllowed: true } : {}),
     };
   }

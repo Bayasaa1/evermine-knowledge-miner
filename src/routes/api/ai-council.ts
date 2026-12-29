@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { guardApi } from "@/lib/api-guard.server";
+import { guardApi, rateLimit } from "@/lib/api-guard.server";
 import { aiErrorResponse } from "@/lib/user-ai.server";
 import { mutateCouncilTask } from "@/lib/council-tasks.server";
+import { NVIDIA_API_ROUTE_TIMEOUT_MS } from "@/lib/nvidia-council";
 import {
   CouncilError,
   CouncilTimeout,
@@ -10,6 +11,7 @@ import {
   assertCouncilFounder,
   clearCouncilThread,
   loadCouncilWorkspace,
+  runNvidiaConnectionDiagnostic,
   sendCouncilMessage,
   type SendCouncilInput,
 } from "@/lib/ai-council.server";
@@ -52,7 +54,29 @@ export const Route = createFileRoute("/api/ai-council")({
         }
         try {
           const deps = councilRequest(request);
-          const result = await sendCouncilMessage(auth.userId, body, deps);
+          if (body?.action === "test_nvidia") {
+            const limited = rateLimit("ai-council-nvidia-test", auth.userId, 6);
+            if (limited) return limited;
+            const diagnostic = await runNvidiaConnectionDiagnostic(auth.userId, {
+              ...deps,
+              signal: request.signal,
+            });
+            return Response.json(diagnostic, {
+              headers: { "Cache-Control": "private, no-store" },
+            });
+          }
+          const isSingleNvidiaTurn =
+            body?.mode !== "roundtable" &&
+            body?.mode !== "debate" &&
+            (body?.retryMemberId === "nvidia" ||
+              (Array.isArray(body?.selectedMembers) &&
+                body.selectedMembers.length === 1 &&
+                body.selectedMembers[0] === "nvidia"));
+          const runSend = () =>
+            sendCouncilMessage(auth.userId, body, { ...deps, signal: request.signal });
+          const result = isSingleNvidiaTurn
+            ? await runWithTimeout(NVIDIA_API_ROUTE_TIMEOUT_MS, runSend)
+            : await runSend();
           // The saved agent message ID is also the immutable task ID. No
           // client-provided title or prompt can replace the plan on approval.
           for (const message of result.messages) {
@@ -67,6 +91,12 @@ export const Route = createFileRoute("/api/ai-council")({
           }
           return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
         } catch (err) {
+          if (err instanceof CouncilTimeout) {
+            return Response.json(
+              { error: err.message, code: "API_ROUTE_TIMEOUT" },
+              { status: 504, headers: { "Cache-Control": "private, no-store" } },
+            );
+          }
           if (err instanceof CouncilError) {
             return Response.json({ error: err.message }, { status: err.status });
           }

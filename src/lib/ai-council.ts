@@ -1,3 +1,45 @@
+import {
+  NVIDIA_AUTO_CANDIDATES,
+  NVIDIA_EXCLUDED_AUTO_MODELS,
+  NVIDIA_LEGACY_REMAP_NOTICE,
+  NVIDIA_PRIMARY_MODEL,
+  sanitizeNvidiaAttemptTelemetry,
+  type NvidiaAttemptTelemetry,
+  type NvidiaConnectionState,
+} from "./nvidia-council";
+
+export {
+  NVIDIA_API_BASE_URL,
+  NVIDIA_AUTO_CANDIDATES,
+  NVIDIA_CHAT_COMPLETIONS_URL,
+  NVIDIA_CLIENT_REQUEST_TIMEOUT_MS,
+  NVIDIA_COUNCIL_MAX_TOKENS,
+  NVIDIA_DIAGNOSTIC_MAX_TOKENS,
+  NVIDIA_DIAGNOSTIC_MISSING_KEY_MESSAGE,
+  NVIDIA_EXCLUDED_AUTO_MODELS,
+  NVIDIA_EXCLUDED_KIMI_MODEL,
+  NVIDIA_FALLBACK_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_FALLBACK_MODEL,
+  NVIDIA_LEGACY_REMAP_NOTICE,
+  NVIDIA_LEGACY_ULTRA_MODEL,
+  NVIDIA_NEGATIVE_CACHE_TTL_MS,
+  NVIDIA_PRIMARY_ATTEMPT_TIMEOUT_MS,
+  NVIDIA_PRIMARY_MODEL,
+  NVIDIA_SINGLE_TURN_ORCHESTRATION_TIMEOUT_MS,
+  NVIDIA_TOTAL_BUDGET_MS,
+  NVIDIA_API_ROUTE_TIMEOUT_MS,
+  computeCouncilClientTimeoutMs,
+  computeNvidiaAttemptTimeoutMs,
+  isLegacyNvidiaUltraModel,
+  normalizeNvidiaCouncilModel,
+  sanitizeNvidiaAttemptTelemetry,
+  type NvidiaAttemptTelemetry,
+  type NvidiaConnectionState,
+  type NvidiaDiagnosticResult,
+  type NvidiaFailureCategory,
+  type NvidiaTimeoutStage,
+} from "./nvidia-council";
+
 export const COUNCIL_THREAD_ID = "council:hub";
 export const COUNCIL_FOUNDER_EMAIL = "bayasaa61@gmail.com";
 export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
@@ -17,14 +59,8 @@ export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
   "claude-opus-4-6",
   "claude-sonnet-4-6",
 ] as const;
-export const COUNCIL_DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
-export const COUNCIL_NVIDIA_MODEL_OPTIONS = [
-  "nvidia/nemotron-3.5-super-vl-120b-a12b",
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "nvidia/nemotron-3-ultra-550b-a55b",
-  "moonshotai/kimi-k3.1-pro",
-  "qwen/qwen4-35b-a3b",
-] as const;
+export const COUNCIL_DEFAULT_NVIDIA_MODEL = NVIDIA_PRIMARY_MODEL;
+export const COUNCIL_NVIDIA_MODEL_OPTIONS = [...NVIDIA_AUTO_CANDIDATES] as const;
 export const COUNCIL_GEMINI_FLAGSHIP_PROVIDER = "gemini_council";
 export const COUNCIL_DEFAULT_GEMINI_MODEL = "gemini-4-carbon";
 export const COUNCIL_DEFAULT_ANTIGRAVITY_MODEL = "gemini-4-neon";
@@ -108,20 +144,25 @@ export function rankAnthropicCouncilModels(modelNames: string[]): string[] {
   });
 }
 
-/** Ranks NVIDIA NIM text model IDs flagship-first (ultra > super > pro > others > lightning). */
+/** Ranks NVIDIA NIM Council candidates strictly per canonical policy (super-vl-120b > lightning-30b; excludes legacy Ultra and Kimi). */
 export function rankNvidiaCouncilModels(modelNames: string[]): string[] {
   const score = (id: string) => {
     const l = id.toLowerCase();
-    if (l.includes("ultra")) return 60;
-    if (l.includes("super")) return 50;
-    if (l.includes("pro")) return 40;
+    if (l === NVIDIA_PRIMARY_MODEL) return 100;
+    if (l === NVIDIA_AUTO_CANDIDATES[1]) return 90;
+    if (l.includes("super")) return 60;
+    if (l.includes("lightning")) return 50;
     if (l.includes("qwen4")) return 30;
-    if (l.includes("lightning")) return 15;
-    return 20;
+    if (l.includes("pro")) return 20;
+    return 10;
   };
-  return [...new Set(modelNames.map((m) => m.trim()).filter(Boolean))].sort(
-    (a, b) => score(b) - score(a) || a.localeCompare(b),
-  );
+  return [
+    ...new Set(
+      modelNames
+        .map((m) => m.trim())
+        .filter((m) => Boolean(m) && !NVIDIA_EXCLUDED_AUTO_MODELS.has(m.toLowerCase())),
+    ),
+  ].sort((a, b) => score(b) - score(a) || a.localeCompare(b));
 }
 
 /** Filters & ranks Gemini API model IDs strongest-first for Council reasoning/coding. */
@@ -386,12 +427,16 @@ export type CouncilMemberStatus = {
   source?: "byok" | "flagship" | "secret" | "edge" | "none";
   execMode?: AntigravityExecMode;
   connectorCount?: number;
+  remappedFrom?: string | null;
+  connectionState?: NvidiaConnectionState;
 };
 
 export type CouncilMessageMeta = {
   member: CouncilMemberId;
   model?: string;
   fellBackFrom?: string;
+  remappedFrom?: string;
+  nvidiaTelemetry?: NvidiaAttemptTelemetry[];
   inputTokens?: number;
   outputTokens?: number;
   mode: CouncilMode;
@@ -475,6 +520,18 @@ export function decodeCouncilMessage(rawBody: string): {
       ...(typeof parsed.model === "string" && parsed.model ? { model: parsed.model } : {}),
       ...(typeof parsed.fellBackFrom === "string" && parsed.fellBackFrom
         ? { fellBackFrom: parsed.fellBackFrom }
+        : {}),
+      ...(typeof parsed.remappedFrom === "string" && parsed.remappedFrom
+        ? { remappedFrom: parsed.remappedFrom.slice(0, 120) }
+        : {}),
+      ...(Array.isArray(parsed.nvidiaTelemetry)
+        ? (() => {
+            const safe = parsed.nvidiaTelemetry
+              .map(sanitizeNvidiaAttemptTelemetry)
+              .filter((e): e is NvidiaAttemptTelemetry => e !== null)
+              .slice(0, 4);
+            return safe.length ? { nvidiaTelemetry: safe } : {};
+          })()
         : {}),
       ...(typeof parsed.inputTokens === "number" ? { inputTokens: parsed.inputTokens } : {}),
       ...(typeof parsed.outputTokens === "number" ? { outputTokens: parsed.outputTokens } : {}),
@@ -623,6 +680,11 @@ export const AI_COUNCIL_COPY = {
     bridgeOnline: (sec: number) => `Bridge: Online (${sec}s ago)`,
     bridgeOffline: "Bridge: Offline — run bun run council:bridge",
     bridgeSchemaMissing: "Bridge: Apply migration 0085",
+    testNvidiaConnection: "Test NVIDIA Connection",
+    testingNvidiaConnection: "Testing NVIDIA…",
+    nvidiaConnected: "NVIDIA Connection: Connected",
+    nvidiaFailed: "NVIDIA Connection: Failed",
+    nvidiaLegacyRemapNotice: NVIDIA_LEGACY_REMAP_NOTICE,
   },
   mn: {
     title: "AI Зөвлөл",
@@ -722,6 +784,11 @@ export const AI_COUNCIL_COPY = {
     bridgeOnline: (sec: number) => `Bridge: Онлайн (${sec}с өмнө)`,
     bridgeOffline: "Bridge: Офлайн — bun run council:bridge ажиллуулна уу",
     bridgeSchemaMissing: "Bridge: 0085 migration хийнэ үү",
+    testNvidiaConnection: "Test NVIDIA Connection",
+    testingNvidiaConnection: "NVIDIA шалгаж байна…",
+    nvidiaConnected: "NVIDIA Холболт: Холбогдсон",
+    nvidiaFailed: "NVIDIA Холболт: Амжилтгүй",
+    nvidiaLegacyRemapNotice: NVIDIA_LEGACY_REMAP_NOTICE,
   },
   ko: {
     title: "AI 카운슬",
@@ -819,5 +886,10 @@ export const AI_COUNCIL_COPY = {
     bridgeOnline: (sec: number) => `Bridge: 온라인 (${sec}초 전)`,
     bridgeOffline: "Bridge: 오프라인 — bun run council:bridge 실행",
     bridgeSchemaMissing: "Bridge: 0085 마이그레이션 적용 필요",
+    testNvidiaConnection: "Test NVIDIA Connection",
+    testingNvidiaConnection: "NVIDIA 테스트 중…",
+    nvidiaConnected: "NVIDIA 연결: 성공",
+    nvidiaFailed: "NVIDIA 연결: 실패",
+    nvidiaLegacyRemapNotice: NVIDIA_LEGACY_REMAP_NOTICE,
   },
 } as const;
