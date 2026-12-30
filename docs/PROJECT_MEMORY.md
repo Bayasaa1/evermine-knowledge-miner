@@ -1,5 +1,15 @@
 # Evermind project memory
 
+## 2026-12-30 · v-20261230-0944-guest-privacy-council
+
+Released f19c3c5345f167d849d3bd3b1518fad939212613 to https://evermind.pages.dev on cloudflare-live.
+
+- Guests see sign-in with a return path in Profile and Mining. Guard restored Studio steps, show cancellation only for eligible jobs and explain private storage and Gemini uploads before file selection. Search favors matching title words within the loaded results.
+- Council defaults to ready NVIDIA alone. Show recipients and a Claude cost notice. Require explicit selection or mention for Claude, including synthesis eligibility. No provider calls, credential changes, schema changes or production mining writes in QA.
+- Both TypeScript checks, Pages build and security scan passed. Logic lint had 0 errors and 111 warnings. Source tests passed 741 with 8 skipped. Script tests passed 21 with 1 skipped. Astra ran local checks without an external Claude or Antigravity review.
+- Health matched the release SHA. An initial Safari profile run reported 13 console errors without 5xx responses. The cause remains unconfirmed. Separate verify:live and verify:browser runs passed with zero console or server errors and zero overflow on both Chromium mobile profiles.
+- Six role checks passed locally and again against deployed UI assets. Guest used public reads. Member and founder used isolated fixtures. Playback controls passed with synthetic media only. Real devices, YouTube, private streams and paid inference remain unverified in this release.
+
 ## 2026-12-30 · v-20261230-0607-nvidia-workerd-fetch
 
 Released 20786f2d42bcb2ac3ad3a4b499a10e4cd2c18bb7 to https://evermind.pages.dev on cloudflare-live.

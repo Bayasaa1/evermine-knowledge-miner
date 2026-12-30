@@ -182,3 +182,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Repair NVIDIA diagnostic and Council fetch binding in Cloudflare Workers
 - Add a receiver-sensitive regression test for both paths
+
+## v-20261230-0944-guest-privacy-council
+
+- UTC 2026-12-30T09:48:20.120Z
+- Commit f19c3c5345f167d849d3bd3b1518fad939212613
+- Deployment https://evermind.pages.dev
+- Require sign-in before guest mining and explain where videos are sent
+- Prioritize matching titles and avoid unselected Claude calls

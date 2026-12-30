@@ -2,6 +2,13 @@
 
 Append dated evidence, root cause and prevention after non-trivial fixes. Never record credential values or private records.
 
+## 2026-12-30 · Guest actions, upload disclosure, search and Council routing
+
+- Guests could select a file before authentication and see cancel on an empty queue. Gate the controls and restored Studio steps on authentication. Check cancellable statuses before offering cancel and preserve the return path after sign-in.
+- The device-only promise conflicted with native storage and direct Gemini uploads. Share localized disclosures that distinguish the two paths and show them before file selection. Keep onboarding aligned with available sign-in options.
+- Chronological substring results put Trust ahead of Rust. Test whole-word title priority and stable ties across loaded results. Server pagination still limits which candidates can be ranked.
+- Default selection, empty selection fallback and synthesis could involve Claude without an explicit request. Keep empty selections empty and synthesize only with selected successful responders. Cover these paths with unit tests and check displayed recipients without sending paid traffic.
+
 ## 2026-12-30 · NVIDIA requests failed before network I/O in Workers
 
 - Both Council paths showed an immediate connection failure. Local workerd reproduced an illegal invocation with zero upstream requests. Calling opts.fetchImpl(...) passed the options object as the receiver of Workers fetch in src/lib/nvidia-council.server.ts.
