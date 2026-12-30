@@ -1,5 +1,14 @@
 # Evermind project memory
 
+## 2026-12-30 · v-20261230-0607-nvidia-workerd-fetch
+
+Released 20786f2d42bcb2ac3ad3a4b499a10e4cd2c18bb7 to https://evermind.pages.dev on cloudflare-live.
+
+- Call the injected NVIDIA fetch function directly in performSingleNvidiaRequest. A regression test covers both the diagnostic and Council chat. No schema, environment, BYOK or mining changes.
+- Both TypeScript checks, security scan, Pages build, verify:live and verify:browser passed. Lint reported 0 errors and 111 warnings. Source tests passed 739 with 8 skipped. Script tests passed 21 with 1 skipped. Mobile checks used emulation.
+- Health matched the release and the database was reachable. The signed-in NVIDIA diagnostic returned HTTP 200 with final content in 600 ms. One NVIDIA-only mention returned NVIDIA_OK on nvidia/nemotron-3.5-super-vl-120b-a12b. Legacy Ultra remapping remained active. No Claude calls.
+- Live checks covered the primary success path only. Rate limiting, negative caching and fallback behavior were unchanged and were not exercised against the live provider.
+
 ## 2026-12-23 · v-20261223-1059-founder-council-claude-bridge
 
 Released 151cddec276b77ec8c53c80dd83449b5e32d1d01 to https://evermind.pages.dev on cloudflare-live.

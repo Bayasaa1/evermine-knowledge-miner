@@ -1,5 +1,11 @@
 # Bug Log & Known Constraints
 
+## 2026-12-30 · NVIDIA requests failed before network I/O in Workers
+
+- Both Council paths showed an immediate connection failure. Local workerd reproduced an illegal invocation with zero upstream requests. Calling opts.fetchImpl(...) passed the options object as the receiver of Workers fetch in src/lib/nvidia-council.server.ts.
+- Destructure fetchImpl and invoke it directly. The same workerd harness then observed two successful requests to a simulated upstream. Both live paths also succeeded.
+- Keep a receiver-sensitive test for both paths. Arrow-function mocks alone miss this failure.
+
 ## 2026-12-23 · Council approval boundaries
 
 Omitted actions could queue arbitrary prompts. The old runner used privileged credentials, staged unrelated paths and echoed process output. Require an existing pending ID, immutable task content, owner-scoped atomic claims, an isolated patch and offline checks. Raw agent output stays out of logs. Monitor for stale running jobs after session expiry.

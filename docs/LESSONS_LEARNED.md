@@ -2,6 +2,12 @@
 
 Append dated evidence, root cause and prevention after non-trivial fixes. Never record credential values or private records.
 
+## 2026-12-30 · NVIDIA requests failed before network I/O in Workers
+
+- Both Council paths showed an immediate connection failure. Local workerd reproduced an illegal invocation with zero upstream requests. Calling opts.fetchImpl(...) passed the options object as the receiver of Workers fetch in src/lib/nvidia-council.server.ts.
+- Destructure fetchImpl and invoke it directly. The same workerd harness then observed two successful requests to a simulated upstream. Both live paths also succeeded.
+- Keep a receiver-sensitive test for both paths. Arrow-function mocks alone miss this failure.
+
 ## 2026-12-20 — Deployment isolation
 
 - The initial Pages production branch targeted the wrong source. Only deploy cloudflare-live. Verify the project, domains, branch, preview setting and deployed SHA before marking a release healthy. Never change main, ever-mind.dev or DNS.

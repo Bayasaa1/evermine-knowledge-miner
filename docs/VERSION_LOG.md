@@ -174,3 +174,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Verify Council founder sessions, route Claude through Supabase with BYOK fallback and approve only saved plans.
 - Applied Council migration 0084 in SQL Editor. Deployed council-claude with JWT validation. CI and live access checks passed.
+
+## v-20261230-0607-nvidia-workerd-fetch
+
+- UTC 2026-12-30T06:12:48.438Z
+- Commit 20786f2d42bcb2ac3ad3a4b499a10e4cd2c18bb7
+- Deployment https://evermind.pages.dev
+- Repair NVIDIA diagnostic and Council fetch binding in Cloudflare Workers
+- Add a receiver-sensitive regression test for both paths
