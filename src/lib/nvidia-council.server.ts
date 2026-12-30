@@ -872,7 +872,9 @@ async function performSingleNvidiaRequest(opts: {
         includeThinkingDisable,
       });
 
-      const res = await opts.fetchImpl(NVIDIA_CHAT_COMPLETIONS_URL, {
+      // Workers rejects a method call that passes opts as the receiver of global fetch.
+      const { fetchImpl } = opts;
+      const res = await fetchImpl(NVIDIA_CHAT_COMPLETIONS_URL, {
         method: "POST",
         redirect: "manual",
         signal: controller.signal,

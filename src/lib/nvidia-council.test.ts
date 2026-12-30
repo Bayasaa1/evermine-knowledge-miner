@@ -126,6 +126,26 @@ describe("NVIDIA NIM canonical policy & regression suite", () => {
     clearNvidiaTelemetry();
   });
 
+  test("diagnostic and Council turn call Workers fetch without a foreign receiver", async () => {
+    let requests = 0;
+    const fetchImpl = (async function (this: unknown) {
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      requests++;
+      return jsonResponse({ choices: [{ message: { content: "OK" }, finish_reason: "stop" }] });
+    }) as typeof fetch;
+    const opts = { userId: "founder-1", keyId: "key-nv-1", apiKey: "fixture", fetchImpl };
+    const diagnostic = await testNvidiaConnection(opts);
+    const turn = await executeNvidiaCouncilTurn({
+      ...opts,
+      system: "Test",
+      priorTranscript: [],
+      currentPrompt: "hello",
+    });
+    assert.equal(diagnostic.ok, true);
+    assert.equal(turn.ok && turn.text, "OK");
+    assert.equal(requests, 2);
+  });
+
   // 1-6: MODEL SELECTION TESTS
   test("model selection enforces exact 2-candidate canonical policy and remaps legacy Ultra", () => {
     assert.deepEqual(NVIDIA_AUTO_CANDIDATES, [
