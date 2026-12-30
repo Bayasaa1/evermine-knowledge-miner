@@ -8,6 +8,7 @@
  * Every limit is stated up front and every failure surfaces as a plain-language
  * banner with a Retry button — never a raw log line.
  */
+import { VIDEO_PRIVACY } from "@/lib/video-privacy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scopedKey } from "@/lib/user-scope";
 import { EntityImage } from "@/components/entity-image";
@@ -115,7 +116,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
   const navigate = useNavigate();
   // Arriving from Saved Minds or the Auditor means "mine this now": open the
   // mining step straight away instead of dropping the creator on step 1.
-  const [step, setStep] = useState(() => {
+  const [requestedStep, setStep] = useState(() => {
     if (typeof window === "undefined") return 1;
     try {
       const wanted = window.localStorage.getItem("evermind.mine-step");
@@ -127,6 +128,8 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
     return 1;
   });
   const { isAuthenticated } = useAuth();
+  // Step links and restored batches must pass the same sign-in gate as Continue.
+  const step = !isAuthenticated && requestedStep > 2 ? 2 : requestedStep;
   const loadAccountKeys = useServerFn(getUserAiKeyStatus);
   const [category, setCategory] = useState<CreationCategory>(() => getCreationCategory());
   const [hasGeminiKey, setHasGeminiKey] = useState(false);
@@ -427,7 +430,7 @@ function StepAccount({ lang }: { lang: Lang }) {
         </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">{pickCopy({ en: "Use Google, Apple, email, or create a new account. This protects your projects and keys.", mn: "Google, Apple, имэйлээр нэвтрэх эсвэл шинэ бүртгэл үүсгэнэ үү.", ko: "Google, Apple, 이메일로 로그인하거나 새 계정을 만드세요." }, lang)}</p>
+          <p className="text-sm text-muted-foreground">{pickCopy({ en: "Choose an available sign-in method or create an account with email.", mn: "Нэвтрэх аргаа сонгох эсвэл имэйлээр бүртгүүлнэ үү.", ko: "사용 가능한 로그인 방법을 선택하거나 이메일로 가입하세요." }, lang)}</p>
           <button type="button" onClick={() => void navigate({ to: "/auth", search: { next: "/creator" } })} className="w-full rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground">
             {pickCopy({ en: "Sign in or sign up", mn: "Нэвтрэх эсвэл бүртгүүлэх", ko: "로그인 또는 가입" }, lang)}
           </button>
@@ -1474,6 +1477,7 @@ function StepUpload({
 
         {tab === "file" ? (
           <div>
+            <p className="mb-3 text-sm text-muted-foreground">{pickCopy(VIDEO_PRIVACY, lang).gemini}</p>
             <input
               ref={fileInput}
               type="file"

@@ -1,3 +1,4 @@
+import { SignInPrompt } from "@/components/sign-in-prompt";
 import { createFileRoute, Link, useNavigate, type SearchSchemaInput } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfilePage() {
-  const { profile, isAuthenticated, userId } = useAuth();
+  const { profile, isAuthenticated, userId, loading } = useAuth();
   const { lang } = useLang();
   const t = pickCopy(copy, lang);
   const search = Route.useSearch();
@@ -99,7 +100,7 @@ function ProfilePage() {
         <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
       </header>
       <div className="mx-auto max-w-2xl">
-        {!isAuthenticated ? <p className="px-4 py-16 text-center text-sm text-muted-foreground">{t.guest}</p> : <>
+        {loading ? null : !isAuthenticated ? <SignInPrompt next="/profile" message={t.guest} /> : <>
           <section className="px-4 pt-2">
             <div className="flex items-center gap-5">
               {profile && <StoryAvatar userId={profile.id} name={ownerName} src={ownerAvatar} owner className="size-20 shrink-0 text-xl font-semibold" onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} />}

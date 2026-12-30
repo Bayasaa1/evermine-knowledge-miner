@@ -295,6 +295,15 @@ describe("ai-council", () => {
     assert.equal(agentMsgs[3]?.meta?.status, "error");
     assert.equal(agentMsgs[3]?.meta?.isSynthesis, true);
     assert.equal(res.usage.totalTokens, 240);
+
+    // Claude remains configured, but is not part of this round.
+    const limited = await sendCouncilMessage("me", {
+      message: "Compare two designs", mode: "roundtable", selectedMembers: ["gemini", "antigravity"],
+    }, deps);
+    const summary = limited.messages.at(-1);
+    assert.equal(summary?.meta?.isSynthesis, true);
+    assert.equal(summary?.meta?.member, "gemini");
+    assert.equal(summary?.meta?.status, "ok");
   });
 
   test("enforces strict per-user isolation, foreign Mind 403 rejection, graceful single-key status, and clear", async () => {
@@ -342,15 +351,12 @@ describe("ai-council", () => {
   });
 });
 
-test("NVIDIA mentions deduplicate and participate once in a full round", () => {
+test("NVIDIA mentions deduplicate and an empty selection cannot trigger a group call", () => {
   assert.deepEqual(resolveCouncilTargets("@NVIDIA @nim", "mention", ["gemini"]), ["nvidia"]);
-  assert.deepEqual(resolveCouncilTargets("discuss", "roundtable", []), [
-    "gemini",
-    "claude",
-    "chatgpt",
-    "antigravity",
-    "nvidia",
-  ]);
+  assert.deepEqual(resolveCouncilTargets("discuss", "roundtable", []), []);
+  assert.deepEqual(resolveCouncilTargets("hello", "mention", COUNCIL_DEFAULT_SELECTED_MEMBERS), ["nvidia"]);
+  assert.deepEqual(resolveCouncilTargets("@claude review", "mention", ["nvidia"]), ["claude"]);
+  assert.deepEqual(resolveCouncilTargets("@nvidia hello", "mention", ["claude"]), ["nvidia"]);
 });
 
 test("NIM sends only the resolved account key to the fixed NVIDIA endpoint", async () => {
@@ -452,7 +458,13 @@ test("Claude connects via env secret with configurable model and structured deba
     recordUsage: async () => {},
   };
 
+  for (const mode of ["debate", "roundtable"] as const) {
+    await assert.rejects(sendCouncilMessage("founder", { message: "Empty", mode, selectedMembers: [] }, deps), /Select/);
+  }
+  assert.equal(roles.length, 0);
+  assert.equal(rows.length, 0);
   const ws = await loadCouncilWorkspace("founder", deps);
+  assert.deepEqual(pickDefaultSelectedMembers(ws.members), []);
   const claude = ws.members.find((m) => m.id === "claude");
   assert.equal(claude?.ready, true);
   assert.equal(claude?.source, "secret");
@@ -460,7 +472,7 @@ test("Claude connects via env secret with configurable model and structured deba
 
   const res = await sendCouncilMessage(
     "founder",
-    { message: "Lock down Council Room", mode: "debate", maxRounds: 1 },
+    { message: "Lock down Council Room", mode: "debate", maxRounds: 1, selectedMembers: ["claude"] },
     deps,
   );
   assert.deepEqual(roles, ["architect", "critic", "builder"]);
@@ -1116,9 +1128,9 @@ test("approval promotes the stored prompt once, scoped to the caller, without re
   await assert.rejects(approve(), { status: 404 });
 });
 
-test("dev room defaults to Claude Opus 5.6 + NVIDIA Ultra, hides demo Minds, and clears Edge warning when BYOK is ready", async () => {
+test("only NVIDIA is selected by default, demo Minds stay hidden, and Claude BYOK clears the Edge warning", async () => {
   assert.equal(COUNCIL_DEFAULT_CLAUDE_MODEL, "claude-opus-5-6");
-  assert.deepEqual(COUNCIL_DEFAULT_SELECTED_MEMBERS, ["claude", "nvidia"]);
+  assert.deepEqual(COUNCIL_DEFAULT_SELECTED_MEMBERS, ["nvidia"]);
 
   const defaults = pickDefaultSelectedMembers([
     {
@@ -1155,7 +1167,7 @@ test("dev room defaults to Claude Opus 5.6 + NVIDIA Ultra, hides demo Minds, and
       source: "byok",
     },
   ]);
-  assert.deepEqual(defaults, ["claude", "nvidia"]);
+  assert.deepEqual(defaults, ["nvidia"]);
 
   // Never pin Council Room Gemini/Antigravity onto gemini-3.1-flash-lite when catalog is empty.
   const offlineGem = pickDefaultCouncilModels([], "gemini-3.1-flash-lite");

@@ -1,3 +1,4 @@
+import { VIDEO_PRIVACY } from "@/lib/video-privacy";
 import { startGoogleOAuth } from "@/lib/google-oauth";
 import { RequestState } from "@/components/ui/request-state";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -37,7 +38,7 @@ const AUTH_COPY = {
     createAccount: "Create an account",
     usePassword: "Use a password",
     useMagic: "Use a magic link",
-    footer: "Your Mind Vaults, Core Brains and chat history stay private to your account. Raw videos never leave your device.",
+    footer: VIDEO_PRIVACY.en.account,
     errProvider: (name: string) => `Could not continue with ${name}`,
     errSignin: "Sign-in failed",
     errAuth: "Authentication failed",
@@ -69,7 +70,7 @@ const AUTH_COPY = {
     createAccount: "Бүртгэл үүсгэх",
     usePassword: "Нууц үгээр нэвтрэх",
     useMagic: "Имэйл холбоосоор нэвтрэх",
-    footer: "Таны Mind Vault, Core Brain болон чатын түүх зөвхөн таны бүртгэлд нууцлагдан хадгалагдана. Эх видео төхөөрөмжөөс тань гарахгүй.",
+    footer: VIDEO_PRIVACY.mn.account,
     errProvider: (name: string) => `${name}-ээр үргэлжлүүлж чадсангүй`,
     errSignin: "Нэвтрэлт амжилтгүй боллоо",
     errAuth: "Баталгаажуулалт амжилтгүй боллоо",
@@ -101,7 +102,7 @@ const AUTH_COPY = {
     createAccount: "계정 만들기",
     usePassword: "비밀번호 사용",
     useMagic: "매직 링크 사용",
-    footer: "Mind Vault, Core Brain, 채팅 기록은 계정에 비공개로 보관됩니다. 원본 영상은 기기를 떠나지 않습니다.",
+    footer: VIDEO_PRIVACY.ko.account,
     errProvider: (name: string) => `${name}로 계속할 수 없습니다`,
     errSignin: "로그인에 실패했습니다",
     errAuth: "인증에 실패했습니다",

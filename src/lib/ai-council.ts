@@ -46,7 +46,7 @@ export const COUNCIL_LOCKED_BRANCH = "cloudflare-live";
 export const MAX_COUNCIL_MINDS = 4;
 export const COUNCIL_ANTHROPIC_VERSION = "2026-10-21";
 export const COUNCIL_CHIEF_ORCHESTRATOR_ID: CouncilMemberId = "claude";
-export const COUNCIL_DEFAULT_SELECTED_MEMBERS: CouncilMemberId[] = ["claude", "nvidia"];
+export const COUNCIL_DEFAULT_SELECTED_MEMBERS: CouncilMemberId[] = ["nvidia"];
 export const COUNCIL_DEFAULT_CLAUDE_MODEL = "claude-opus-5-6";
 export const COUNCIL_CLAUDE_MODEL_OPTIONS = [
   "claude-opus-5-6",
@@ -218,15 +218,9 @@ export function pickDefaultCouncilModels(
   return { gemini, antigravity: codingCandidate, options };
 }
 
-/**
- * Selects the Founder dev-room leaders by default (`claude` + `nvidia`).
- * Falls back to whichever members are ready if neither leader is ready yet.
- */
+// Never silently substitute a paid seat when the default provider is unavailable.
 export function pickDefaultSelectedMembers(members: CouncilMemberStatus[]): CouncilMemberId[] {
-  const readyIds = members.filter((m) => m.ready).map((m) => m.id);
-  const chiefDefaults = COUNCIL_DEFAULT_SELECTED_MEMBERS.filter((id) => readyIds.includes(id));
-  if (chiefDefaults.length > 0) return chiefDefaults;
-  return readyIds.length > 0 ? readyIds : [...COUNCIL_DEFAULT_SELECTED_MEMBERS];
+  return COUNCIL_DEFAULT_SELECTED_MEMBERS.filter((id) => members.some((m) => m.id === id && m.ready));
 }
 
 export type CouncilMemberId = "gemini" | "claude" | "chatgpt" | "antigravity" | "nvidia";
@@ -578,8 +572,7 @@ export function resolveCouncilTargets(
     if (mentioned.length > 0) return mentioned;
     return validSelected;
   }
-  // Roundtable always runs 1 bounded round across the selected active members.
-  return validSelected.length > 0 ? validSelected : [...COUNCIL_MEMBER_IDS];
+  return validSelected;
 }
 
 export const AI_COUNCIL_COPY = {
@@ -660,6 +653,9 @@ export const AI_COUNCIL_COPY = {
     loadingModels: "Checking active agents…",
     loadTimeout: "Council took too long to respond. Please retry.",
     loadRetry: "Retry",
+    recipients: "Recipients",
+    chooseAgent: "Select an agent",
+    claudeCost: "Claude may incur charges",
     composerHint: "Enter to send · Shift+Enter for new line",
     requestFailed: "Council request failed",
     noReadyTargets: "None of the selected models have an active API key yet.",
@@ -764,6 +760,9 @@ export const AI_COUNCIL_COPY = {
     loadingModels: "Идэвхтэй агентуудыг шалгаж байна…",
     loadTimeout: "AI Зөвлөл удаан хариулж байна. Дахин оролдоно уу.",
     loadRetry: "Дахин оролдох",
+    recipients: "Хүлээн авагч",
+    chooseAgent: "Агент сонгоно уу",
+    claudeCost: "Claude ашиглавал төлбөр гарч болно",
     composerHint: "Enter — илгээх · Shift+Enter — шинэ мөр",
     requestFailed: "AI Зөвлөлийн хүсэлт амжилтгүй боллоо",
     noReadyTargets: "Сонгосон загваруудад идэвхтэй API түлхүүр алга байна.",
@@ -866,6 +865,9 @@ export const AI_COUNCIL_COPY = {
     loadingModels: "활성 에이전트 확인 중…",
     loadTimeout: "응답 시간이 초과되었습니다. 다시 시도하세요.",
     loadRetry: "다시 시도",
+    recipients: "수신 대상",
+    chooseAgent: "에이전트를 선택하세요",
+    claudeCost: "Claude 사용 시 요금이 발생할 수 있습니다",
     composerHint: "Enter 전송 · Shift+Enter 줄바꿈",
     requestFailed: "AI 카운슬 요청에 실패했습니다",
     noReadyTargets: "선택한 모델에 활성 API 키가 없습니다.",

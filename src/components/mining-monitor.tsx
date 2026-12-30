@@ -701,6 +701,7 @@ export function MiningMonitor({
         <MiningMasterControls
           lang={lang}
           userId={userId ?? null}
+          canCancel={jobs.some((job) => ["queued", "waiting", "paused_user", "paused_quota", "error"].includes(job.status))}
           running={jobs.filter((j) => miningLeaseState(j.status, j.updatedAt) === "held").length}
           waiting={
             jobs.filter(

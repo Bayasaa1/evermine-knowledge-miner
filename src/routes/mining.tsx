@@ -1,8 +1,10 @@
+import { SignInPrompt } from "@/components/sign-in-prompt";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { MiningMonitor } from "@/components/mining-monitor";
 import { ContentCreateWizard } from "@/components/create-wizard";
-import { useLang } from "@/lib/i18n";
+import { useAuth } from "@/hooks/use-auth";
+import { pickCopy, useLang } from "@/lib/i18n";
 
 export const Route = createFileRoute("/mining")({
   head: () => ({
@@ -27,6 +29,7 @@ export const Route = createFileRoute("/mining")({
 
 function MiningPage() {
   const { lang } = useLang();
+  const { isAuthenticated, loading } = useAuth();
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <div className="mx-auto max-w-3xl px-4 py-8">
@@ -37,8 +40,21 @@ function MiningPage() {
               ? "실시간 채굴 진행 상황"
               : "Live mining progress"}
         </h1>
-        <ContentCreateWizard lang={lang} />
-        <MiningMonitor lang={lang} />
+        {loading ? null : isAuthenticated ? (
+          <>
+            <ContentCreateWizard lang={lang} />
+            <MiningMonitor lang={lang} />
+          </>
+        ) : (
+          <SignInPrompt
+            next="/mining"
+            message={pickCopy({
+              en: "Sign in to upload videos and track your mining jobs.",
+              mn: "Видео оруулах болон майнингийн явцаа харахын тулд нэвтэрнэ үү.",
+              ko: "동영상을 업로드하고 마이닝 진행 상황을 확인하려면 로그인하세요.",
+            }, lang)}
+          />
+        )}
       </div>
     </div>
   );

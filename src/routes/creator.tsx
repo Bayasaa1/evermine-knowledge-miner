@@ -1,3 +1,4 @@
+import { VIDEO_PRIVACY } from "@/lib/video-privacy";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { scopedKey } from "@/lib/user-scope";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
@@ -472,7 +473,7 @@ const translations = {
     keyChecking: "Validating key...",
     saveMine: "Save Mine (.json)",
     openMine: "Open Saved Mine",
-    localOnly: "Everything stays on this device — keys, videos and results never leave your browser.",
+    videoPrivacy: VIDEO_PRIVACY.en.gemini,
     restored: "Restored your last mining session from this device.",
     noteReady: "System ready to process video.",
     noteKeyRejected: "API key rejected — check your Google Gemini key.",
@@ -657,7 +658,7 @@ const translations = {
     keyChecking: "Түлхүүрийг шалгаж байна...",
     saveMine: "Мэдээллийг хадгалах (.json)",
     openMine: "Хадгалсан файл нээх",
-    localOnly: "Бүх зүйл таны төхөөрөмж дээр үлддэг — түлхүүр, видео, үр дүн хэзээ ч хөтчөөс гардаггүй.",
+    videoPrivacy: VIDEO_PRIVACY.mn.gemini,
     restored: "Өмнөх ажлыг энэ төхөөрөмжөөс сэргээлээ.",
     noteReady: "Систем видео боловсруулахад бэлэн.",
     noteKeyRejected: "API түлхүүр татгалзагдлаа — Gemini түлхүүрээ шалгана уу.",
@@ -841,7 +842,7 @@ const translations = {
     keyChecking: "키를 검증하는 중...",
     saveMine: "채굴 결과 저장 (.json)",
     openMine: "저장된 채굴 결과 열기",
-    localOnly: "모든 데이터는 이 기기에만 저장됩니다 — 키, 영상, 결과가 브라우저 밖으로 나가지 않습니다.",
+    videoPrivacy: VIDEO_PRIVACY.ko.gemini,
     restored: "이 기기에서 마지막 채굴 세션을 복원했습니다.",
     noteReady: "영상 처리 준비가 완료되었습니다.",
     noteKeyRejected: "API 키가 거부되었습니다 — Google Gemini 키를 확인하세요.",
@@ -2068,6 +2069,7 @@ function Index() {
                 <h3 className="text-lg font-semibold text-foreground">{t.uploadVideo}</h3>
               </div>
 
+              <p className="mb-3 text-sm text-muted-foreground">{t.videoPrivacy}</p>
               <div
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
@@ -2952,7 +2954,6 @@ function Index() {
                 onChange={handleImport}
                 className="sr-only"
               />
-              <p className="text-xs text-muted-foreground sm:ml-auto sm:max-w-[320px]">{t.localOnly}</p>
             </div>
           </section>
 

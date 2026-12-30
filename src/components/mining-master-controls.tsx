@@ -33,6 +33,7 @@ export function MiningMasterControls({
   userId,
   running,
   waiting,
+  canCancel,
   retryableCount = 0,
   retrying = false,
   onRetryFailed,
@@ -41,6 +42,7 @@ export function MiningMasterControls({
   userId: string | null;
   running: number;
   waiting: number;
+  canCancel: boolean;
   retryableCount?: number;
   retrying?: boolean;
   onRetryFailed?: () => void;
@@ -74,10 +76,12 @@ export function MiningMasterControls({
       <p data-testid="mining-headline" className={`min-w-0 font-semibold ${halted ? "text-destructive" : "text-primary"}`}>{headline}</p>
       {details.length ? <p data-testid="mining-counts" className="text-xs text-muted-foreground tabular-nums">{details.join(" · ")}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t.confirm)) cancel.mutate(); }}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50">
-          {cancel.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} {t.clear}
-        </button>
+        {userId && canCancel && (
+          <button type="button" disabled={cancel.isPending} onClick={() => { if (window.confirm(t.confirm)) cancel.mutate(); }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/40 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50">
+            {cancel.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} {t.clear}
+          </button>
+        )}
         {retryableCount > 0 && onRetryFailed ? (
           <button
             type="button"

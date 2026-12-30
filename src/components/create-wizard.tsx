@@ -1,3 +1,4 @@
+import { VIDEO_PRIVACY } from "@/lib/video-privacy";
 import { useEffect, useRef, useState } from "react";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { useServerFn } from "@tanstack/react-start";
@@ -295,6 +296,7 @@ export function ContentCreateWizard({ lang, onYoutubeSelect }: { lang: Lang; onY
         </div>
       ) : (
         <>
+          <p className="mt-3 text-sm text-muted-foreground">{pickCopy(VIDEO_PRIVACY, lang).native}</p>
           {tab === "upload" && (
             <label
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}

@@ -1,3 +1,4 @@
+import { rankSearchResults } from "@/lib/search-relevance";
 import { loadDiscoveryIndex } from "@/lib/search-discovery";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -154,19 +155,11 @@ function SearchPage() {
 
   const [resultPage, setResultPage] = useState(1);
   useEffect(() => setResultPage(1), [q, filter]);
-  const results = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return index
-      .filter((h) => discover ? h.kind === "videos" : filter === "all" ? true : h.kind === filter)
-      .filter(
-        (h) =>
-          !needle ||
-          h.title.toLowerCase().includes(needle) ||
-          h.subtitle.toLowerCase().includes(needle) ||
-          h.tags.some((tag) => tag.toLowerCase().includes(needle)),
-      )
-      .slice(0, 24 * resultPage);
-  }, [index, q, filter, discover, resultPage]);
+  const ranked = useMemo(() => {
+    const visible = index.filter((h) => discover ? h.kind === "videos" : filter === "all" || h.kind === filter);
+    return rankSearchResults(visible, q);
+  }, [index, q, filter, discover]);
+  const results = ranked.slice(0, 24 * resultPage);
 
   const chips: Filter[] = ["all", "videos", "personas", "projects", "topics"];
   const popularTopics = useMemo(() => index.filter((hit) => hit.kind === "topics")
@@ -208,7 +201,7 @@ function SearchPage() {
           else if (hit.kind === "personas") void navigate({ to: "/persona/$id", params: { id: hit.id.replace(/^persona:/, "") } });
           else if (hit.kind === "projects") void navigate({ to: "/project/$id", params: { id: hit.id.replace(/^project:/, "") } });
         }} />
-        {(results.length === resultPage * 24 || searchQuery.hasNextPage) && <Button variant="outline" disabled={searchQuery.isFetchingNextPage} onClick={async () => { if (searchQuery.hasNextPage) await searchQuery.fetchNextPage(); setResultPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
+        {(ranked.length > results.length || searchQuery.hasNextPage) && <Button variant="outline" disabled={searchQuery.isFetchingNextPage} onClick={async () => { if (searchQuery.hasNextPage) await searchQuery.fetchNextPage(); setResultPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
       </div>
     </div>
   );

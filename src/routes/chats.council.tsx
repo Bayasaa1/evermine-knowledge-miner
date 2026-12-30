@@ -62,6 +62,7 @@ import {
   getCouncilMember,
   isCouncilFounderUser,
   pickDefaultSelectedMembers,
+  resolveCouncilTargets,
   type AntigravityExecMode,
   type CouncilControlCenterSnapshot,
   type CouncilMemberId,
@@ -520,7 +521,7 @@ function AiCouncilPage() {
 
   const toggleMember = (id: CouncilMemberId) => {
     setSelectedMembers((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id],
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
   };
 
@@ -634,17 +635,20 @@ function AiCouncilPage() {
     }
   }, [isFounder, nvidiaModel, nvidiaRemappedFrom]);
 
+  const recipients = resolveCouncilTargets(input, mode, selectedMembers);
+  const canSend = hasLoadedWorkspace && !sending && input.trim().length > 0 && recipients.length > 0;
+
   const send = async () => {
     const text = input.trim();
-    if (!text || sending) return;
+    if (!canSend) return;
     setSending(true);
     setInput("");
     const controller = new AbortController();
     const targetCount =
       mode === "debate"
         ? Math.max(1, rounds) * 2 + 1
-        : Math.max(1, selectedMembers.length);
-    const includesNvidia = selectedMembers.includes("nvidia") || /@(?:nvidia|nim)\b/i.test(text);
+        : recipients.length;
+    const includesNvidia = recipients.includes("nvidia");
     const timeoutMs = computeCouncilClientTimeoutMs(targetCount, includesNvidia);
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -901,7 +905,7 @@ function AiCouncilPage() {
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-destructive/15 text-destructive">
           <ShieldAlert className="h-6 w-6" />
         </div>
-        <h1 className="text-lg font-semibold text-foreground">403 · {t.founderOnlyTitle}</h1>
+        <h1 className="text-lg font-semibold text-foreground">{t.founderOnlyTitle}</h1>
         <p className="text-sm text-muted-foreground">{t.founderOnlyBody}</p>
         <Link
           to="/chats"
@@ -1531,6 +1535,14 @@ function AiCouncilPage() {
                 {t.composerHint}
               </span>
             </div>
+            {hasLoadedWorkspace && (
+              <p aria-live="polite" className="mb-1.5 break-words text-xs text-muted-foreground">
+                {recipients.length
+                  ? `${t.recipients} · ${recipients.map((id) => getCouncilMember(id).handle).join(", ")}`
+                  : t.chooseAgent}
+                {recipients.includes("claude") && <strong className="ml-2 text-foreground">{t.claudeCost}</strong>}
+              </p>
+            )}
             <div className="flex items-end gap-2">
               <textarea
                 ref={textareaRef}
@@ -1550,7 +1562,7 @@ function AiCouncilPage() {
               <Button
                 type="button"
                 aria-label={t.send}
-                disabled={sending || !input.trim()}
+                disabled={!canSend}
                 onClick={() => void send()}
                 className="h-11 shrink-0 gap-1.5 px-4"
               >

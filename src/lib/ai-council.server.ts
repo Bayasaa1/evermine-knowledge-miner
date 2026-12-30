@@ -1507,7 +1507,7 @@ function buildDebateSequence(
   selectedMembers: CouncilMemberId[],
 ): { role: CouncilDebateRole; member: CouncilMemberStatus }[] {
   const pool = statuses.filter(
-    (s) => s.ready && (!selectedMembers.length || selectedMembers.includes(s.id)),
+    (s) => s.ready && selectedMembers.includes(s.id),
   );
   if (!pool.length) throw new CouncilError("Select an available Council member for the debate.");
   const fallbackPool = pool;
@@ -1801,12 +1801,11 @@ export async function sendCouncilMessage(
 
   // Strictly 1 synthesis turn max after a multi-reply roundtable.
   if (action === "send" && mode === "roundtable" && roundReplies.length >= 2) {
-    const synthesizer =
-      statuses.find((s) => s.id === "claude" && s.ready) ??
-      statuses.find((s) => s.id === "nvidia" && s.ready) ??
-      statuses.find((s) => s.id === "gemini" && s.ready) ??
-      statuses.find((s) => s.id === "antigravity" && s.ready) ??
-      statuses.find((s) => s.id === "chatgpt" && s.ready);
+    // A summary is another model call. Only use a selected agent that answered.
+    const responders = statuses.filter((s) =>
+      targets.includes(s.id) && generatedResults.some((r) => r.meta.member === s.id && r.meta.status === "ok" && r.text),
+    );
+    const synthesizer = responders.find((s) => s.id === "nvidia") ?? responders[0];
     if (synthesizer) {
       const synth = await invokeCouncilMember({
         userId,

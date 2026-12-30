@@ -3,6 +3,7 @@
  * creator's private storage folder, while the browser cuts it into 5-minute
  * parts (frames + sound) and mines them one by one on the creator's own keys.
  */
+import { VIDEO_PRIVACY } from "@/lib/video-privacy";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Camera, CheckCircle2, Film, Loader2, Square, Upload } from "lucide-react";
@@ -167,6 +168,7 @@ export function NativeVideoUpload({ lang }: { lang: Lang }) {
         <h2 className="text-base font-semibold text-foreground">{t.title}</h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{t.sub}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{pickCopy(VIDEO_PRIVACY, lang).native}</p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-xs text-muted-foreground">{t.persona}
