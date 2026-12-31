@@ -1,5 +1,10 @@
 # Bug Log & Known Constraints
 
+## 2026-12-31 · Desktop route widths and localized usage
+
+- Adding the rail left Search in a 48rem column and Chats at 36rem. Inspect nested components as well. Studio and project pages use a guided form and a carousel. Verify 1024, 1440 and 2048 px separately and compare phone captures before and after.
+- API Manager rendered local midnight and a countdown on the server. Reproduced React error 418 on /keys and removed the initial time-dependent text. Start with a stable placeholder until mount. Test rejected usage reads without exposing private records.
+
 ## 2026-12-31 · Desktop navigation and feed
 
 - The shell reserved 240 px on the left while the dock still rendered at the bottom. The mobile overlay crowded desktop video and the narrow action column clipped text. Share one rail width across navigation and shell, and keep desktop metadata separate from playback. Verify compact and expanded widths, long translated labels, focus mode and mobile paths.

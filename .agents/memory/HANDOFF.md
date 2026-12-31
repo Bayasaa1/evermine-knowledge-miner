@@ -1,5 +1,13 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2026-12-31 · v-20261231-0829-desktop-workspaces
+
+Released 85ec95c88b636f0a951464f477d5f12c023b3b3e to https://evermind.pages.dev on cloudflare-live.
+
+- Desktop routes share .workspace-page and --workspace-gap from 64rem. Use adaptive grids, video list mode, unique desktop discovery chips, project galleries, a notification drawer and separate Studio, mining and assistant controls. Preserve mobile navigation, slides and feed players. No credentials, data, API routes, mining or model changes.
+- Initialize the API Manager countdown after mount and handle unavailable usage responses. Both TypeScript checks, Pages build and security scan passed. Logic lint reported 0 errors and 111 warnings. Source tests passed 744 with 8 skipped. Script tests passed 21 with 1 skipped. Two Codex reviewers advised on layout. Claude, Antigravity and NVIDIA were unavailable.
+- Pages matched the tag. verify:live and verify:browser passed with Chromium mobile profiles. Public discovery showed 3, 4 and 5 columns at 1024, 1440 and 2048 px. Member checks used isolated data including Mongolian UI. Ten of eleven local mobile captures matched the prior build. API Manager used a different failure fixture and rendered the page after repair. YouTube image access failed in QA, so visual checks used sample covers. Parallel browser runs exceeded readiness and playback deadlines. Both mobile profiles passed independently. Public project reads returned 403 when the QA harness stripped browser context. Forwarding the browser's original same-origin metadata restored HTTP 200 and confirmed a 24-item gallery with 3, 4 and 5 desktop columns and a mobile carousel. Native devices, real YouTube playback and private signed media remain unverified.
+
 ## 2026-12-31 · v-20261231-0752-desktop-feed
 
 Released 6ed1536f3e5257ea556e7c887baedcb7e2154ce4 to https://evermind.pages.dev on cloudflare-live.

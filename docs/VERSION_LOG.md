@@ -198,3 +198,12 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Move desktop navigation to the sidebar and keep the phone dock
 - Separate playback, Mind details and upcoming videos on desktop
+
+## v-20261231-0829-desktop-workspaces
+
+- UTC 2026-12-31T12:16:40.974Z
+- Commit 85ec95c88b636f0a951464f477d5f12c023b3b3e
+- Deployment https://evermind.pages.dev
+- Adapt search and social collections to desktop widths
+- Arrange studio, chats, mining and account tools in task-specific layouts
+- Initialize the API Manager countdown on the client
