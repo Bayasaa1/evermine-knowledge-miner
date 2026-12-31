@@ -1,5 +1,14 @@
 # Evermind project memory
 
+## 2026-12-31 · v-20261231-0752-desktop-feed
+
+Released 6ed1536f3e5257ea556e7c887baedcb7e2154ce4 to https://evermind.pages.dev on cloudflare-live.
+
+- Match desktop shell spacing and navigation using --workspace-rail. Use icons at 1024–1199 px, full labels from 1200 px and the existing bottom dock below 1024 px.
+- Keep desktop controls below the video, Mind actions and upcoming items in their own panel, and the captions popover within the fullscreen player. Reuse the feed window and player state. No database, key, mining or provider changes.
+- Both TypeScript checks, Pages build and security scan passed. Logic lint had 0 errors and 111 warnings. Source tests passed 743 with 8 skipped. Script tests passed 21 with 1 skipped. Astra performed local review because Antigravity was unavailable.
+- Pages health matched the tag. verify:live and verify:browser passed with Chromium device profiles. Tested desktop layouts from 520 to 2048 px including Mongolian. Used synthetic accounts, WebM and a simulated embed for player interaction tests. Native devices, real YouTube playback and private signed media remain unverified.
+
 ## 2026-12-30 · v-20261230-0944-guest-privacy-council
 
 Released f19c3c5345f167d849d3bd3b1518fad939212613 to https://evermind.pages.dev on cloudflare-live.

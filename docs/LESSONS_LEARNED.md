@@ -2,6 +2,11 @@
 
 Append dated evidence, root cause and prevention after non-trivial fixes. Never record credential values or private records.
 
+## 2026-12-31 · Desktop navigation and feed
+
+- The shell reserved 240 px on the left while the dock still rendered at the bottom. The mobile overlay crowded desktop video and the narrow action column clipped text. Share one rail width across navigation and shell, and keep desktop metadata separate from playback. Verify compact and expanded widths, long translated labels, focus mode and mobile paths.
+- Fullscreen excludes overlays portalled to the body. Mount player popovers inside the fullscreen element when present and check the captions switch in both modes.
+
 ## 2026-12-30 · Guest actions, upload disclosure, search and Council routing
 
 - Guests could select a file before authentication and see cancel on an empty queue. Gate the controls and restored Studio steps on authentication. Check cancellable statuses before offering cancel and preserve the return path after sign-in.

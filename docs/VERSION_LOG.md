@@ -190,3 +190,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Require sign-in before guest mining and explain where videos are sent
 - Prioritize matching titles and avoid unselected Claude calls
+
+## v-20261231-0752-desktop-feed
+
+- UTC 2026-12-31T07:55:39.184Z
+- Commit 6ed1536f3e5257ea556e7c887baedcb7e2154ce4
+- Deployment https://evermind.pages.dev
+- Move desktop navigation to the sidebar and keep the phone dock
+- Separate playback, Mind details and upcoming videos on desktop
