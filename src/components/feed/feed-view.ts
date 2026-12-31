@@ -1,4 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode, Ref } from "react";
+import type { FeedItem } from "@/lib/feed";
+import type { Lang } from "@/lib/i18n";
 import type { LucideIcon } from "lucide-react";
 import type { BookmarkItem } from "@/components/social/social-bookmarks";
 
@@ -20,6 +22,16 @@ export type FeedViewProps = {
     ComponentPropsWithRef<"section">,
     "id" | "ref" | "onPointerDown" | "onPointerUp" | "onPointerCancel"
   >;
+  desktop?: {
+    lang: Lang;
+    index: number;
+    total: number;
+    active: boolean;
+    upcoming: Pick<FeedItem, "id" | "title" | "poster" | "creator">[];
+    goTo: (index: number) => void;
+    time: string;
+    nativeControls: ReactNode;
+  } | undefined;
   controlsRef?: Ref<HTMLDivElement>;
   stageRef: Ref<HTMLDivElement>;
   infoRef: Ref<HTMLDivElement>;

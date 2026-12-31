@@ -547,6 +547,13 @@ function HomeFeed() {
   const [slot, setActive] = useState(0);
   const {active,start,end}=feedWindow(items.length,slot);
   const viewport=useRef<HTMLElement>(null);
+  const goToVideo = useCallback((index: number) => {
+    const el = viewport.current;
+    if (!el || index < 0 || index >= items.length) return;
+    el.scrollTo({ top: index * el.clientHeight, behavior: "instant" });
+    setActive(index);
+  }, [items.length]);
+
   const [saveData,setSaveData]=useState(true);
   useEffect(()=>{
     const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
@@ -741,6 +748,11 @@ function HomeFeed() {
           return (
             <FeedCard
               View={Card}
+              desktopFeed={Card === FeedDesktop ? {
+                total: items.length,
+                goTo: goToVideo,
+                upcoming: active === i ? items.slice(i + 1, i + 4).map(next => swapped[next.id] ?? next) : [],
+              } : undefined}
               key={`${base.id}:${item.id}`}
               item={item}
               muted={muted}
@@ -864,6 +876,7 @@ function HomeFeed() {
 }
 
 type FeedCardProps = {
+  desktopFeed?: Pick<NonNullable<FeedViewProps["desktop"]>, "total" | "goTo" | "upcoming"> | undefined;
   item: FeedItem;
   muted: boolean;
   index: number;
@@ -899,6 +912,7 @@ function FeedCard({
 }
 
 function useFeedCard({
+  desktopFeed,
   item,
   muted,
   index,
@@ -946,7 +960,7 @@ function useFeedCard({
   }, [item.youtubeId]);
   const [captions, setCaptions] = useState(true);
   const [subtitleSize, setSubtitleSize] = useState(18);
-  const [subtitlePosition, setSubtitlePosition] = useState(38);
+  const [subtitlePosition, setSubtitlePosition] = useState(desktopFeed ? 8 : 38);
   const [subtitleOffset, setSubtitleOffset] = useState(0);
   const [expanded, setExpanded] = useState(false);
   // Subtitle + voice language are the viewer's own choice for this player and
@@ -1107,6 +1121,7 @@ function useFeedCard({
 
   const beginSwipe = (event: React.PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
+    if (desktopFeed && !target.closest("[data-feed-stage]")) return;
     if (target.closest("button,input,select,a,[role='slider']")) return;
     swipeStart.current = { x: event.clientX, y: event.clientY };
   };
@@ -1169,7 +1184,7 @@ function useFeedCard({
               <span>{subtitlePosition}%</span>
             </div>
             <Slider
-              min={18}
+              min={desktopFeed ? 3 : 18}
               max={72}
               step={1}
               value={[subtitlePosition]}
@@ -1296,7 +1311,22 @@ function useFeedCard({
     actions.push({ id: "robot", icon: Bot, name: c.robot, onClick: onRobot });
   }
 
+  const nativeControls = chrome && isActive && item.src && !item.youtubeId && !item.embedUrl && playback.state === "idle" && (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={paused ? "Play" : "Pause"}
+      className={desktopFeed ? "grid size-11 place-items-center" : "absolute left-3 top-4 z-20 grid size-11 place-items-center rounded-full bg-black/40"}
+    >
+      {paused ? <Play /> : <Pause />}
+    </button>
+  );
+
   return {
+    desktop: desktopFeed && {
+      ...desktopFeed, index, active: isActive, lang, nativeControls,
+      time: duration > 1 ? `${stamp(now)} / ${stamp(duration)}` : "",
+    },
     card: {
       ref,
       id: `feed-card-${index}`,
@@ -1402,16 +1432,7 @@ function useFeedCard({
             </button>
           )
         )}
-        {chrome && isActive && item.src && !item.youtubeId && !item.embedUrl && playback.state === "idle" && (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={paused ? "Play" : "Pause"}
-            className="absolute left-3 top-4 z-20 grid size-11 place-items-center rounded-full bg-black/40"
-          >
-            {paused ? <Play /> : <Pause />}
-          </button>
-        )}
+        {!desktopFeed && nativeControls}
       </>
     ),
     markers:
@@ -1433,7 +1454,7 @@ function useFeedCard({
         </>
       ) : null,
     info: (
-      <div className="feed-text-contrast space-y-1.5">
+      <div className={desktopFeed ? "desk-details" : "feed-text-contrast space-y-1.5"}>
         {item.projectId && item.projectTitle && (
           <Link
             to="/project/$id"

@@ -93,3 +93,46 @@ test("episode window keeps absolute numbers and scales only continuation edges",
     assert.equal(Number(html.match(/Episode (\d+)/)?.[1]), first);
   }
 });
+
+import { FeedDesktop, DesktopViewport } from "./FeedDesktop";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+test("desktop separates the player, controls and metadata, with an accessible next clip", () => {
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <DesktopViewport>
+        <FeedDesktop
+          {...props}
+          desktop={{
+            index: 0,
+            total: 2,
+            active: true,
+            lang: "en",
+            time: "00:00 / 01:25",
+            nativeControls: <button>Pause</button>,
+            goTo() {},
+            upcoming: [{ id: "next", title: "Next lesson", poster: "", creator: "Teacher" }],
+          }}
+          actions={[...props.actions, { id: "mute", name: "Mute", icon: MessageSquare }]}
+        />
+      </DesktopViewport>
+    </QueryClientProvider>,
+  );
+  assert.equal(html.match(/<video\b/g)?.length, 1);
+  assert.match(html, /data-feed-platform="desktop"/);
+  assert.match(html, /aria-label="Previous video"[^>]*disabled/);
+  assert.match(html, /aria-label="Next video"/);
+  assert.match(html, /Next lesson/);
+  assert.ok(html.indexOf("data-feed-stage") < html.indexOf("data-player-controls"));
+  assert.ok(html.indexOf('aria-label="Mute"') < html.indexOf("<aside"));
+  assert.ok(html.indexOf('aria-label="Comment"') > html.indexOf("<aside"));
+  assert.doesNotMatch(html, /feed-bottom-scrim/);
+});
+
+test("desktop focus mode keeps the same media and captions with inactive controls", () => {
+  const html = renderToStaticMarkup(<FeedDesktop {...props} chrome={false} />);
+  assert.match(html, /data-focus="true"/);
+  assert.match(html, /<aside inert=""/);
+  assert.match(html, /<video\b/);
+  assert.match(html, /Caption<\/p>/);
+});

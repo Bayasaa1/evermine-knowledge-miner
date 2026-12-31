@@ -1,40 +1,69 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Maximize, Minimize, Play } from "lucide-react";
+import { EntityImage } from "@/components/entity-image";
 import { BookmarkButton } from "@/components/social/social-bookmarks";
-import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { pickCopy } from "@/lib/i18n";
 import type { FeedAction, FeedViewProps } from "./feed-view";
+import "./FeedDesktop.css";
+
+const COPY = {
+  en: {
+    feed: "For you",
+    previous: "Previous video",
+    next: "Next video",
+    upcoming: "Up next",
+    expand: "Full screen",
+    exit: "Exit full screen",
+  },
+  mn: {
+    feed: "Танд зориулсан",
+    previous: "Өмнөх бичлэг",
+    next: "Дараагийн бичлэг",
+    upcoming: "Дараагийн бичлэгүүд",
+    expand: "Бүтэн дэлгэц",
+    exit: "Бүтэн дэлгэцээс гарах",
+  },
+  ko: {
+    feed: "추천",
+    previous: "이전 동영상",
+    next: "다음 동영상",
+    upcoming: "다음 동영상",
+    expand: "전체 화면",
+    exit: "전체 화면 종료",
+  },
+};
 
 export function DesktopViewport({ children, ...props }: React.ComponentProps<"main">) {
   return (
-    <main {...props} className="h-[100dvh] snap-y snap-mandatory overflow-y-scroll [&_[data-feed-video]]:h-full [&_[data-feed-video]]:w-full [&_[data-feed-video]]:object-cover md:[&_[data-feed-video]]:object-contain md:[&_[data-feed-video]]:bg-black">
+    <main
+      {...props}
+      className="h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none]"
+    >
       {children}
     </main>
   );
 }
 
-const railBtn =
-  "h-12 w-12 shrink-0 flex-col justify-start gap-1 rounded-full border border-white/10 bg-black/60 backdrop-blur-md p-0 pt-1 text-feed-ink hover:bg-black/80 hover:text-feed-ink feed-icon-contrast [&_svg]:size-6";
-const railIcon = "h-6 w-6 stroke-[2.2]";
-const railLabel =
-  "block w-max whitespace-nowrap text-center text-xs font-medium leading-3 text-feed-muted";
-
 function DesktopAction({ action }: { action: FeedAction }) {
-  if (action.id === "save") return <BookmarkButton rail className={railBtn} item={action.item} />;
+  if (action.id === "save")
+    return <BookmarkButton rail className="desk-action" item={action.item} />;
   const Icon = action.icon;
   const button = (
-    <Button
-      variant="ghost"
+    <button
       type="button"
+      data-action={action.id}
       onClick={action.onClick}
       title={action.name}
       aria-label={action.name}
       aria-pressed={action.pressed}
-      className={action.id === "captions" && !action.pressed ? railBtn + " opacity-50" : railBtn}
+      className="desk-action"
     >
-      <Icon
-        className={action.id === "like" && action.pressed ? railIcon + " fill-current" : railIcon}
-      />
-      {action.label && <span className={railLabel}>{action.label}</span>}
-    </Button>
+      <Icon aria-hidden className={action.id === "like" && action.pressed ? "fill-current" : ""} />
+      {action.id !== "captions" && action.label && (
+        <span>{action.id === "chat" ? action.name : action.label}</span>
+      )}
+    </button>
   );
   if (!action.settings) return button;
   return (
@@ -45,101 +74,163 @@ function DesktopAction({ action }: { action: FeedAction }) {
   );
 }
 
-export function FeedDesktop({
-  card,
-  wide,
-  series,
-  chrome,
-  controlsRef,
-  stageRef,
-  media,
-  subtitle,
-  subtitleSize,
-  subtitlePosition,
-  markers,
-  actions,
-  infoRef,
-  info,
-  episodes,
-  seek,
-}: FeedViewProps) {
-  const chromeCls = chrome ? "opacity-100" : "pointer-events-none opacity-0";
-  return (
-    <section
-      {...card}
-      data-feed-platform="desktop"
-      className="relative flex h-[100dvh] w-full snap-start items-center justify-center overflow-hidden bg-feed-canvas text-feed-ink"
-    >
-      <div
-        ref={stageRef}
-        data-feed-stage
-        className={
-          wide
-            ? "relative w-full shrink-0 overflow-hidden rounded-xl [aspect-ratio:16/9] @container md:h-auto md:w-[min(calc((100dvh-2rem)*16/9),94%)] md:rounded-lg md:border md:border-white/10 md:shadow-2xl"
-            : "relative h-[100dvh] w-full overflow-hidden @container md:h-auto md:w-[min(calc((100dvh-2rem)*9/16),92vw)] md:shrink-0 md:rounded-lg md:border md:border-white/10 md:shadow-2xl md:[aspect-ratio:9/16] 2xl:w-[min(calc((100dvh-3rem)*9/16),92vw)]"
-        }
-      >
-        {media}
-      </div>
-      {subtitle && (
-        <p
-          data-feed-subtitle
-          className="pointer-events-none absolute left-3 right-16 z-30 mx-auto line-clamp-3 w-fit max-w-[calc(100%-5rem)] overflow-hidden rounded-md bg-feed-shade/75 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words hyphens-auto text-feed-ink feed-text-contrast"
-          style={{
-            bottom: `max(calc(env(safe-area-inset-bottom) + ${series ? "10rem" : "7.5rem"} + var(--feed-info-height, 8rem) + 1rem), ${wide ? "calc(50% - 31vw)" : `${subtitlePosition}%`})`,
-            fontSize: `${subtitleSize}px`,
-          }}
-        >
-          {subtitle}
-        </p>
-      )}
-      {markers && (
-        <div
-          className={`pointer-events-none absolute left-3 z-20 flex max-w-[58%] items-center gap-1.5 transition-opacity duration-500 ${chromeCls}`}
-          style={{ top: `calc(env(safe-area-inset-top) + ${wide ? "10rem" : "4rem"})` }}
-        >
-          {markers}
-        </div>
-      )}
-      <div
-        className={`pointer-events-none absolute inset-x-0 bottom-0 h-[45%] feed-bottom-scrim transition-opacity duration-500 ${chromeCls}`}
-      />
+export function FeedDesktop(p: FeedViewProps) {
+  const d = p.desktop;
+  const t = pickCopy(COPY, d?.lang ?? "en");
+  const player = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const [canExpand, setCanExpand] = useState(false);
+  useEffect(() => {
+    if (!d?.active) return;
+    setCanExpand(document.fullscreenEnabled);
+    const sync = () => setFull(document.fullscreenElement === player.current);
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [d?.active]);
+  const goTo = d?.goTo;
+  const index = d?.index;
+  useEffect(() => {
+    if (!d?.active || !goTo || index === undefined) return;
+    const navigate = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        document.fullscreenElement ||
+        document.querySelector('[role="dialog"]')
+      )
+        return;
+      if (event.target !== document.body && event.target !== player.current?.closest("main"))
+        return;
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      goTo(index + (event.key === "ArrowDown" ? 1 : -1));
+    };
+    document.addEventListener("keydown", navigate);
+    return () => document.removeEventListener("keydown", navigate);
+  }, [d?.active, goTo, index]);
 
-      {/* Right action rail — floating icon buttons that fade with everything else */}
-      <div
-        inert={!chrome}
-        data-feed-rail
-        className={`absolute right-2 z-30 flex w-12 max-h-[calc(100dvh-14rem)] overflow-y-auto [scrollbar-width:none] flex-col items-center gap-2 md:gap-4 transition-opacity duration-500 ${chromeCls}`}
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 10rem)" }}
-      >
-        {actions.map((action) => (
-          <DesktopAction key={action.id} action={action} />
-        ))}
-      </div>
-      <div
-        ref={infoRef}
-        inert={!chrome}
-        data-feed-info
-        className={`pointer-events-none absolute inset-x-0 z-30 px-3 pr-20 md:pr-16 transition-opacity duration-500 ${chromeCls}`}
-        style={{
-          bottom: episodes
-            ? "calc(env(safe-area-inset-bottom) + 10rem)"
-            : "calc(env(safe-area-inset-bottom) + 7.5rem)",
-        }}
-      >
-        {info}
-      </div>
-      <div ref={controlsRef} data-player-controls className="absolute inset-x-16 top-5 z-30" inert={!chrome} />
-      {episodes}
-      {seek && (
-        <div
-          inert={!chrome}
-          className={`pointer-events-none absolute inset-x-0 z-30 px-4 transition-opacity duration-500 ${chromeCls}`}
-          style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
-        >
-          {seek}
+  const chat = p.actions.find((a) => a.id === "chat");
+  const playback = p.actions.filter((a) => a.id === "mute" || a.id === "captions");
+  const social = p.actions.filter((a) => a !== chat && !playback.includes(a));
+  const hidden = !p.chrome;
+  return (
+    <section {...p.card} data-feed-platform="desktop" className="desk-card" data-focus={hidden}>
+      <header inert={hidden} className="desk-heading">
+        <h1>{t.feed}</h1>
+        {d && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={t.previous}
+              title={t.previous}
+              disabled={!d.index}
+              onClick={() => d.goTo(d.index - 1)}
+            >
+              <ChevronUp />
+            </button>
+            <button
+              type="button"
+              aria-label={t.next}
+              title={t.next}
+              disabled={d.index + 1 >= d.total}
+              onClick={() => d.goTo(d.index + 1)}
+            >
+              <ChevronDown />
+            </button>
+          </div>
+        )}
+      </header>
+      <div ref={player} className="desk-player">
+        <div className="desk-screen">
+          <div ref={p.stageRef} data-feed-stage data-wide={p.wide} className="desk-stage">
+            {p.media}
+            {p.subtitle && (
+              <p
+                data-feed-subtitle
+                className="pointer-events-none absolute inset-x-4 z-30 mx-auto line-clamp-3 w-fit max-w-[90%] rounded-md bg-black/80 px-3 py-1.5 text-center font-semibold leading-snug text-balance break-words text-white"
+                style={{ bottom: `${p.subtitlePosition}%`, fontSize: p.subtitleSize }}
+              >
+                {p.subtitle}
+              </p>
+            )}
+          </div>
         </div>
-      )}
+        <div className="desk-controls" inert={hidden}>
+          {p.seek}
+          <div className="desk-transport">
+            <div ref={p.controlsRef} data-player-controls>
+              {d?.nativeControls}
+            </div>
+            {playback.map((a) => (
+              <DesktopAction key={a.id} action={a} />
+            ))}
+            {d?.time && <span className="desk-time">{d.time}</span>}
+            {d?.active && canExpand && (
+              <button
+                type="button"
+                className="desk-action ml-auto"
+                aria-label={full ? t.exit : t.expand}
+                title={full ? t.exit : t.expand}
+                onClick={() =>
+                  void (
+                    full ? document.exitFullscreen() : player.current?.requestFullscreen()
+                  )?.catch(() => setFull(false))
+                }
+              >
+                {full ? <Minimize /> : <Maximize />}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      <aside inert={hidden} className="desk-panel">
+        <div ref={p.infoRef} data-feed-info>
+          {p.info}
+        </div>
+        {chat && <DesktopAction action={chat} />}
+        <div data-feed-rail className="desk-social">
+          {social.map((a) => (
+            <DesktopAction key={a.id} action={a} />
+          ))}
+        </div>
+        {p.episodes}
+        {p.markers && <div className="desk-markers">{p.markers}</div>}
+        {!!d?.upcoming.length && (
+          <div className="desk-queue">
+            <h2>{t.upcoming}</h2>
+            {d.upcoming.map((video, offset) => (
+              <button
+                key={d.index + offset + 1}
+                type="button"
+                onClick={() => d.goTo(d.index + 1 + offset)}
+              >
+                <span className="relative">
+                  <EntityImage
+                    kind="video"
+                    src={video.poster}
+                    name={video.title}
+                    className="aspect-video w-full rounded-lg"
+                  />
+                  <Play
+                    aria-hidden
+                    className="absolute bottom-1.5 left-1.5 size-4 fill-white drop-shadow-md"
+                  />
+                </span>
+                <span className="min-w-0">
+                  <span className="line-clamp-2 text-sm font-medium leading-snug">
+                    {video.title}
+                  </span>
+                  <span className="mt-1 block truncate text-xs text-white/65">{video.creator}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </aside>
     </section>
   );
 }

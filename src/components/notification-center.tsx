@@ -295,6 +295,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
             </span>
           )}
         </span>
+        <span className="hidden lg:inline">{t.open}</span>
       </button>
 
       <Sheet open={open} onOpenChange={setOpen}>

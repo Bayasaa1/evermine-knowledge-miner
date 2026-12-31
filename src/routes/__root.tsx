@@ -265,7 +265,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ImageAccountContext.Provider value={imageAccount}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <div className={`${shellHeight} w-full ${showNav ? "lg:pl-60" : ""}`}>
+        <div className={`${shellHeight} w-full ${showNav ? "workspace-content lg:pl-[var(--workspace-rail)]" : ""}`}>
           <Outlet />
         </div>
         {showNav && <BottomNav lang={lang} />}
