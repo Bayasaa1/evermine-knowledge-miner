@@ -109,7 +109,7 @@ function KeysPage() {
 
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="mx-auto max-w-3xl px-4 py-8">
+      <div className="workspace-page mx-auto max-w-3xl px-4 py-8">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <KeyRound className="h-5 w-5" />
@@ -118,13 +118,14 @@ function KeysPage() {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">{t.hint}</p>
 
-        <section className="mt-6">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(18rem,30%)] lg:items-start lg:gap-x-6">
+        <section className="mt-6 min-w-0">
           <h2 className="text-sm font-semibold text-foreground">{t.keys}</h2>
           <p className="mb-3 mt-1 text-xs text-muted-foreground">{t.keysHint}</p>
           <AiKeysCard />
         </section>
 
-        <section className="mt-8">
+        <section className="mt-8 lg:mt-6">
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center gap-2">
               <Wallet className="h-4 w-4 text-primary" />
@@ -142,6 +143,7 @@ function KeysPage() {
           </div>
         </section>
 
+        </div>
         <section className="mt-8">
           <h2 className="text-sm font-semibold text-foreground">{t.roles}</h2>
           <p className="mb-3 mt-1 text-xs text-muted-foreground">{t.rolesHint}</p>

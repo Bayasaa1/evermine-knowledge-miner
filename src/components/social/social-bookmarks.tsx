@@ -35,7 +35,7 @@ export function SocialSavedGrid() {
     queryFn: async ({ pageParam }) => { const { data, error } = await supabase.from("social_bookmarks").select("kind,entity_id,title,image_url,project_id,created_at").eq("user_id", userId ?? "").order("created_at", { ascending: false }).range(pageParam, pageParam + 23); if (error) throw error; return data; },
     getNextPageParam: (last, pages) => last.length === 24 ? pages.length * 24 : undefined });
   const items = query.data?.pages.flat() ?? [];
-  return <><div className="grid grid-cols-3 gap-0.5">{items.map((item) => {
+  return <><div className="social-grid grid grid-cols-3 gap-0.5">{items.map((item) => {
     const body = <><EntityImage kind={item.kind === "persona" ? "persona" : item.kind === "project" ? "project" : "video"} entityId={item.entity_id} src={item.image_url} name={item.title} className="aspect-square w-full" /><span className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-background/85 p-1 text-[10px]">{item.kind === "persona" ? <Bot className="size-3 shrink-0" /> : item.kind === "project" ? <Folder className="size-3 shrink-0" /> : <Play className="size-3 shrink-0" />}<span className="truncate">{item.title}</span></span></>;
     const cls = "relative min-w-0 block";
     return item.kind === "persona" ? <Link key={`persona:${item.entity_id}`} to="/persona/$id" params={{ id: item.entity_id }} className={cls}>{body}</Link> : item.kind === "project" ? <Link key={`project:${item.entity_id}`} to="/project/$id" params={{ id: item.entity_id }} className={cls}>{body}</Link> : <Link key={`video:${item.entity_id}`} to="/" search={{ video: item.entity_id, project: item.project_id ?? "" }} className={cls}>{body}</Link>;

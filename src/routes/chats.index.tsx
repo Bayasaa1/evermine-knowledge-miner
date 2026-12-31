@@ -538,8 +538,8 @@ function ChatsPage() {
 
   return (
     <main className="min-h-screen bg-background pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
-      <div className="mx-auto max-w-xl">
-        <header className="flex items-center justify-between px-4 py-2">
+      <div className="workspace-page mx-auto max-w-xl">
+        <header className="flex items-center justify-between px-4 py-2 lg:mb-5 lg:justify-start lg:gap-3 lg:border-b lg:border-border lg:px-0 lg:pb-5">
           <button
             type="button"
             onClick={() => {
@@ -550,7 +550,7 @@ function ChatsPage() {
           >
             {editing ? t.done : t.edit}
           </button>
-          <h1 className="text-lg font-semibold">{t.title}</h1>
+          <h1 className="text-lg font-semibold lg:order-first lg:mr-auto">{t.title}</h1>
           <div className="flex items-center gap-1 rounded-full bg-card px-2 py-1">
             <button
               type="button"
@@ -653,13 +653,12 @@ function ChatsPage() {
           </section>
         )}
 
+        <div className={searching ? "" : "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(21rem,33%)] lg:items-start lg:gap-6"}>
         {!searching && (
+          <aside className="lg:col-start-2 lg:row-start-1 lg:min-w-0 lg:space-y-3">
           <div className="px-4 pb-2">
             <StoryBar />
           </div>
-        )}
-
-        {!searching && (
           <div className="px-4 pb-1">
             <Link
               to="/chats/assistant"
@@ -709,10 +708,12 @@ function ChatsPage() {
               </Link>
             )}
           </div>
+          </aside>
         )}
 
+        <div className="lg:col-start-1 lg:row-start-1 lg:min-w-0 lg:rounded-2xl lg:border lg:border-border lg:py-2">
         {searching ? (
-          <div className="pb-40">
+          <div className="pb-40 lg:grid lg:grid-cols-2 lg:gap-5 lg:pb-0">
             {searchGroups.map((group) => {
               const rows = searchItems.filter((item) => item.kind === group.kind);
               if (!rows.length) return null;
@@ -776,7 +777,7 @@ function ChatsPage() {
         ) : items.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t.empty}</p>
         ) : (
-          <ul className="pb-40">
+          <ul className="pb-40 lg:pb-0 lg:[&_li]:hover:bg-muted/60">
             {items.map(({ key, room: r, th, at }) => {
               const title = r
                 ? r.kind === "dm"
@@ -860,8 +861,10 @@ function ChatsPage() {
           </ul>
         )}
 
+        </div>
+        </div>
         {editing && (
-          <div className="fixed inset-x-0 bottom-24 z-50 flex justify-center gap-2 px-4">
+          <div className="fixed inset-x-0 bottom-24 lg:bottom-6 lg:left-[var(--workspace-rail)] z-50 flex justify-center gap-2 px-4">
             {[...selected].filter((k) => k.startsWith("m")).length === 1 && (
               <>
                 <button

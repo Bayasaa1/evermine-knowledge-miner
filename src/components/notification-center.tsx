@@ -299,7 +299,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
       </button>
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="bottom" className="max-h-[75vh] overflow-y-auto rounded-t-2xl">
+        <SheetContent side="bottom" className="max-h-[75vh] overflow-y-auto rounded-t-2xl lg:left-auto lg:top-0 lg:w-[28rem] lg:max-h-dvh lg:rounded-none lg:border-l lg:border-t-0 lg:data-[state=open]:slide-in-from-right lg:data-[state=closed]:slide-out-to-right">
           <SheetHeader>
             <SheetTitle>{t.title}</SheetTitle>
           </SheetHeader>

@@ -164,6 +164,11 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
     () => [1, ...(isAuthenticated ? [] : [2]), ...(isAuthenticated && hasGeminiKey ? [] : [3]), 4, 5],
     [isAuthenticated, hasGeminiKey],
   );
+  const stepNames = pickCopy({
+    en: ["Category", "Account", "AI key", "Sources", "Mining"],
+    mn: ["Ангилал", "Бүртгэл", "AI түлхүүр", "Эх сурвалж", "Олборлолт"],
+    ko: ["카테고리", "계정", "AI 키", "소스", "마이닝"],
+  }, lang);
   const position = Math.max(0, visible.indexOf(step));
 
   useEffect(() => {
@@ -202,7 +207,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
   }, [hasGeminiKey, isAuthenticated, lang, loadAccountKeys, navigate, step]);
 
   return (
-    <section className="mx-auto w-full max-w-3xl space-y-6">
+    <section className="studio-workspace mx-auto w-full max-w-3xl space-y-6">
       <ol className="flex items-center gap-2">
         {visible.map((n, i) => (
           <li key={n} className="flex flex-1 items-center gap-2">
@@ -218,9 +223,9 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
               }`}
               aria-current={step === n ? "step" : undefined}
             >
-              {i + 1}
+              <span>{i + 1}</span><span className="hidden lg:block">{stepNames[n - 1]}</span>
             </button>
-            {i < visible.length - 1 && <span className="h-px flex-1 bg-border" />}
+            {i < visible.length - 1 && <span className="h-px flex-1 bg-border lg:hidden" />}
           </li>
         ))}
       </ol>
@@ -231,7 +236,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
 
       {step === 1 && (
         <StepShell title={t("step1Title")} sub={t("step1Sub")}>
-          <div className="space-y-4">
+          <div className="space-y-4 xl:[&>div]:grid-cols-2">
             <StepCategory lang={lang} value={category} onChange={changeCategory} />
           </div>
         </StepShell>

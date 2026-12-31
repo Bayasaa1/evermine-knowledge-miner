@@ -139,9 +139,10 @@ function CommunityPage() {
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
       <div
-        className="mx-auto max-w-2xl px-4"
+        className="workspace-page mx-auto max-w-2xl px-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-x-8 lg:[&>*]:min-w-0"
         style={{ paddingTop: "calc(env(safe-area-inset-top,0px) + 1.5rem)" }}
       >
+        <div className="lg:sticky lg:top-6">
         <h1 className="text-lg font-semibold">{c.title}</h1>
         <p className="mb-4 text-xs text-muted-foreground">{c.subtitle}</p>
 
@@ -183,7 +184,8 @@ function CommunityPage() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3">
+        </div>
+        <div className="mt-4 grid gap-3 lg:mt-0">
           {loadingPosts && posts.length === 0 && <p className="text-xs text-muted-foreground">{c.loading}</p>}
           {!loadingPosts && loadError && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-card p-3 text-xs">

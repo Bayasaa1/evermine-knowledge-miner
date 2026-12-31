@@ -1,9 +1,9 @@
-import { rankSearchResults } from "@/lib/search-relevance";
+import { desktopTopicIds, rankSearchResults } from "@/lib/search-relevance";
 import { loadDiscoveryIndex } from "@/lib/search-discovery";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { Search as SearchIcon, X, Clock, Tag } from "lucide-react";
+import { Search as SearchIcon, X, Clock, Tag, LayoutGrid, List, ChevronDown } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { Localized } from "@/components/localized";
@@ -39,7 +39,7 @@ type Filter = "all" | "personas" | "projects" | "videos" | "topics";
 
 const COPY = {
   en: {
-    title: "Search",
+    title: "Search", grid: "Grid view", list: "List view", more: "More topics", less: "Fewer topics",
     sub: "Personas, projects, mined videos and knowledge topics.",
     placeholder: "Search minds, creators, topics…",
     all: "Top",
@@ -54,7 +54,7 @@ const COPY = {
     failed: "Search failed. Try again.", retry: "Try again",
   },
   mn: {
-    title: "Хайлт",
+    title: "Хайлт", grid: "Тороор харах", list: "Жагсаалтаар харах", more: "Бусад сэдэв", less: "Хураах",
     sub: "Дүр, төсөл, задлагдсан бичлэг, мэдлэгийн сэдвүүд.",
     placeholder: "Оюун, бүтээгч, сэдэв хайх…",
     all: "Онцлох",
@@ -69,7 +69,7 @@ const COPY = {
     failed: "Хайлт амжилтгүй. Дахин оролдоно уу.", retry: "Дахин оролдох",
   },
   ko: {
-    title: "검색",
+    title: "검색", grid: "그리드 보기", list: "목록 보기", more: "주제 더보기", less: "접기",
     sub: "페르소나, 프로젝트, 마이닝된 영상과 지식 주제.",
     placeholder: "마인드, 크리에이터, 주제 검색…",
     all: "인기",
@@ -119,6 +119,8 @@ function SearchPage() {
     const timer = setTimeout(() => setQuery(q.trim()), 250);
     return () => clearTimeout(timer);
   }, [q]);
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [allTopics, setAllTopics] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const { userId, loading: authLoading } = useAuth();
   const [recent, setRecent] = useState<string[]>([]);
@@ -165,11 +167,16 @@ function SearchPage() {
   const popularTopics = useMemo(() => index.filter((hit) => hit.kind === "topics")
     .sort((a, b) => Number(b.subtitle) - Number(a.subtitle)).slice(0, 20), [index]);
 
+  const topicLimit = 5;
+  const desktopTopics = desktopTopicIds(popularTopics, allTopics ? Infinity : topicLimit);
+  const showLayout = filter === "all" || filter === "videos";
+
   return (
-    <div className="h-dvh overflow-y-auto bg-background px-4 pb-36 pt-6">
-      <div className="mx-auto max-w-3xl">
-        <h1 className="text-xl font-semibold text-foreground">{t.title}</h1>
-        <div className="sticky top-0 z-30 -mx-4 bg-background px-4 pb-3 pt-4">
+    <div className="search-page h-dvh overflow-y-auto bg-background px-4 pb-36 pt-6">
+      <div className="workspace-page mx-auto max-w-3xl" data-layout={layout}>
+        <h1 className="text-xl font-semibold text-foreground lg:hidden">{t.title}</h1>
+        <div className="search-tools sticky top-0 z-30 -mx-4 bg-background px-4 pb-3 pt-4">
+          <h1 className="hidden lg:block">{t.title}</h1>
           <form onSubmit={(event) => { event.preventDefault(); remember(q); }} className="flex items-center gap-2 rounded-full border border-border bg-card py-2 pl-4 pr-2">
             <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input value={q} onChange={(event) => setQ(event.target.value)} onBlur={() => remember(q)}
@@ -177,6 +184,14 @@ function SearchPage() {
               className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
             {q && <Button type="button" variant="ghost" size="icon-sm" className="rounded-full" aria-label={t.clearSearch} title={t.clearSearch} onClick={() => setQ("")}><X /></Button>}
           </form>
+          <div className={`hidden rounded-xl border border-border bg-card p-1 ${showLayout ? "lg:flex" : ""}`} role="group" aria-label={t.videos}>
+            {(["grid", "list"] as const).map((mode) => (
+              <Button key={mode} size="icon" variant="ghost" className="size-11 rounded-lg text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+                title={t[mode]} aria-label={t[mode]} aria-pressed={layout === mode} onClick={() => setLayout(mode)}>
+                {mode === "grid" ? <LayoutGrid /> : <List />}
+              </Button>
+            ))}
+          </div>
           <div role="tablist" aria-label={t.title} className="mt-3 flex overflow-x-auto border-b border-border">
             {chips.map((tab) => <Button key={tab} role="tab" aria-selected={filter === tab} variant="ghost"
               onClick={() => { remember(q); setFilter(tab); }}
@@ -189,7 +204,17 @@ function SearchPage() {
         </section>}
         {discover && <>
           <h2 className="mb-3 mt-2 text-lg font-semibold">{t.discover}</h2>
-          {popularTopics.length > 0 && <div aria-label={t.topics} className="mb-4 flex gap-2 overflow-x-auto pb-2">{popularTopics.map((hit) => <Button key={hit.id} variant="secondary" size="sm" className="shrink-0 rounded-full" onClick={() => chooseTopic(hit.title)}><Tag /><Localized text={hit.title} /></Button>)}</div>}
+          {popularTopics.length > 0 && <div aria-label={t.topics} className="topic-strip mb-4 flex gap-2 overflow-x-auto pb-2">
+            {popularTopics.map(hit => (
+              <Button key={hit.id} variant="secondary" size="sm"
+                className={`shrink-0 rounded-full ${desktopTopics.has(hit.id) ? "" : "lg:hidden"}`}
+                onClick={() => chooseTopic(hit.title)}><Tag /><Localized text={hit.title} /></Button>
+            ))}
+            {desktopTopicIds(popularTopics).size > topicLimit && <Button className="hidden rounded-full lg:inline-flex" variant="outline"
+              aria-expanded={allTopics} onClick={() => setAllTopics(value => !value)}>
+              {allTopics ? t.less : t.more}<ChevronDown className={allTopics ? "rotate-180" : ""} />
+            </Button>}
+          </div>}
         </>}
         {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">{t.loading}</p>}
         {!isLoading && searchQuery.isError && <div className="py-12 text-center text-sm text-muted-foreground">{t.failed}<Button variant="link" onClick={() => void searchQuery.refetch()}>{t.retry}</Button></div>}
@@ -201,7 +226,7 @@ function SearchPage() {
           else if (hit.kind === "personas") void navigate({ to: "/persona/$id", params: { id: hit.id.replace(/^persona:/, "") } });
           else if (hit.kind === "projects") void navigate({ to: "/project/$id", params: { id: hit.id.replace(/^project:/, "") } });
         }} />
-        {(ranked.length > results.length || searchQuery.hasNextPage) && <Button variant="outline" disabled={searchQuery.isFetchingNextPage} onClick={async () => { if (searchQuery.hasNextPage) await searchQuery.fetchNextPage(); setResultPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
+        {(ranked.length > results.length || searchQuery.hasNextPage) && <Button className="lg:mx-auto lg:mt-6 lg:flex lg:h-11" variant="outline" disabled={searchQuery.isFetchingNextPage} onClick={async () => { if (searchQuery.hasNextPage) await searchQuery.fetchNextPage(); setResultPage((p) => p + 1); }}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
       </div>
     </div>
   );

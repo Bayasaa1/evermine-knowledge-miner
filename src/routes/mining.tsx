@@ -32,7 +32,7 @@ function MiningPage() {
   const { isAuthenticated, loading } = useAuth();
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="mx-auto max-w-3xl px-4 py-8">
+      <div className="workspace-page mx-auto max-w-3xl px-4 py-8">
         <h1 className="sr-only">
           {lang === "mn"
             ? "Олборлолтын явц"
@@ -41,10 +41,10 @@ function MiningPage() {
               : "Live mining progress"}
         </h1>
         {loading ? null : isAuthenticated ? (
-          <>
+          <div className="lg:grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start lg:gap-8 lg:[&>section]:min-w-0">
             <ContentCreateWizard lang={lang} />
             <MiningMonitor lang={lang} />
-          </>
+          </div>
         ) : (
           <SignInPrompt
             next="/mining"

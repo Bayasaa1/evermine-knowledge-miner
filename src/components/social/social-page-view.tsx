@@ -162,7 +162,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
   };
 
   return <main className="min-h-screen bg-background pb-[calc(env(safe-area-inset-bottom)+112px)] text-foreground">
-    <div className="mx-auto max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
+    <div className="workspace-page mx-auto max-w-3xl px-4 pt-[calc(env(safe-area-inset-top)+8px)]">
       <header className="sticky top-0 z-30 -mx-4 flex min-h-14 items-center gap-2 border-b border-border bg-background/95 px-3 py-2">
         <Button variant="ghost" size="icon" aria-label={t.back} onClick={() => { if (hasInAppBack(window.history.length, router.state.location.state.__TSR_index)) router.history.back(); else void navigate({ ...socialParent(page), replace: true }); }}><ArrowLeft /></Button>
         <div className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{page.kind === "account" ? `@${account.username}` : name}</div>
@@ -178,7 +178,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
         </DropdownMenu>
       </header>
 
-      <section className="py-6">
+      <section className="social-identity py-6">
         <div className="flex items-start gap-4">
           {page.kind === "account" ? <StoryAvatar userId={account.id} name={name} src={image} owner={account.isOwner} className="size-20 text-xl font-semibold sm:size-24" onChanged={refresh} /> : <EntityImage kind={imageKind} entityId={page.kind === "persona" ? page.persona?.id : page.project?.id} src={image} thumbnail={videoThumbnail(page.videos[0]?.youtubeId, page.videos[0]?.thumbnailUrl)} ownerAvatar={account.avatarUrl} name={name} className={`size-20 text-xl font-semibold sm:size-24 ${page.kind === "project" ? "rounded-2xl" : "rounded-full"}`} />}
           <div className="min-w-0 flex-1 pt-1">
@@ -218,7 +218,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
         <div role="tablist" className={`grid border-b border-border ${account.isOwner ? "grid-cols-3" : "grid-cols-2"}`}>
           {(["personas", "projects", ...(account.isOwner ? ["saved"] : [])] as SocialTab[]).map((item) => <Button key={item} variant="ghost" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={`rounded-none border-b-2 text-xs ${tab === item ? "border-foreground" : "border-transparent text-muted-foreground"}`}>{t[item === "videos" ? "projects" : item]}</Button>)}
         </div>
-        <section className="pt-1">{tab === "saved" && account.isOwner ? <SocialSavedGrid /> : tab === "projects" ? <ProjectGrid projects={socialGridPage(page.projects, gridPage)} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <div className="grid grid-cols-3 gap-0.5">{socialGridPage(page.personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative min-w-0">
+        <section className="pt-1 lg:pt-6">{tab === "saved" && account.isOwner ? <SocialSavedGrid /> : tab === "projects" ? <ProjectGrid projects={socialGridPage(page.projects, gridPage)} videos={page.videos} accountAvatar={account.avatarUrl} empty={t.emptyProjects} draft={t.draft} mind={t.mind} /> : <div className="social-grid grid grid-cols-3 gap-0.5">{socialGridPage(page.personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative min-w-0">
           <EntityImage kind="persona" entityId={p.id} src={p.avatarUrl} ownerAvatar={account.avatarUrl} name={p.name} className="aspect-square w-full" />
           <span className="absolute inset-x-0 bottom-0 truncate bg-background/85 p-1 text-[10px]">{p.name} · {p.projectCount ?? page.projects.filter((project) => project.personaId === p.id).length} {t.projects}</span>
         </Link>)}</div>}
@@ -227,9 +227,9 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
       </> : <>
         <h2 className="mb-3 text-sm font-semibold">{page.kind === "persona" ? t.projects : t.videos}</h2>
         <SocialCarousel id={`${page.kind}:${pageKey}`} items={page.kind === "persona" ? page.projects.map((project) => <div className="relative">
-          <Link to="/project/$id" params={{ id: project.id }} aria-label={project.title} className="block"><EntityImage kind="project" entityId={project.id} src={project.coverUrl} thumbnail={videoThumbnail(page.videos.find((v) => v.projectId === project.id)?.youtubeId)} ownerAvatar={account.avatarUrl} name={project.title} className="aspect-[4/3] w-full" /><h3 className="p-3 text-sm font-semibold">{project.title} · {project.videoCount ?? page.videos.filter((v) => v.projectId === project.id).length} {t.videos}</h3></Link>
-          <div className="absolute bottom-12 right-3"><BookmarkButton item={{ kind: "project", id: project.id, title: project.title, image: project.coverUrl }} /></div>
-        </div>) : page.videos.map((video) => <div className="relative"><Link to="/" search={{ video: video.id, project: video.projectId }} aria-label={video.title} className="block"><EntityImage kind="video" src={videoThumbnail(video.youtubeId, video.thumbnailUrl)} name={video.title} className="aspect-[4/3] w-full" /><h3 className="p-3 text-sm font-semibold">{video.title}</h3></Link><div className="absolute bottom-12 right-3"><BookmarkButton item={{ kind: "video", id: video.id, title: video.title, image: videoThumbnail(video.youtubeId, video.thumbnailUrl), projectId: video.projectId }} /></div></div>)} />
+          <Link to="/project/$id" params={{ id: project.id }} aria-label={project.title} className="block"><EntityImage kind="project" entityId={project.id} src={project.coverUrl} thumbnail={videoThumbnail(page.videos.find((v) => v.projectId === project.id)?.youtubeId)} ownerAvatar={account.avatarUrl} name={project.title} className="aspect-[4/3] w-full lg:aspect-video lg:rounded-xl" /><h3 className="p-3 text-sm font-semibold">{project.title} · {project.videoCount ?? page.videos.filter((v) => v.projectId === project.id).length} {t.videos}</h3></Link>
+          <div className="absolute bottom-12 right-3 lg:bottom-auto lg:top-3 lg:rounded-full lg:bg-background/90"><BookmarkButton item={{ kind: "project", id: project.id, title: project.title, image: project.coverUrl }} /></div>
+        </div>) : page.videos.map((video) => <div className="relative"><Link to="/" search={{ video: video.id, project: video.projectId }} aria-label={video.title} className="block"><EntityImage kind="video" src={videoThumbnail(video.youtubeId, video.thumbnailUrl)} name={video.title} className="aspect-[4/3] w-full lg:aspect-video lg:rounded-xl" /><h3 className="p-3 text-sm font-semibold">{video.title}</h3></Link><div className="absolute bottom-12 right-3 lg:bottom-auto lg:top-3 lg:rounded-full lg:bg-background/90"><BookmarkButton item={{ kind: "video", id: video.id, title: video.title, image: videoThumbnail(video.youtubeId, video.thumbnailUrl), projectId: video.projectId }} /></div></div>)} />
         {(page.kind === "persona" ? page.totals?.projects ?? page.projects.length : page.totals?.videos ?? page.videos.length) > (page.kind === "persona" ? page.projects.length : page.videos.length) && <Button variant="outline" disabled={more.busy} onClick={() => void more.loadMore()}>{pickCopy({ en: "Load more", mn: "Цааш үзэх", ko: "더 보기" }, lang)}</Button>}
         {!(page.kind === "persona" ? page.projects.length : page.videos.length) && <p className="py-12 text-center text-sm text-muted-foreground">{page.kind === "persona" ? t.emptyProjects : t.emptyVideos}</p>}
       </>}
@@ -248,7 +248,7 @@ export function SocialPageView({ page, selectedTab = "personas", onTabChange }: 
 
 function ProjectGrid({ projects, videos, accountAvatar, empty, draft, mind }: { projects: SocialProject[]; videos: SocialVideo[]; accountAvatar: string | null; empty: string; draft: string; mind: string }) {
   if (!projects.length) return <p className="py-16 text-center text-sm text-muted-foreground">{empty}</p>;
-  return <div className="grid grid-cols-3 gap-0.5">{projects.map((project) => {
+  return <div className="social-grid grid grid-cols-3 gap-0.5">{projects.map((project) => {
     const projectVideos = videos.filter((video) => video.projectId === project.id);
     const firstVideo = projectVideos[0];
     return <Link key={project.id} to="/project/$id" params={{ id: project.id }} className="group min-w-0 overflow-hidden bg-card">

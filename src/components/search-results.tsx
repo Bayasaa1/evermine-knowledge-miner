@@ -57,7 +57,7 @@ export function SearchResults({ hits, discover = false, onOpen, onTopic }: {
     if (!items.length) return null;
     return <section key={kind} aria-label={t[kind]}>
       {!discover && <h2 className="mb-3 text-base font-semibold text-foreground">{t[kind]}</h2>}
-      <div className={kind === "videos" ? `grid grid-cols-2 gap-2 ${discover ? "sm:grid-cols-3" : ""}` : kind === "topics" ? "flex flex-wrap gap-2" : "space-y-3"}>
+      <div data-results={kind} className={kind === "videos" ? `grid grid-cols-2 gap-2 ${discover ? "sm:grid-cols-3" : ""}` : kind === "topics" ? "flex flex-wrap gap-2" : "space-y-3"}>
         {items.map((hit) => kind === "topics" ? <Button key={hit.id} variant="secondary" size="sm" className="h-auto max-w-full whitespace-normal rounded-full" onClick={() => onTopic(hit.title)}>
           <Tag /><Localized text={hit.title} /><span className="text-muted-foreground">{hit.subtitle} {t.videos}</span>
         </Button> : kind === "videos" ? <article key={hit.id} className="min-w-0 pb-3">
@@ -65,9 +65,9 @@ export function SearchResults({ hits, discover = false, onOpen, onTopic }: {
             <Thumbnail hit={hit} />
             <span className="line-clamp-2 min-h-10 w-full break-words text-sm font-medium leading-5"><Localized text={hit.title} /></span>
           </Button>
-          <p className="mt-1 truncate text-xs text-muted-foreground"><Localized text={hit.subtitle} /></p>
+          <p className="video-author mt-1 truncate text-xs text-muted-foreground"><Localized text={hit.subtitle} /></p>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
-            <span className="text-xs text-muted-foreground">{new Intl.NumberFormat(lang === "mn" ? "mn-MN" : lang === "ko" ? "ko-KR" : "en-US", { notation: "compact" }).format(hit.views ?? 0)} {t.views}</span>
+            <span className="video-views text-xs text-muted-foreground">{new Intl.NumberFormat(lang === "mn" ? "mn-MN" : lang === "ko" ? "ko-KR" : "en-US", { notation: "compact" }).format(hit.views ?? 0)} {t.views}</span>
             {!discover && <HitShare hit={hit} />}
           </div>
         </article> : <article key={hit.id} className={`flex items-center gap-2 ${kind === "projects" ? "rounded-lg border border-border p-3" : "border-b border-border py-3"}`}>

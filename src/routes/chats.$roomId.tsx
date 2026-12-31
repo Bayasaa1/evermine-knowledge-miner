@@ -733,7 +733,7 @@ function RoomPage() {
   );
 
   return (
-    <main className="flex h-[100dvh] flex-col bg-background text-foreground">
+    <main className="flex h-[100dvh] flex-col lg:mx-auto lg:max-w-[88rem] lg:border-x lg:border-border bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link
           to="/chats"

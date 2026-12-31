@@ -125,15 +125,15 @@ function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <header className="sticky top-0 z-20 flex items-center gap-2 bg-background/95 px-2 py-2 backdrop-blur">
+      <header className="workspace-page sticky top-0 z-20 flex items-center lg:gap-4 lg:py-6 gap-2 bg-background/95 px-2 py-2 backdrop-blur">
         <button type="button" onClick={back} aria-label={t.back} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button>
-        <h1 className="min-w-0 truncate text-base font-semibold">{panelTitle}</h1>
+        <h1 className="min-w-0 workspace-heading truncate text-base font-semibold">{panelTitle}</h1>
       </header>
-      <div className="mx-auto max-w-2xl px-4">
+      <div className={`mx-auto max-w-2xl px-4 ${!search.panel ? "workspace-page settings-groups" : search.panel === "connectors" ? "workspace-page" : "lg:max-w-4xl"}`}>
         {!search.panel && <>
           <label className="relative mt-1 block">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} className="h-10 w-full rounded-xl bg-muted pl-9 pr-3 text-base outline-hidden placeholder:text-muted-foreground" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} className="h-10 w-full rounded-xl bg-muted lg:h-12 lg:focus-visible:ring-2 lg:focus-visible:ring-ring pl-9 pr-3 text-base outline-hidden placeholder:text-muted-foreground" />
           </label>
           {filtered.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{t.none}</p>}
           {filtered.map((s) => <section key={s.title} className="mt-5">
@@ -141,7 +141,7 @@ function SettingsPage() {
                 <div className="divide-y divide-border overflow-visible rounded-xl border border-border/60 bg-card">
               {s.rows.map((r) => {
                 if (r.custom) return <div key={r.key}>{r.custom}</div>;
-                const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{r.label}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></>;
+                const inner = <><r.icon className="size-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm lg:whitespace-normal lg:text-[0.9375rem]">{r.label}</span><ChevronRight className="size-4 shrink-0 text-muted-foreground" /></>;
                 const cls = (r.key === "signout" ? "text-destructive " : "") + "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/60";
                 if (r.to) return <Link key={r.key} to={r.to} className={cls}>{inner}</Link>;
                 if (!r.run) return <div key={r.key} className={cls}>{inner}</div>;

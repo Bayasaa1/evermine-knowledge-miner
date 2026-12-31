@@ -250,7 +250,7 @@ function AssistantHubPage() {
   }
 
   return (
-    <main className="mx-auto flex h-[100dvh] max-w-2xl flex-col bg-background text-foreground">
+    <main className="assistant-workspace mx-auto flex h-[100dvh] max-w-2xl flex-col bg-background text-foreground">
       {/* Header */}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2.5 pt-[calc(env(safe-area-inset-top)+10px)]">
         <div className="flex min-w-0 items-center gap-2">
@@ -304,7 +304,7 @@ function AssistantHubPage() {
       </header>
 
       {/* Mode Switch + Mind Picker */}
-      <div className="shrink-0 space-y-2 border-b border-border bg-card/50 px-3 py-2">
+      <div className="assistant-controls shrink-0 space-y-2 border-b border-border bg-card/50 px-3 py-2">
         <div className="flex gap-1 rounded-xl border border-border bg-background p-1 text-xs font-medium">
           <button
             type="button"
@@ -334,7 +334,7 @@ function AssistantHubPage() {
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 lg:grid lg:grid-cols-1 lg:gap-2">
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
             <Cpu className="h-3 w-3 text-primary" />
             {t.modelLabel}:

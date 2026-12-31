@@ -299,7 +299,7 @@ export function VaultHub({
           }}
         />
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(21rem,1fr))] lg:gap-5">
         {personas.map((p) => (
           <div key={p.id} className="min-w-0">
           <PersonaCard

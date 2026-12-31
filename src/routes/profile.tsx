@@ -94,14 +94,14 @@ function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <header className="sticky top-0 z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center bg-background/95 px-2 py-1.5 backdrop-blur">
+      <header className="workspace-page sticky top-0 z-20 grid lg:py-4 grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-2 items-center bg-background/95 px-2 py-1.5 backdrop-blur">
         <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
-        <h1 className="truncate text-center text-base font-semibold">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
+        <h1 className="truncate text-center text-base font-semibold lg:text-left lg:text-xl lg:order-first lg:mr-auto">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
         <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>
       </header>
-      <div className="mx-auto max-w-2xl">
+      <div className="workspace-page mx-auto max-w-2xl">
         {loading ? null : !isAuthenticated ? <SignInPrompt next="/profile" message={t.guest} /> : <>
-          <section className="px-4 pt-2">
+          <section className="profile-identity px-4 pt-2">
             <div className="flex items-center gap-5">
               {profile && <StoryAvatar userId={profile.id} name={ownerName} src={ownerAvatar} owner className="size-20 shrink-0 text-xl font-semibold" onChanged={() => { void queryClient.invalidateQueries({ queryKey: ["stories"] }); }} />}
               <div className="min-w-0 flex-1">
@@ -122,10 +122,10 @@ function ProfilePage() {
             </div>
           </section>
           {userId && <div className="px-4"><StoryHighlights userId={userId} /></div>}
-          <div role="tablist" className="sticky top-14 z-10 grid grid-cols-3 border-b border-border bg-background">
+          <div role="tablist" className="sticky top-14 z-10 grid lg:top-[4.75rem] lg:mb-5 lg:[&>button]:py-4 lg:[&>button]:text-base grid-cols-3 border-b border-border bg-background">
             {(["personas", "projects", "saved"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)} className={`py-2.5 text-xs font-semibold ${tab === k ? "border-b-2 border-foreground text-foreground" : "text-muted-foreground"}`}>{t[k]}</button>)}
           </div>
-          {tab === "projects" && (projects.length ? <div className="grid grid-cols-3 gap-0.5">{socialGridPage(projects, gridPage).map((p) => {
+          {tab === "projects" && (projects.length ? <div className="social-grid grid grid-cols-3 gap-0.5">{socialGridPage(projects, gridPage).map((p) => {
             const first = videos.find((v) => v.projectId === p.id);
             return <Link key={p.id} to="/project/$id" params={{ id: p.id }} aria-label={p.title} className="relative block">
               <EntityImage kind="project" entityId={p.id} src={p.coverUrl} thumbnail={videoThumbnail(first?.youtubeId, first?.thumbnailUrl)} ownerAvatar={ownerAvatar} name={p.title} className="aspect-square w-full" />
@@ -133,7 +133,7 @@ function ProfilePage() {
               <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-background/85 to-transparent px-1.5 pb-1 pt-5 text-[10px] font-medium">{p.title} · {p.videoCount ?? videos.filter((v) => v.projectId === p.id).length} <Play className="inline size-3" /></span>
             </Link>;
           })}</div> : <p className="py-16 text-center text-sm text-muted-foreground">{t.emptyProjects}</p>)}
-          {tab === "personas" && (personas.length ? <div className="grid grid-cols-3 gap-0.5">{socialGridPage(personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative block min-w-0">
+          {tab === "personas" && (personas.length ? <div className="social-grid grid grid-cols-3 gap-0.5">{socialGridPage(personas, gridPage).map((p) => <Link key={p.id} to="/persona/$id" params={{ id: p.id }} aria-label={p.name} className="relative block min-w-0">
             <EntityImage kind="persona" entityId={p.id} src={p.avatarUrl} ownerAvatar={ownerAvatar} name={p.name} className="aspect-square w-full" />
             <span className="absolute inset-x-0 bottom-0 truncate bg-background/85 p-1.5 text-[10px]">{p.name} · {p.projectCount ?? projects.filter((project) => project.personaId === p.id).length} <Folder className="inline size-3" /></span>
           </Link>)}</div> : <p className="py-16 text-center text-sm text-muted-foreground">{t.emptyPersonas}</p>)}

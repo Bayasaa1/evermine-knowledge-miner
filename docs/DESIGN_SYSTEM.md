@@ -13,3 +13,5 @@ A tap toggles all feed controls together. Keep captions and playback visible. Us
 ## Desktop
 
 At 64rem and wider, use a fixed workspace rail sized by --workspace-rail and reserve the same space in the route outlet. Keep mobile navigation below this breakpoint. The desktop feed uses a dark player with a separate transport bar and a scrollable details column. The cyan highlight comes from the Evermind icon. Feed navigation changes vertical slots. Project episode controls stay inside the current slot. Keep one media stage per card and leave the mobile players independent.
+
+Use .workspace-page with --workspace-gap for desktop sections. Use adaptive grids for discovery, social collections and settings. Pair related tools on wide screens (Studio steps with the active form, mining sources with progress, conversation controls with messages). Keep sign-in prompts and password forms readable. The Search layout toggle affects video results on desktop. Mobile retains its thumbnail grid, topic strip, carousels, sheets and dock. Check both sides of the 64rem breakpoint, long translated labels and empty or single-item collections.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankSearchResults } from "./search-relevance";
+import { desktopTopicIds, rankSearchResults } from "./search-relevance";
 
 const item = (title: string, tags: string[] = [], subtitle = "") =>
   ({ id: title, kind: "videos" as const, title, subtitle, tags });
@@ -20,4 +20,12 @@ test("handles literal special characters and Unicode word boundaries", () => {
     const rows = [item("x" + word), title, item("else")];
     assert.deepEqual(rankSearchResults(rows, word), [title, rows[0]]);
   }
+});
+
+test("desktop discovery limits unique topics and preserves the source order and labels for phones", () => {
+  const rows = ["TDD", " tdd ", "AI   Team", "ai team", "Оюун", "оюун", "  ", "개발"].map(itemTitle => item(itemTitle));
+  assert.deepEqual([...desktopTopicIds(rows, 2)], ["TDD", "AI   Team"]);
+  assert.deepEqual([...desktopTopicIds(rows)], ["TDD", "AI   Team", "Оюун", "개발"]);
+  assert.equal(rows[1]?.title, " tdd ");
+  assert.equal(rows.length, 8);
 });
