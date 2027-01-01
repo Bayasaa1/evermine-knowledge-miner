@@ -1,5 +1,13 @@
 # Bug Log & Known Constraints
 
+## 2027-01-01 · Phase 0 — `MiningAutoResume` bypasses `mining_control` & stale 230-job queue
+1. **Browser auto-resume ignores `public.mining_control.mining_paused` and retries failing jobs on every page open (`src/components/mining-auto-resume.tsx`, `src/lib/mining-jobs.functions.ts`)**
+   - *Evidence:* On 2027-01-01 (`created_last_24h = 0`), opening `https://evermind.pages.dev/` triggered `MiningAutoResume` → `runNextChunk()` on 6 stale `2026-11-21` `running` jobs (`updated_at = 2027-01-01 07:43:11 UTC`), leaving `6 running + 224 queued = 230` (`316/2569 parts`). Code grep confirmed `miningGateReason` / `mining_control` is checked ONLY in `resume-mining.ts` cron and `mining-master-controls.tsx`, **never** in `runNextChunk()` or `MiningAutoResume`.
+   - *Mitigation & Fix (2027-01-01):* Set `public.mining_control.mining_paused = true` on `mkkrcfiyckjgxqfuexqu` (zero jobs deleted). Enforced `readMiningControlGate()` (via `supabaseAdmin`, fail-closed) inside `runNextChunk()` and `getMiningControlGate` before any claim, stopped all auto-resume lanes on `res.paused`, and added exponential backoff (1m→30m cap, 30m immediate on `model_unavailable`).
+2. **All 6 `running` jobs display `"Google changed its free Gemini models and no free model answered for this key right now."`**
+   - *Evidence:* `ai_usage_events` (`role = 'mine'`, `2026-12-10`..`2026-12-22`) shows `gemini-3.5-flash-lite` (`ok: 4635`, `503: 1585`, `429: 875`, last `ok` `2026-12-30`) vs fallback `gemini-2.5-flash` (`ok: 298`, **`404: 1547`**, `503: 429`, `429: 871`). `raiseForGemini()` (`src/lib/user-ai.server.ts:1325`) turned any `404` into that generic message.
+   - *Fix (2027-01-01):* Added `SKIPPED_VIDEO_FALLBACK_MODELS` (`gemini-2.5-flash`), immediate 1-hour `MODEL_404_BREAKER_OPEN_MS`, `classifyVideoMiningError`, fail-closed `available()` check in `geminiGenerate`, preserved primary `503`/`429` errors over fallback `404`, and updated `raiseForGemini(res, model)` to report the exact failing model name and HTTP code.
+
 ## 2026-12-22 · Stale mining queue and unavailable Gemini fallback
 
 An unlinked queue row can coexist with a completed Mind in the same scope. The first 500 rows also hid older completions. Resolve the exact indexed Mind before work and page through history. The configured fallback accounted for the observed video 404s. Preserve congestion when it is unavailable. Live signed-in display and a real fallback call still need verification.

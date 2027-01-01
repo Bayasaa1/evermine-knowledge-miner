@@ -1,77 +1,136 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runVideoMiningModels, VIDEO_MINING_MODELS, VIDEO_MINING_ATTEMPT_MS } from "./video-mining-models";
+import {
+  classifyVideoMiningError,
+  MODEL_404_BREAKER_OPEN_MS,
+  resetVideoModelBreaker,
+  runVideoMiningModels,
+  SKIPPED_VIDEO_FALLBACK_MODELS,
+  VIDEO_MINING_ATTEMPT_MS,
+  VIDEO_MINING_MODELS,
+} from "./video-mining-models";
 import { geminiGenerate } from "./user-ai.server";
 
 test("video mining uses only the approved models in order", () => {
   assert.deepEqual(VIDEO_MINING_MODELS, ["gemini-3.5-flash-lite", "gemini-2.5-flash"]);
+  assert.equal(SKIPPED_VIDEO_FALLBACK_MODELS.has("gemini-2.5-flash"), true);
 });
 test("video attempts have a 25-second deadline", () => {
   assert.equal(VIDEO_MINING_ATTEMPT_MS, 25_000);
 });
-for (const status of [503, 429, 404]) {
-  test(`video mining immediately fails over on ${status}`, async () => {
+test("default video mining skips retired gemini-2.5-flash fallback and preserves primary 503/429/404", async () => {
+  for (const status of [503, 429, 404]) {
+    resetVideoModelBreaker();
     const models: string[] = [];
-    const result = await runVideoMiningModels(async (model) => {
-      models.push(model);
-      if (models.length === 1) throw Object.assign(new Error("provider failure"), { status });
-      return "checkpoint";
-    });
+    await assert.rejects(
+      runVideoMiningModels(async (model) => {
+        models.push(model);
+        throw Object.assign(new Error(`primary ${status}`), { status });
+      }),
+      (err) => Number((err as { status?: number }).status) === status,
+    );
+    assert.deepEqual(models, ["gemini-3.5-flash-lite"]);
+  }
+  resetVideoModelBreaker();
+});
+for (const status of [503, 429, 404]) {
+  test(`video mining immediately fails over on ${status} when fallback is explicitly allowed`, async () => {
+    resetVideoModelBreaker();
+    const models: string[] = [];
+    const result = await runVideoMiningModels(
+      async (model) => {
+        models.push(model);
+        if (models.length === 1) throw Object.assign(new Error("provider failure"), { status });
+        return "checkpoint";
+      },
+      VIDEO_MINING_ATTEMPT_MS,
+      Date.now,
+      undefined,
+      { allowSkippedFallback: true },
+    );
     assert.equal(result, "checkpoint");
     assert.deepEqual(models, [...VIDEO_MINING_MODELS]);
   });
 }
-test("hanging attempt is aborted before starting the next model", async () => {
+test("hanging attempt is aborted before starting an allowed fallback model", async () => {
+  resetVideoModelBreaker();
   const models: string[] = [];
   let aborted = false;
-  const result = await runVideoMiningModels(async (model, signal) => {
-    models.push(model);
-    if (models.length > 1) { assert.equal(aborted, true); return "saved"; }
-    return new Promise<string>((_resolve, reject) => {
-      signal.addEventListener("abort", () => { aborted = true; reject(signal.reason); }, { once: true });
-    });
-  }, 10);
+  const result = await runVideoMiningModels(
+    async (model, signal) => {
+      models.push(model);
+      if (models.length > 1) { assert.equal(aborted, true); return "saved"; }
+      return new Promise<string>((_resolve, reject) => {
+        signal.addEventListener("abort", () => { aborted = true; reject(signal.reason); }, { once: true });
+      });
+    },
+    10,
+    Date.now,
+    undefined,
+    { allowSkippedFallback: true },
+  );
   assert.equal(result, "saved");
   assert.deepEqual(models, [...VIDEO_MINING_MODELS]);
 });
 test("exhausted video models are not replayed", async () => {
+  resetVideoModelBreaker();
   let attempts = 0;
-  await assert.rejects(runVideoMiningModels(async () => {
-    attempts += 1;
-    throw Object.assign(new Error("busy"), { status: 503 });
-  }), /busy/);
+  await assert.rejects(
+    runVideoMiningModels(
+      async () => {
+        attempts += 1;
+        throw Object.assign(new Error("busy"), { status: 503 });
+      },
+      VIDEO_MINING_ATTEMPT_MS,
+      Date.now,
+      undefined,
+      { allowSkippedFallback: true },
+    ),
+    /busy/,
+  );
   assert.equal(attempts, 2);
 });
 test("provider denial never switches models", async () => {
+  resetVideoModelBreaker();
   let attempts = 0;
-  await assert.rejects(runVideoMiningModels(async () => {
-    attempts += 1;
-    throw Object.assign(new Error("denied"), { status: 403 });
-  }), /denied/);
+  await assert.rejects(
+    runVideoMiningModels(
+      async () => {
+        attempts += 1;
+        throw Object.assign(new Error("denied"), { status: 403 });
+      },
+      VIDEO_MINING_ATTEMPT_MS,
+      Date.now,
+      undefined,
+      { allowSkippedFallback: true },
+    ),
+    /denied/,
+  );
   assert.equal(attempts, 1);
 });
-test("real Gemini video call forwards cancellation and bypasses legacy discovery on 404", async () => {
-  (await import("./video-mining-models")).resetVideoModelBreaker();
+test("real Gemini video call forwards cancellation, skips gemini-2.5-flash, and reports exact 404 model", async () => {
+  resetVideoModelBreaker();
   const originalFetch = globalThis.fetch;
   const urls: string[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     urls.push(String(input));
     assert.ok(init?.signal instanceof AbortSignal);
-    if (urls.length === 1) return new Response('{"error":{"message":"model not found"}}', { status: 404 });
-    return Response.json({ candidates: [{ content: { parts: [{ text: "checkpoint" }] } }] });
+    return new Response('{"error":{"message":"model not found"}}', { status: 404 });
   }) as typeof fetch;
   try {
-    assert.equal(await geminiGenerate({
-      credential: { kind: "gemini_key", value: "test-only-not-a-real-key" },
-      videoMining: true,
-      turns: [{ role: "user", parts: [{ text: "video checkpoint" }] }],
-    }), "checkpoint");
-    assert.equal(urls.length, 2);
+    await assert.rejects(
+      geminiGenerate({
+        credential: { kind: "gemini_key", value: "test-only-not-a-real-key" },
+        videoMining: true,
+        turns: [{ role: "user", parts: [{ text: "video checkpoint" }] }],
+      }),
+      /gemini-3\.5-flash-lite.*HTTP 404/,
+    );
+    assert.equal(urls.length, 1);
     assert.ok(urls[0]?.includes("/gemini-3.5-flash-lite:generateContent"));
-    assert.ok(urls[1]?.includes("/gemini-2.5-flash:generateContent"));
-  } finally { globalThis.fetch = originalFetch; }
-});test("a model with 3 consecutive 503s is skipped for 3 minutes", async () => {
-  const { resetVideoModelBreaker } = await import("./video-mining-models");
+  } finally { globalThis.fetch = originalFetch; resetVideoModelBreaker(); }
+});
+test("a model with 3 consecutive 503s is skipped for 3 minutes", async () => {
   resetVideoModelBreaker();
   let t = 0;
   const clock = () => t;
@@ -81,20 +140,22 @@ test("real Gemini video call forwards cancellation and bypasses legacy discovery
     if (model === VIDEO_MINING_MODELS[0]) throw Object.assign(new Error("busy"), { status: 503 });
     return "ok";
   };
-  for (let i = 0; i < 3; i++) await runVideoMiningModels(failFirst, 1000, clock);
+  const opts = { allowSkippedFallback: true };
+  for (let i = 0; i < 3; i++) await runVideoMiningModels(failFirst, 1000, clock, undefined, opts);
   seen.length = 0;
-  await runVideoMiningModels(failFirst, 1000, clock);
+  await runVideoMiningModels(failFirst, 1000, clock, undefined, opts);
   assert.deepEqual(seen, [VIDEO_MINING_MODELS[1]]);
   t = 3 * 60_000 + 1;
   seen.length = 0;
-  await runVideoMiningModels(failFirst, 1000, clock);
+  await runVideoMiningModels(failFirst, 1000, clock, undefined, opts);
   assert.deepEqual(seen, [...VIDEO_MINING_MODELS]);
   resetVideoModelBreaker();
 });
 
-test("congestion cannot turn into a retired fallback 404", async () => {
-  const { resetVideoModelBreaker } = await import("./video-mining-models");
+test("congestion cannot turn into a retired fallback 404 and 404 opens 1-hour breaker", async () => {
   resetVideoModelBreaker();
+  let t = 0;
+  const clock = () => t;
   const seen: string[] = [];
   const busy = Object.assign(new Error("busy"), { status: 503 });
   const attempt = async (model: string) => {
@@ -102,36 +163,41 @@ test("congestion cannot turn into a retired fallback 404", async () => {
     if (model === VIDEO_MINING_MODELS[0]) throw busy;
     throw Object.assign(new Error("retired"), { status: 404 });
   };
-  await assert.rejects(runVideoMiningModels(attempt), (error) => error === busy);
+  await assert.rejects(
+    runVideoMiningModels(attempt, 1000, clock, undefined, { allowSkippedFallback: true }),
+    (error) => error === busy,
+  );
+  // Next call within 1 hour skips the 404 fallback immediately.
   seen.length = 0;
-  for (let i = 0; i < 3; i++) {
-    await assert.rejects(runVideoMiningModels(attempt, 1000, Date.now, async () => false), (error) => error === busy);
-  }
-  assert.deepEqual(seen, Array(3).fill(VIDEO_MINING_MODELS[0]));
+  t = MODEL_404_BREAKER_OPEN_MS - 1000;
+  await assert.rejects(
+    runVideoMiningModels(attempt, 1000, clock, undefined, { allowSkippedFallback: true }),
+    (error) => error === busy,
+  );
+  assert.deepEqual(seen, [VIDEO_MINING_MODELS[0]]);
+  assert.equal(classifyVideoMiningError(busy), "congested_503");
+  assert.equal(classifyVideoMiningError(Object.assign(new Error("quota"), { status: 429 })), "quota_429");
+  assert.equal(classifyVideoMiningError(Object.assign(new Error("gone"), { status: 404 })), "model_404");
   resetVideoModelBreaker();
 });
 
-test("video fallback checks the key's generateContent catalog without sending another video", async () => {
-  const { resetVideoModelBreaker } = await import("./video-mining-models");
+test("video mining fails closed without calling deprecated gemini-2.5-flash when primary returns 503", async () => {
   resetVideoModelBreaker();
   const paths: string[] = [];
-  const fetchImpl: typeof fetch = async (input, init) => {
+  const fetchImpl: typeof fetch = async (input) => {
     const url = new URL(String(input));
     paths.push(url.pathname);
-    if (url.pathname.endsWith("/models")) {
-      assert.equal(url.searchParams.has("key"), false);
-      assert.ok(new Headers(init?.headers).has("x-goog-api-key"));
-      return Response.json({ models: [
-        { name: "models/" + VIDEO_MINING_MODELS[0], supportedGenerationMethods: ["generateContent"] },
-        { name: "models/" + VIDEO_MINING_MODELS[1], supportedGenerationMethods: ["countTokens"] },
-      ] });
-    }
     return Response.json({ error: { message: "busy" } }, { status: 503 });
   };
-  await assert.rejects(geminiGenerate({
-    credential: { kind: "gemini_key", value: "fixture" }, videoMining: true, fetchImpl,
-    turns: [{ role: "user", parts: [{ text: "checkpoint" }] }],
-  }));
-  assert.deepEqual(paths, ["/v1beta/models/" + VIDEO_MINING_MODELS[0] + ":generateContent", "/v1beta/models"]);
+  await assert.rejects(
+    geminiGenerate({
+      credential: { kind: "gemini_key", value: "fixture" },
+      videoMining: true,
+      fetchImpl,
+      turns: [{ role: "user", parts: [{ text: "checkpoint" }] }],
+    }),
+    /gemini-3\.5-flash-lite.*HTTP 503/,
+  );
+  assert.deepEqual(paths, ["/v1beta/models/" + VIDEO_MINING_MODELS[0] + ":generateContent"]);
   resetVideoModelBreaker();
 });

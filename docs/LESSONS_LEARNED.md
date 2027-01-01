@@ -113,3 +113,9 @@ Browser testing caught a second failure that isolated callback tests missed. Ano
 - Full-screen chat rooms (`/chats/council`) must opt out of `BottomNav`, `ChatHeads`, and the desktop `lg:pl-60` left gutter in `src/routes/__root.tsx`, and use `h-dvh overflow-hidden flex flex-col` so the composer sits cleanly with zero overlap.
 - In `user_ai_keys`, `cost_kind = 'paid'` with `monthly_limit_usd = 0` marks a key `"capped"` in `resolveUserAiKey`; always set a positive limit (e.g. `100`) when provisioning a paid BYOK row.
 - Live Anthropic (`GET /v1/models`) and NVIDIA (`GET /v1/models`) flagship checks verified `claude-opus-5-6` (200, 883ms) and `nvidia/nemotron-3-ultra-550b-a55b` (200, 4469ms); `moonshotai/kimi-k3.1-pro` timed out (>20s) and must never be default.
+
+## 2027-01-01 — Phase 0 Mining Pause Gate & Video Fallback 404 Isolation
+
+- Browser-side auto-resume loops (`<MiningAutoResume />` → `runNextChunk()`) must enforce the global `public.mining_control` gate via `supabaseAdmin` (because `get_mining_status` / RLS only allows admins to read it directly), fail closed on read errors, stop every lane on `paused: true`, and apply exponential backoff (up to 30m) on failing jobs so stale queues cannot burn quota on page load.
+- `isQuotaMessage()` matches `"unavailable"`, so any HTTP 404 message containing `"unavailable"` must be excluded via `isModelUnavailableMessage()` first; otherwise `miningFailure()` never increments `attempts` and spins every 20s forever.
+- Production `ai_usage_events` proved `gemini-2.5-flash` produced `1,547` HTTP 404s (0 successes after `2026-12-16`) while `gemini-3.5-flash-lite` stayed healthy (`4,635` ok, `1,585` transient 503). Skip retired fallback models unconditionally (`SKIPPED_VIDEO_FALLBACK_MODELS`), open a 1-hour breaker on any HTTP 404, fail closed when `/models` cannot confirm fallback availability, and preserve primary 503/429 errors with the exact model name in `raiseForGemini(res, model)`.

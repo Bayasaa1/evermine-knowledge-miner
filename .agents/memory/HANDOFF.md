@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · Phase 0 Mining Pause Gate & Model 404 Fix (`cloudflare-live`, `v-20270101-0801-mining-pause-model404-fix`)
+
+- P0-M1: Enforced `public.mining_control` (`supabaseAdmin`, fail-closed) in `runNextChunk()` + `getMiningControlGate` (`src/lib/mining-jobs.functions.ts`) and `<MiningAutoResume />` (`src/components/mining-auto-resume.tsx`), plus exponential backoff (`1m→30m`, immediate `30m` on `model_unavailable`, `isQuotaMessage` excludes `model_unavailable`).
+- P0-M2: Added `SKIPPED_VIDEO_FALLBACK_MODELS` (`gemini-2.5-flash`), 1-hour `MODEL_404_BREAKER_OPEN_MS`, `classifyVideoMiningError`, fail-closed `available()` catalog check, and model-named `raiseForGemini(res, model)` preserving primary `503`/`429` over fallback `404`.
+- Gates: `tsc --noEmit` (0 errors), `lint:logic` (0 errors, 114 warnings), `security-scan.mjs` (982 files, 25 API routes, 0 critical, 0 warnings), `bun test src/` (696 pass, 8 skip, 0 fail), `bun run build` (1.12s).
+
 ## 2026-12-22 · Council Desktop Command Center, Non-Blocking Load & Flagship Models (`cloudflare-live`, `v-20261222-1632-council-desktop-ui-hang-fix`)
 
 - Applied `0083_founder_council_tasks.sql` live on Supabase `mkkrcfiyckjgxqfuexqu` (`council_tasks` + RLS + `is_council_founder()` + restrictive `chat_messages` verified). Upserted founder `user_ai_keys` BYOK rows (`anthropic`: `claude-opus-5-6`, `monthly_limit_usd = 100`; `nvidia`: `nvidia/nemotron-3-ultra-550b-a55b`) without touching 15 `gemini` keys or 7 `user_ai_roles` rows.

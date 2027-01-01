@@ -265,6 +265,8 @@ export type ChunkStepResult = {
   done: boolean;
   /** Another runner holds this job right now. */
   busy?: boolean;
+  /** Global mining_control paused/backoff gate stopped execution without calling Gemini. */
+  paused?: boolean;
 };
 
 export function jobProgress(job: MiningJob): number {
@@ -274,6 +276,8 @@ export function jobProgress(job: MiningJob): number {
 
 /** Longest pause after a busy/rate-limited part; the model cascade already tried others. */
 export const MINING_BUSY_RETRY_MS = 20_000;
+export const AUTO_RESUME_FAIL_BASE_MS = 60_000;
+export const AUTO_RESUME_FAIL_MAX_MS = 30 * 60_000;
 
 /**
  * Job retry timers are at most 20s. Exhausted credentials remain separately
@@ -284,7 +288,32 @@ export function quotaRetryAfter(message: string, now = new Date()): string {
   return new Date(now.getTime() + MINING_BUSY_RETRY_MS).toISOString();
 }
 
+export function isModelUnavailableMessage(message: string | null | undefined): boolean {
+  return /model_unavailable|no longer available|is not found for api version|Google changed its free Gemini models|model ["']?[\w.-]+["']? is unavailable \(HTTP 404\)/i.test(
+    message ?? "",
+  );
+}
+
+/** Exponential backoff for repeated failures (1m -> 2m -> 4m -> ... -> 30m cap). */
+export function autoResumeBackoffMs(consecutiveFailures: number, modelUnavailable = false): number {
+  if (modelUnavailable) return AUTO_RESUME_FAIL_MAX_MS;
+  const n = Math.max(1, Math.floor(consecutiveFailures));
+  return Math.min(AUTO_RESUME_FAIL_MAX_MS, AUTO_RESUME_FAIL_BASE_MS * 2 ** (n - 1));
+}
+
+export function failureRetryAfter(
+  attempts: number,
+  quota: boolean,
+  modelUnavailable: boolean,
+  now = new Date(),
+): string {
+  if (modelUnavailable) return new Date(now.getTime() + AUTO_RESUME_FAIL_MAX_MS).toISOString();
+  if (quota) return quotaRetryAfter("", now);
+  return new Date(now.getTime() + autoResumeBackoffMs(attempts, false)).toISOString();
+}
+
 export function isQuotaMessage(message: string): boolean {
+  if (isModelUnavailableMessage(message)) return false;
   return /quota|rate.?limit|429|503|too many requests|resource_exhausted|one minute|high demand|overloaded|unavailable|spikes? in demand|rejected this key|api_key_invalid|location is not supported|error code: 52\d|timed? ?out|gateway/i.test(message);
 }
 

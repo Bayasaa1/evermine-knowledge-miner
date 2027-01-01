@@ -44,3 +44,42 @@ test("cascade order after a congested model", () => {
   assert.equal(isGeminiCongestionError(403, "unavailable"), false);
   assert.deepEqual(geminiCascadeAfter("gemini-2.0-flash"), ["gemini-1.5-flash"]);
 });
+
+import {
+  autoResumeBackoffMs,
+  AUTO_RESUME_FAIL_MAX_MS,
+  failureRetryAfter,
+  isModelUnavailableMessage,
+  isQuotaMessage,
+} from "./mining-jobs";
+
+test("P0-M1/P0-M2: model 404 is distinct from quota and applies exponential/30m backoff", () => {
+  const err404 = 'Gemini model "gemini-3.5-flash-lite" is unavailable (HTTP 404).';
+  assert.equal(isModelUnavailableMessage(err404), true);
+  assert.equal(isModelUnavailableMessage("Google changed its free Gemini models and no free model answered for this key right now."), true);
+  assert.equal(isQuotaMessage(err404), false);
+  assert.equal(isQuotaMessage("Gemini model \"gemini-3.5-flash-lite\" is temporarily busy (HTTP 503)."), true);
+  assert.equal(autoResumeBackoffMs(1, false), 60_000);
+  assert.equal(autoResumeBackoffMs(2, false), 120_000);
+  assert.equal(autoResumeBackoffMs(3, false), 240_000);
+  assert.equal(autoResumeBackoffMs(10, false), AUTO_RESUME_FAIL_MAX_MS);
+  assert.equal(autoResumeBackoffMs(1, true), AUTO_RESUME_FAIL_MAX_MS);
+
+  const base = new Date("2027-01-01T00:00:00Z");
+  assert.equal(Date.parse(failureRetryAfter(1, false, true, base)) - base.getTime(), AUTO_RESUME_FAIL_MAX_MS);
+  assert.equal(Date.parse(failureRetryAfter(1, true, false, base)) - base.getTime(), 20_000);
+  assert.equal(Date.parse(failureRetryAfter(2, false, false, base)) - base.getTime(), 120_000);
+});
+
+test("P0-M1: runNextChunk and MiningAutoResume enforce global mining_control pause gate", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fnSrc = readFileSync("src/lib/mining-jobs.functions.ts", "utf8");
+  const resumeSrc = readFileSync("src/components/mining-auto-resume.tsx", "utf8");
+  assert.match(fnSrc, /const gate = await readMiningControlGate\(\)/);
+  assert.match(fnSrc, /miningGateReason\(data \?\? null\)/);
+  assert.match(fnSrc, /paused:\s*true/);
+  assert.match(resumeSrc, /getMiningControlGate/);
+  assert.match(resumeSrc, /if \(gateRes\.gate\)/);
+  assert.match(resumeSrc, /if \(res\.paused\)/);
+  assert.match(resumeSrc, /recordAutoResumeFailure/);
+});
