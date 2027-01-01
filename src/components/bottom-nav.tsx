@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { isCouncilFounderUser } from "@/lib/ai-council";
 import { APP_NAV } from "@/lib/app-nav";
 
+import { MiningAutoResume } from "@/components/mining-auto-resume";
 import { MiningStatusPill } from "@/components/mining-status-pill";
 import { NotificationCenter } from "@/components/notification-center";
 import { useChromeVisible } from "@/hooks/use-chrome-visible";
@@ -83,6 +84,7 @@ export function WorkspaceNavigation({
 
   return (
     <>
+      <MiningAutoResume />
       {chrome && !council && <MiningStatusPill lang={resolvedLang} />}
       <div
         data-compact={compact}

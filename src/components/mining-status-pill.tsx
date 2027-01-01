@@ -9,11 +9,10 @@
 import { useMiningProgress } from "@/hooks/use-mining-poll";
 import { memo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MiningAutoResume } from "@/components/mining-auto-resume";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
-import { jobProgress, type MiningJobStatus } from "@/lib/mining-jobs";
+import { miningLeaseState, jobProgress, type MiningJobStatus } from "@/lib/mining-jobs";
 import { pickCopy, type Lang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 
@@ -39,7 +38,8 @@ export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: 
   });
 
   const live = jobs.filter((j) => LIVE.includes(j.status));
-  if (live.length === 0) return <MiningAutoResume />;
+  if (live.length === 0) return null;
+  const active = live.filter((j) => miningLeaseState(j.status, j.updatedAt) === "held").length;
   const partsDone = live.reduce((s, j) => s + j.nextIndex, 0);
   const partsTotal = live.reduce((s, j) => s + j.totalChunks, 0);
 
@@ -50,19 +50,16 @@ export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: 
   );
 
   return (
-    <>
-    <MiningAutoResume />
     <Link
       to="/mining"
       style={onFeed ? { top: "calc(0.75rem + env(safe-area-inset-top))" } : { bottom: "calc(76px + env(safe-area-inset-bottom))" }}
       className={`fixed inset-x-0 z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full border border-primary/40 bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-xl ${onFeed ? "text-[10px]" : ""}`}
     >
       <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-      {live.filter((j) => j.status === "running").length} {label} · {live.filter((j) => j.status !== "running").length} {pickCopy({ en: "waiting", mn: "дараалалд", ko: "대기" }, lang)}
+      {active} {label} · {live.length - active} {pickCopy({ en: "waiting", mn: "дараалалд", ko: "대기" }, lang)}
       <span className="tabular-nums text-muted-foreground">
         {partsDone}/{partsTotal} {pickCopy({ en: "parts", mn: "хэсэг", ko: "파트" }, lang)} · {pct}%
       </span>
     </Link>
-    </>
   );
 });

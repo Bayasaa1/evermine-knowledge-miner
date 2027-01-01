@@ -176,9 +176,18 @@ export function MiningAutoResume() {
       }, idle ? 5 * 60_000 : MINING_POLL_MS);
     };
 
+    const wake = () => {
+      if (document.hidden || cancelled || running.current) return;
+      if (timer !== null) window.clearTimeout(timer);
+      void drive().then(schedule);
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
     void drive().then(schedule);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
       if (timer !== null) window.clearTimeout(timer);
     };
   }, [isAuthenticated, userId, checkGate, list, lanes, step, qc]);
