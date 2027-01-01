@@ -223,3 +223,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Room read receipts, chat filters and multiline composer, notification filters and progress-only observers
 - MCP setup search and six bridge templates. Public health 10/10, signed-in load still unmeasured.
+
+## v-20270101-0720-council-workspace-ui
+
+- UTC 2027-01-01T07:21:57.803Z
+- Commit 5a87010b3cec7a4f2ded8d0f2ab571452d088279
+- Deployment https://evermind.pages.dev
+- Shared collapsible Council rail, consistent workspace headers and Create progress panel
+- WebKit fixtures verified route transitions and Council drawer. Live and browser passed.

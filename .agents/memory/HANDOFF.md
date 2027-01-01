@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · v-20270101-0720-council-workspace-ui
+
+Released 5a87010b3cec7a4f2ded8d0f2ab571452d088279 on cloudflare-live at https://evermind.pages.dev. Shared desktop Council navigation, compact workspace bars and desktop Create progress panel. Mobile retains the dock outside Council and its own Council drawer.
+
+Type checks, build, security, logic lint, 747 app and 21 script tests passed (9 skipped). Live and browser passed. Local WebKit fixtures checked route transitions, 216/64px navigation, 272px agents panel and mobile drawer. Native devices were not tested.
+
 ## 2027-01-01 · v-20270101-0709-chat-notifications-connectors
 
 Released 9b7b741626cb7aced0bb57daf2b0a9c9a7790fd1 on cloudflare-live at https://evermind.pages.dev. Room receipts no longer reload membership, new inserts update locally, and filters simplify chat and alerts. Background observers read progress only. Studio scopes source reads. Six additional MCP templates need an authorized bridge. No native vendor OAuth added.
