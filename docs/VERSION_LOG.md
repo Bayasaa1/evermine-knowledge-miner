@@ -291,3 +291,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Shared mining retry policy and clip protection
 - No job restart. Scheduler and real throughput require separate validation.
+
+## v-20270101-1409-mining-quality-report
+
+- UTC 2027-01-01T14:10:41.951Z
+- Commit e034264ff980c004db4ae591ec09f64bd70bae39
+- Deployment https://evermind.pages.dev
+- Owner-scoped Mining text coverage and duplicate report
+- Text coverage only. No source truth verification.

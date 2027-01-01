@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · v-20270101-1409-mining-quality-report
+
+Released e034264ff980c004db4ae591ec09f64bd70bae39 on cloudflare-live at https://evermind.pages.dev. Open Check quality on a Mining job to inspect processed text coverage and locate gaps and repeats. No model calls or writes. WebKit fixture tested at 320, 390 and 1366px.
+
+Six quality cases passed including a 210 of 211 rounding regression. Live and browser checks passed. Both type checks, security, lint, build, 773 app and 23 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-1401-mining-retry-guards
 
 Released 62d86a173a7a0f3cc0df4ee93fa326e5e4f958de on cloudflare-live at https://evermind.pages.dev. Browser, native and cron use the shared retry decision. Synthetic tests only. No Worker activation or job restart.
