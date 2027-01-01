@@ -1,5 +1,11 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-1417-mining-dashboard-alerts
+
+Released e119a31b6378c4da0fd6ccd49bd4311befc4fa1c on cloudflare-live at https://evermind.pages.dev. Owner-scoped rolling progress estimates, stale job diagnostics and grouped notifications. Batched retry respects cooldowns. WebKit fixture tested at 320, 390 and 1366px.
+
+Local benchmark reduced concurrent requests from 320 to 120 for 20 mock clients. Live and browser checks passed. Both type checks, security, lint, build, 779 app and 23 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-1409-mining-quality-report
 
 Released e034264ff980c004db4ae591ec09f64bd70bae39 on cloudflare-live at https://evermind.pages.dev. Open Check quality on a Mining job to inspect processed text coverage and locate gaps and repeats. No model calls or writes. WebKit fixture tested at 320, 390 and 1366px.

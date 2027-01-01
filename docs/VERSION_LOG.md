@@ -299,3 +299,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Owner-scoped Mining text coverage and duplicate report
 - Text coverage only. No source truth verification.
+
+## v-20270101-1417-mining-dashboard-alerts
+
+- UTC 2027-01-01T14:19:04.573Z
+- Commit e119a31b6378c4da0fd6ccd49bd4311befc4fa1c
+- Deployment https://evermind.pages.dev
+- Mining dashboard, grouped alerts, concurrent polling and retry safeguards
+- Loopback simulation only. No production load test.
