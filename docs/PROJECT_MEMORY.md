@@ -1,5 +1,11 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-0732-connector-marketplace
+
+Released 9099f8826f83475916c0373ef84820218d652fbb on cloudflare-live at https://evermind.pages.dev. Connector marketplace groups 29 listings over 14 transport presets. Saved connections remain separate. Vendor OAuth is still external. Local WebKit desktop and phone fixtures checked search, filtering, dialog dismissal, no writes, icons and layout.
+
+Both type checks, security scan, build, logic lint, 749 app and 21 script tests passed (9 skipped). Live and browser passed.
+
 ## 2027-01-01 · v-20270101-0720-council-workspace-ui
 
 Released 5a87010b3cec7a4f2ded8d0f2ab571452d088279 on cloudflare-live at https://evermind.pages.dev. Shared desktop Council navigation, compact workspace bars and desktop Create progress panel. Mobile retains the dock outside Council and its own Council drawer.

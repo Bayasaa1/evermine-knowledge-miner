@@ -231,3 +231,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Shared collapsible Council rail, consistent workspace headers and Create progress panel
 - WebKit fixtures verified route transitions and Council drawer. Live and browser passed.
+
+## v-20270101-0732-connector-marketplace
+
+- UTC 2027-01-01T07:33:58.222Z
+- Commit 9099f8826f83475916c0373ef84820218d652fbb
+- Deployment https://evermind.pages.dev
+- Separate marketplace and installed views, 29 app and transport entries in six categories
+- Search by task or name and open a preset dialog. External servers still required.
