@@ -762,7 +762,7 @@ function HomeFeed() {
   };
 
   return (
-    <div className="dark bg-black text-white">
+    <div className="dark flex h-dvh flex-col overflow-hidden bg-black text-white">
       {/* No app label over the video — the feed stays clean. */}
       {showInterests && (
         <Suspense fallback={null}><InterestOnboardingModal
@@ -774,7 +774,45 @@ function HomeFeed() {
         /></Suspense>
       )}
 
-      <Viewport ref={viewport} style={{overflowAnchor:"none"}} onScroll={({currentTarget:el})=>{
+      {team.length > 0 && !talk && !linkedMind && !sharing && (
+        <div
+          role="region"
+          aria-label={c.teamTrayLabel}
+          style={{ paddingTop: "max(0.375rem, env(safe-area-inset-top, 0px))" }}
+          className="z-40 flex w-full shrink-0 items-center justify-between gap-1.5 border-b border-white/15 bg-zinc-950/95 px-2.5 pb-1.5 text-white backdrop-blur-md lg:fixed lg:left-1/2 lg:top-3.5 lg:w-auto lg:max-w-[calc(100vw-28rem)] lg:-translate-x-1/2 lg:rounded-full lg:border lg:px-2 lg:py-1 lg:pt-1 lg:shadow-2xl"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+            {team.map((member) => (
+              <span
+                key={member.mindId}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 py-0.5 pl-2 pr-1 text-[11px] font-medium"
+              >
+                <span className="max-w-[92px] truncate">{member.name}</span>
+                <button
+                  type="button"
+                  aria-label={member.name}
+                  onClick={() => setTeam((prev) => prev.filter((m) => m.mindId !== member.mindId))}
+                  className="grid size-6 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={startTeam}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[oklch(0.87_0.12_192)] px-3 text-xs font-semibold text-zinc-950 hover:brightness-110"
+          >
+            <Users className="size-3.5" />
+            <span>
+              {c.teamStart} ({team.length})
+            </span>
+          </button>
+        </div>
+      )}
+
+      <Viewport ref={viewport} style={{overflowAnchor:"none",height:"100%",flex:"1 1 0%",minHeight:0}} onScroll={({currentTarget:el})=>{
         if(el.clientHeight)setActive(feedWindow(items.length,Math.round(el.scrollTop/el.clientHeight)).active);
       }}>
         {items.length === 0 && (
@@ -845,44 +883,6 @@ function HomeFeed() {
         })}
         {end<items.length && <div aria-hidden style={{height:(items.length-end)*100+"%"}} />}
       </Viewport>
-
-      {team.length > 0 && !talk && !linkedMind && !sharing && (
-        <div
-          role="region"
-          aria-label={c.teamTrayLabel}
-          style={{ top: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}
-          className="fixed left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/20 bg-zinc-950/90 px-2 py-1 text-white shadow-2xl backdrop-blur-md lg:top-3.5"
-        >
-          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
-            {team.map((member) => (
-              <span
-                key={member.mindId}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 py-0.5 pl-2 pr-1 text-[11px] font-medium"
-              >
-                <span className="max-w-[92px] truncate">{member.name}</span>
-                <button
-                  type="button"
-                  aria-label={member.name}
-                  onClick={() => setTeam((prev) => prev.filter((m) => m.mindId !== member.mindId))}
-                  className="grid size-6 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={startTeam}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[oklch(0.87_0.12_192)] px-3 text-xs font-semibold text-zinc-950 hover:brightness-110"
-          >
-            <Users className="size-3.5" />
-            <span>
-              {c.teamStart} ({team.length})
-            </span>
-          </button>
-        </div>
-      )}
 
       {sharing && <Suspense fallback={null}><ShareSheet
         open={!!sharing}

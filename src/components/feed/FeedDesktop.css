@@ -105,11 +105,11 @@
   font-weight: 650;
 }
 .desk-panel > .desk-action:hover { filter: brightness(1.1); }
-.desk-social { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.25rem; margin-top: 0.875rem; }
+.desk-social { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.125rem; margin-top: 0.875rem; }
 .desk-social .desk-action {
   width: 100%;
   height: auto;
-  padding: 0.625rem 0.125rem;
+  padding: 0.625rem 0;
   flex-direction: column;
   gap: 0.5rem;
   font-size: 0.75rem;
@@ -117,7 +117,7 @@
   line-height: 1.25;
   color: var(--color-feed-muted);
 }
-.desk-social .desk-action span { white-space: normal; overflow-wrap: anywhere; line-height: inherit; }
+.desk-social .desk-action span { white-space: normal; overflow-wrap: break-word; line-height: inherit; }
 .desk-card .desk-action svg { width: 20px; height: 20px; }
 .desk-heading button:enabled:hover, .desk-social .desk-action:hover, .desk-transport button:hover,
 .desk-transport [data-player-controls] button:hover, .desk-queue button:hover { background: var(--desk-hover); color: white; }
