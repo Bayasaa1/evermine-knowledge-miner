@@ -1,5 +1,12 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-0654-quick-create
+
+Released f246110ad3dbdec7d51f32b5100109e75df9fa3b to https://evermind.pages.dev on cloudflare-live. Create combines one YouTube video, upload, recording and progress. The default uses My Studio or the sole persona and a private Create · Drafts project. Advanced settings expose destination overrides and the original studio. Existing /mining links redirect to /creator#progress. Native media extraction needs the tab open.
+
+Both type checks, security scan, logic lint, build, 746 app tests and 21 script tests passed. Live and browser checks passed using WebKit and Chromium. Deployed Create was checked at 1440px and 390px with intercepted requests and synthetic accounts. No live private writes or paid generation were tested.
+
+
 ## 2026-12-31 · v-20261231-0829-desktop-workspaces
 
 Released 85ec95c88b636f0a951464f477d5f12c023b3b3e to https://evermind.pages.dev on cloudflare-live.
