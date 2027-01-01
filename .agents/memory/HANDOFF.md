@@ -371,3 +371,10 @@ Locked Council Room strictly to verified `bayasaa61@gmail.com` (UI + API 403 + `
 ## 2026-12-22 — Council AI API Audit (`@claude` & `@nvidia`)
 
 Unified Anthropic adapters on `2026-10-21` + `claude-sonnet-4-6`, switched Council secret lookups to `runtimeValue()` (`BYOK -> Pages runtime env -> process.env`) for both `ANTHROPIC_API_KEY` and `NVIDIA_API_KEY`, added `NVIDIA_MODEL` support, strict message alternation, timeouts, no-retry on `400`/`401`/`403`/`404`, and sanitized error types. Tag `v-20261222-0641-council-api-claude-nvidia` (`2e18c1bd`) live-verified on `https://evermind.pages.dev`.
+
+## 2027-01-01 — Phase 1 Batch 1 (`114502a9`)
+
+- Shipped `v-20270101-0817-phase1-reels-team-fixes` (`7fb95d0a`) + `v-20270101-0822-phase1-team-tray-mobile-fix` (`114502a9bb34c579c20bdbb6826cb069059707c3`) live on `https://evermind.pages.dev`.
+- Reels `Add to Team` (`src/lib/team-tray.ts`, max 3 Minds) + `TalkToMindModal` button -> `/chats/assistant?mindId=` / `?mindIds=`. Mobile `/` dock clearance `10.02px` (`390x844`, `375x667`), mobile Team tray docked above `<Viewport>` (`0px` overlap with `"For you"` / `Prev` / `Next`), `#project` ellipsis fixed, `1280x800` `"Comment"` single-line fixed, `/settings?panel=connectors` 0 401 toast + `Admin only` notice, `ai-council.ts` `Cloudflare Pages Secrets` copy updated.
+- Verification: `tsc` 0, `lint:logic` 0 errors / 113 warnings, `security:scan` 0 critical / 0 warnings, `bun test src/` 756 pass / 8 skip / 0 fail, `build` 1.21s, live browser unauthenticated 0 overflow / 0 console errors across `1440x900`, `1280x800`, `390x844`, `375x667`.
+- Next (Batch 2): apply `0085_council_bridge_heartbeat.sql`, clean founder `user_ai_keys` `nvidia` model row (`nemotron-3.5-super-vl-120b-a12b`), fix narrow `FeedDesktop` YouTube `<iframe>` visual stacking over header (`y=54`), and run signed-in Demo flow on Josh Tried Coding (`71620b5a-...`, 1,082 vaults).

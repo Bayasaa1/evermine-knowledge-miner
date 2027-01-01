@@ -239,3 +239,23 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Separate marketplace and installed views, 29 app and transport entries in six categories
 - Search by task or name and open a preset dialog. External servers still required.
+
+## v-20270101-0817-phase1-reels-team-fixes
+
+- UTC 2027-01-01T08:17:00Z
+- Commit 7fb95d0a6e4e89fb17c0352f47b584207cc6c933
+- Deployment https://evermind.pages.dev
+- Reels `Add to Team` (`team-tray.ts`, max 3 Minds) -> `/chats/assistant?mindId=` / `?mindIds=`, `TalkToMindModal` handoff button
+- Mobile `/` dock clearance (`10.02px` above dock on `390x844` & `375x667`), Safari-compatible `@media (max-width: ...)`, `#project` ellipsis fix
+- Unauthenticated `/settings?panel=connectors` no longer fires `/api/connectors` 401 toast; added `Admin only` notice and inline sign-in prompt
+- Updated `claudeSecretNeeded` / `formatMissingKeyMessage` across EN/MN/KO to `Cloudflare Pages Secrets`
+- Gates: `tsc` 0 errors, `lint:logic` 0 errors / 113 warnings, `security:scan` 0 critical / 0 warnings (1030 files, 25 API routes), `bun test src/` 756 pass / 8 skip / 0 fail, `build` 1.20s (Pages preset)
+
+## v-20270101-0822-phase1-team-tray-mobile-fix
+
+- UTC 2027-01-01T08:23:36Z
+- Commit 114502a9bb34c579c20bdbb6826cb069059707c3
+- Deployment https://evermind.pages.dev
+- Docked mobile Reels Team tray as a non-overlapping `shrink-0` bar above `<Viewport>` (`0px` overlap with `"For you"` / `Previous` / `Next`); desktop stays floating pill centered in header bar
+- Fixed `1280x800` `"Comment"` label single-line wrap (`FeedDesktop.css`)
+- Live unauthenticated browser verification passed `0px` horizontal overflow and `0` console errors across `1440x900`, `1280x800`, `390x844`, `375x667`. Known follow-up for Batch 2: YouTube `<iframe>` compositing/bounds on narrow `FeedDesktop` fallback visually encroaches on mobile header below `y=54`.
