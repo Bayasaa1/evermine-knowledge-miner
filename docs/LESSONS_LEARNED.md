@@ -180,3 +180,9 @@ Grouping unrelated services in one technical preset obscured which tools a user 
 - Always gate mount-time private API reads (`GET /api/connectors`) behind `useAuth()` (`!authLoading && isAuthenticated`) so unauthenticated marketplace visitors never trigger 401 error toasts that occlude headers.
 ### Drive consent
 Browser autofill mistook the generic connector URL and secret for sign-in fields. Both Drive entry points now use a separate PKCE exchange and a same-owner check, followed by a Drive API probe. Never request a Google password or authenticator code in the app. Reject redirects manually on Workers and keep provider tokens out of URLs, browser storage and diagnostics.
+
+### Mining completion checks and claimed jobs
+
+A source can have hundreds of partial checkpoints. In a read-only plan the combined project/persona predicate chose a bitmap scan over unrelated checkpoints. Fetch IDs by owner, kind and URL first. Verify final results in small ID groups and enforce project, persona, kind and URL before linking. A sampled 12-ID SQL plan used the source index and primary key in 71.781 ms. This is a single measurement, not end-to-end latency.
+
+Both runners check for completion after claiming. An inconclusive check must stop execution before model calls. A conditional update on owner, ID, status and lease timestamp schedules a five-minute delay while retaining progress and attempt counts. If writes fail, stale lease recovery still applies. Display enrichment gets four seconds and falls back to persisted queue entries. Regression tests reproduce the timeout and polling failures, cover a 211-row history and simulate isolated owners. No production jobs were restarted during testing.
