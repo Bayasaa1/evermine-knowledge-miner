@@ -19,8 +19,6 @@ import {
   Menu,
   MessageCircle,
   MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   Play,
   Plug,
   Plus,
@@ -184,7 +182,6 @@ function AiCouncilPage() {
   const [left, setLeft] = useState(true);
   const [right, setRight] = useState(true);
   const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
-  const [navCollapsed, setNavCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [rightTab, setRightTab] = useState<RightPanelTab>("tasks");
@@ -941,37 +938,6 @@ function AiCouncilPage() {
         }
       }}
     >
-      <aside
-        aria-label="Workspace navigation"
-        className={`hidden shrink-0 flex-col justify-between border-r border-border bg-card/60 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] transition-[width] duration-150 lg:flex ${navCollapsed ? "w-[64px]" : "w-[216px]"}`}
-      >
-        <div className="space-y-3">
-          <div
-            className={`flex items-center px-1 ${navCollapsed ? "justify-center" : "justify-between"}`}
-          >
-            {!navCollapsed && (
-              <Link to="/" className="truncate px-1.5 text-sm font-bold tracking-tight text-foreground">
-                Evermind
-              </Link>
-            )}
-            <button
-              type="button"
-              aria-label={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-              title={navCollapsed ? "Expand navigation" : "Collapse navigation"}
-              onClick={() => setNavCollapsed((c) => !c)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              {navCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-          {renderNavLinks(navCollapsed)}
-        </div>
-        {renderProfileFooter(navCollapsed)}
-      </aside>
       {mobileNavOpen && (
         <>
           <button
@@ -1204,7 +1170,7 @@ function AiCouncilPage() {
         </p>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="shrink-0 border-b border-border bg-background/95 px-3 pb-2 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur sm:px-5">
+        <header className="workspace-bar shrink-0 border-b border-border bg-background/95 px-3 pb-2 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur sm:px-5">
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">

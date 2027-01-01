@@ -1842,11 +1842,11 @@ function Index() {
       {/* Main workspace */}
       <main className="min-h-screen min-w-0 pb-36">
         {/* Header */}
-        <header className="sticky top-0 z-30 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5 lg:px-8 xl:px-10">
+        <header className="workspace-bar sticky top-0 z-30 border-b border-border bg-background/80 px-4 py-4 backdrop-blur-md sm:px-6 sm:py-5 lg:px-8 xl:px-10">
           <div className="flex min-w-0 items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t.dashboard}</h2>
-              <p className="truncate text-sm text-muted-foreground">{t.tagline}</p>
+              <p className="truncate text-xs text-muted-foreground">{t.tagline}</p>
             </div>
             <div className="flex shrink-0 items-center">
               <AccountMenu compact />
@@ -1855,11 +1855,11 @@ function Index() {
         </header>
 
         {view === "guided" ? (
-          <div className="p-4 sm:p-6 lg:p-8 xl:p-10">
+          <div className="p-3 sm:p-5">
             <GuidedStudio lang={lang} creatorEmail={ownership.creatorEmail} />
           </div>
         ) : (
-        <div className="min-w-0 space-y-6 p-4 sm:p-6 lg:p-8 xl:p-10">
+        <div className="min-w-0 space-y-6 p-3 sm:p-5">
 
           {/* Status banner */}
           <div className="flex min-w-0 items-center gap-4 rounded-[12px] border border-border bg-card px-4 py-4 sm:px-5">

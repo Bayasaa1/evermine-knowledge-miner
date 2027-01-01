@@ -94,7 +94,7 @@ function ProfilePage() {
 
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <header className="workspace-page sticky top-0 z-20 grid lg:py-4 grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-2 items-center bg-background/95 px-2 py-1.5 backdrop-blur">
+      <header className="workspace-bar workspace-page sticky top-0 z-20 grid lg:py-4 grid-cols-[auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-2 items-center bg-background/95 px-2 py-1.5 backdrop-blur">
         <Link to="/creator" aria-label={t.create} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Plus className="size-6" /></Link>
         <h1 className="truncate text-center text-base font-semibold lg:text-left lg:text-xl lg:order-first lg:mr-auto">{publicHandle ? `@${publicHandle}` : ownerName}</h1>
         <Link to="/settings" aria-label={t.menu} className="flex size-11 items-center justify-center rounded-full hover:bg-muted"><Menu className="size-6" /></Link>

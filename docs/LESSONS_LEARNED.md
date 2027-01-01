@@ -159,3 +159,6 @@ Splitting upload, YouTube and queue status across entry points forced repeated s
 - Keep read receipts separate from membership refreshes. Subscribe to message inserts without querying every member and Mind again.
 - App-wide progress observers share an owner-scoped progress cache. Reserve source reconciliation for queue views and the server's pre-model claim check. Scope Studio source reads by kind before transferring payloads.
 - Anonymous health concurrency measures reachability only. Benchmark authenticated workflows in staging before setting a capacity target.
+
+### Route consistency
+Council and the main outlet had separate desktop rails with different width rules. Keep collapse state above the route outlet. Check both QuickStudio and advanced Studio when changing Create, since the default route returns before the advanced header.

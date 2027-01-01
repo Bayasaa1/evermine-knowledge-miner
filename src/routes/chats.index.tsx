@@ -542,9 +542,9 @@ function ChatsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background pt-[calc(env(safe-area-inset-top)+12px)] text-foreground">
+    <main className="min-h-screen bg-background text-foreground">
       <div className="workspace-page mx-auto max-w-xl">
-        <header className="flex items-center justify-between px-4 py-2 lg:mb-5 lg:justify-start lg:gap-3 lg:border-b lg:border-border lg:px-0 lg:pb-5">
+        <header className="workspace-bar mb-3 lg:-mx-5 flex items-center justify-between px-4 py-2 lg:mb-5 lg:justify-start lg:gap-3 lg:border-b lg:border-border lg:px-0 lg:pb-5">
           <button
             type="button"
             onClick={() => {

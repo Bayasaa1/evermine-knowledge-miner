@@ -773,8 +773,8 @@ function RoomPage() {
   );
 
   return (
-    <main className="flex h-screen supports-[height:100dvh]:h-[100dvh] min-w-0 flex-col pb-[72px] lg:pb-0 lg:mx-auto lg:max-w-[88rem] lg:border-x lg:border-border bg-background text-foreground">
-      <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
+    <main className="flex h-screen supports-[height:100dvh]:h-[100dvh] min-w-0 flex-col pb-[72px] lg:pb-0  bg-background text-foreground">
+      <header className="workspace-bar flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link
           to="/chats"
           aria-label={lang === "mn" ? "Буцах" : lang === "ko" ? "뒤로" : "Back"}

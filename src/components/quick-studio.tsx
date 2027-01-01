@@ -50,48 +50,54 @@ export function QuickStudio({
     lang,
   );
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pb-36 pt-[max(2rem,env(safe-area-inset-top))] sm:pt-16">
-      <header className="mb-6 flex items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">{t.title}</h1>
+    <main className="min-h-screen min-w-0 bg-background text-foreground">
+      <header className="workspace-bar flex items-center justify-between gap-3">
+        <h1 className="text-base font-semibold">{t.title}</h1>
         <Link
           to="/vaults"
-          className="text-sm font-medium text-muted-foreground hover:text-foreground"
+          className="inline-flex min-h-11 items-center rounded-xl border border-border px-3 text-sm font-medium hover:bg-muted"
         >
           {t.library}
         </Link>
       </header>
-      {loading ? (
-        <div className="h-48 animate-pulse rounded-xl bg-muted" />
-      ) : userId ? (
-        <>
-          <p className="mb-5 text-sm text-muted-foreground">{t.hint}</p>
-          <ContentCreateWizard
-            key={userId}
-            lang={lang}
-            onCreated={() => setOpen(true)}
-            advancedLabel={t.advanced}
-            onAdvanced={onAdvanced}
-          />
-          <details
-            id="progress"
-            open={open}
-            onToggle={(e) => setOpen(e.currentTarget.open)}
-            className="group rounded-xl border border-border"
-          >
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium">
-              {t.queue}
-              <ChevronDown size={16} className="group-open:rotate-180" />
-            </summary>
-            {open && (
-              <div className="min-w-0 px-3 pb-4">
-                <MiningMonitor lang={lang} />
-              </div>
-            )}
-          </details>
-        </>
-      ) : (
-        <SignInPrompt next="/creator" message={t.sign} />
-      )}
+      <div className="mx-auto min-w-0 max-w-2xl px-3 pb-36 pt-5 sm:px-5 lg:max-w-none lg:p-0">
+        {loading ? (
+          <div className="h-48 animate-pulse rounded-xl bg-muted" />
+        ) : userId ? (
+          <div className="lg:grid lg:min-h-[calc(100vh-64px)] lg:grid-cols-[minmax(0,1fr)_minmax(320px,32%)]">
+            <section className="mx-auto w-full min-w-0 max-w-3xl lg:p-5">
+              <p className="mb-5 text-sm text-muted-foreground">{t.hint}</p>
+              <ContentCreateWizard
+                key={userId}
+                lang={lang}
+                onCreated={() => setOpen(true)}
+                advancedLabel={t.advanced}
+                onAdvanced={onAdvanced}
+              />
+            </section>
+            <aside className="min-w-0 lg:border-l lg:border-border lg:bg-muted lg:p-3">
+              <details
+                id="progress"
+                open={open}
+                onToggle={(e) => setOpen(e.currentTarget.open)}
+                className="group rounded-xl border border-border bg-card"
+              >
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium">
+                  {t.queue}
+                  <ChevronDown size={16} className="group-open:rotate-180" />
+                </summary>
+                {open && (
+                  <div className="min-w-0 px-3 pb-4">
+                    <MiningMonitor lang={lang} />
+                  </div>
+                )}
+              </details>
+            </aside>
+          </div>
+        ) : (
+          <SignInPrompt next="/creator" message={t.sign} />
+        )}
+      </div>
     </main>
   );
 }

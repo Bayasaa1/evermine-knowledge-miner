@@ -125,7 +125,7 @@ function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <header className="workspace-page sticky top-0 z-20 flex items-center lg:gap-4 lg:py-6 gap-2 bg-background/95 px-2 py-2 backdrop-blur">
+      <header className="workspace-bar mb-4 workspace-page sticky top-0 z-20 flex items-center lg:gap-4 lg:py-6 gap-2 bg-background/95 px-2 py-2 backdrop-blur">
         <button type="button" onClick={back} aria-label={t.back} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-muted"><ArrowLeft className="size-5" /></button>
         <h1 className="min-w-0 workspace-heading truncate text-base font-semibold">{panelTitle}</h1>
       </header>

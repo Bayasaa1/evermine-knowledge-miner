@@ -250,9 +250,9 @@ function AssistantHubPage() {
   }
 
   return (
-    <main className="assistant-workspace mx-auto flex h-[100dvh] max-w-2xl flex-col bg-background text-foreground">
+    <main className="assistant-workspace mx-auto flex h-screen supports-[height:100dvh]:h-[100dvh] min-h-0 min-w-0 max-w-2xl flex-col bg-background text-foreground">
       {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2.5 pt-[calc(env(safe-area-inset-top)+10px)]">
+      <header className="workspace-bar flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 pb-2.5 pt-[calc(env(safe-area-inset-top)+10px)]">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             to="/chats"

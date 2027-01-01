@@ -58,13 +58,13 @@ function VaultsPage() {
   const [persona, setPersona] = useState<VaultPersonaSelection>(null);
   return (
     <div className="min-h-screen bg-background pb-28 text-foreground">
-      <div className="workspace-page mx-auto max-w-4xl px-4 py-8">
-        <div className="lg:mb-7 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-5">
+      <div className="workspace-page mx-auto max-w-4xl px-4">
+        <div className="workspace-bar -mx-4 mb-4 lg:-mx-5 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-5">
         <h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1>
-        <p className="mb-3 mt-1 text-sm text-muted-foreground lg:mb-0">{c.subtitle}</p>
+        <p className="mb-3 mt-1 text-xs text-muted-foreground lg:mb-0">{c.subtitle}</p>
         <Link
           to="/mining"
-          className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mb-0 lg:min-h-11 lg:self-center lg:text-sm mb-6 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:mb-0 lg:min-h-11 lg:self-center lg:text-sm mb-1 inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
           {c.liveMining}

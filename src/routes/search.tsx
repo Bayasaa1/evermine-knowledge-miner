@@ -172,11 +172,10 @@ function SearchPage() {
   const showLayout = filter === "all" || filter === "videos";
 
   return (
-    <div className="search-page h-dvh overflow-y-auto bg-background px-4 pb-36 pt-6">
+    <div className="search-page h-screen supports-[height:100dvh]:h-[100dvh] overflow-y-auto bg-background px-4 pb-36">
       <div className="workspace-page mx-auto max-w-3xl" data-layout={layout}>
-        <h1 className="text-xl font-semibold text-foreground lg:hidden">{t.title}</h1>
-        <div className="search-tools sticky top-0 z-30 -mx-4 bg-background px-4 pb-3 pt-4">
-          <h1 className="hidden lg:block">{t.title}</h1>
+        <div className="workspace-bar search-tools sticky top-0 z-30 -mx-4 lg:-mx-5 bg-background px-4 pb-3 pt-4">
+          <h1 className="mb-2 lg:mb-0">{t.title}</h1>
           <form onSubmit={(event) => { event.preventDefault(); remember(q); }} className="flex items-center gap-2 rounded-full border border-border bg-card py-2 pl-4 pr-2">
             <SearchIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
             <input value={q} onChange={(event) => setQ(event.target.value)} onBlur={() => remember(q)}

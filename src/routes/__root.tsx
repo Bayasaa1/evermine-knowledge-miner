@@ -19,7 +19,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { CheckoutHost } from "@/components/subscription-panel";
 import { ChatHeads } from "@/components/chat-heads";
 import { DiagnosticChatHost } from "@/components/diagnostic-chat-host";
-import { BottomNav } from "@/components/bottom-nav";
+import { WorkspaceNavigation } from "@/components/bottom-nav";
 import { setChromeVisible } from "@/hooks/use-chrome-visible";
 import { THEME_BOOT_SCRIPT } from "@/hooks/use-theme";
 import { supabase } from "@/integrations/supabase/client";
@@ -197,6 +197,7 @@ function RootComponent() {
   const isFullScreenCouncil = pathname === "/chats/council" || pathname === "/chats/council/";
   const shellHeight = isFullScreenCouncil ? "h-screen supports-[height:100dvh]:h-[100dvh]" : pathname === "/" ? "h-dvh" : "min-h-screen";
   const showNav = !pathname.startsWith("/auth") && !pathname.startsWith("/api") && !isFullScreenCouncil;
+  const [compactRail, setCompactRail] = useState(false);
   const [imageAccount, setImageAccount] = useState<{ userId: string | null; ready: boolean }>({ userId: null, ready: false });
 
   // Global error interception feeding the System Diagnostic Assistant widget.
@@ -265,10 +266,12 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ImageAccountContext.Provider value={imageAccount}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <div className={`${shellHeight} w-full ${showNav ? "workspace-content lg:pl-[var(--workspace-rail)]" : ""}`}>
+        <div
+          style={{ "--workspace-rail": compactRail ? "64px" : "216px" } as React.CSSProperties}
+          className={`${shellHeight} w-full ${showNav || isFullScreenCouncil ? "workspace-content lg:pl-[var(--workspace-rail)]" : ""}`}>
           <Outlet />
         </div>
-        {showNav && <BottomNav lang={lang} />}
+        {(showNav || isFullScreenCouncil) && <WorkspaceNavigation lang={lang} council={isFullScreenCouncil} compact={compactRail} onToggle={() => setCompactRail((v) => !v)} />}
         <DiagnosticChatHost />
         <CheckoutHost />
         {!isFullScreenCouncil && <ChatHeads />}
