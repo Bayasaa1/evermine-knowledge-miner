@@ -275,3 +275,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Indexed mining completion checks and lease recovery
 - No job restart. Scheduler and real throughput require separate validation.
+
+## v-20270101-1356-mining-workspace-clock
+
+- UTC 2027-01-01T13:57:15.512Z
+- Commit e53d325edc3b11a3e457873b3ebeaa852b895c6b
+- Deployment https://evermind.pages.dev
+- Workspace mining driver and scheduled Worker source
+- No job restart. Scheduler and real throughput require separate validation.

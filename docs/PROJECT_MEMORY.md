@@ -1,5 +1,11 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-1356-mining-workspace-clock
+
+Released e53d325edc3b11a3e457873b3ebeaa852b895c6b on cloudflare-live at https://evermind.pages.dev. The workspace driver remains mounted when the pill is hidden. Cloudflare scheduled Worker dry-run passed. No Worker deployment or secret installation. Check for external clocks before activation.
+
+Two scheduler tests failed before implementation and passed afterwards. Live and browser checks passed. Both type checks, security, lint, build, 764 app and 23 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-1350-mining-lookup-recovery
 
 Released a64aa63a6bf9b866929d5460735f6afbfe2a0db5 on cloudflare-live at https://evermind.pages.dev. Mining looks up owner and source IDs before small batch verification. Failed checks conditionally release the lease with a five-minute delay. Keep historical jobs and API keys untouched. Scheduler and actual throughput remain unverified.
