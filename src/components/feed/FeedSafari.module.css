@@ -273,6 +273,9 @@
 .rail [data-action="like"][aria-pressed="true"] svg {
   fill: currentColor;
 }
+.rail [data-action="team"][aria-pressed="true"] {
+  color: oklch(0.87 0.12 192);
+}
 .rail [data-action="captions"][aria-pressed="false"] {
   opacity: 0.55;
 }

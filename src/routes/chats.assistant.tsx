@@ -33,17 +33,23 @@ import {
   type AssistantMindItem,
   type AssistantProviderChoice,
 } from "@/lib/assistant-hub";
+import { parseAssistantMindSearch } from "@/lib/team-tray";
 import { AI_COUNCIL_COPY, isCouncilFounderUser } from "@/lib/ai-council";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { Cpu, Users } from "lucide-react";
 
 export const Route = createFileRoute("/chats/assistant")({
-  validateSearch: (search: Record<string, unknown>): { prompt?: string; mindId?: string } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { prompt?: string; mindId?: string; mindIds?: string } => ({
     ...(typeof search["prompt"] === "string" && search["prompt"].trim()
       ? { prompt: search["prompt"] }
       : {}),
     ...(typeof search["mindId"] === "string" && search["mindId"].trim()
       ? { mindId: search["mindId"] }
+      : {}),
+    ...(typeof search["mindIds"] === "string" && search["mindIds"].trim()
+      ? { mindIds: search["mindIds"] }
       : {}),
   }),
   head: () => ({
@@ -126,19 +132,39 @@ function AssistantHubPage() {
   useEffect(() => {
     if (appliedHandoffRef.current) return;
     const prefill = searchParams.prompt?.trim();
-    const targetMind = searchParams.mindId?.trim();
-    if (!prefill && !targetMind) return;
+    const requestedMindIds = parseAssistantMindSearch(searchParams, MAX_ASSISTANT_MINDS);
+    if (!prefill && requestedMindIds.length === 0) return;
     if (prefill && !input) {
       setInput(prefill);
       setMode("chat");
     }
-    if (targetMind && availableMinds.some((m) => m.mindId === targetMind)) {
-      setSelectedMindIds((prev) => (prev.includes(targetMind) ? prev : [targetMind, ...prev].slice(0, MAX_ASSISTANT_MINDS)));
-    }
-    if (prefill || availableMinds.length > 0) {
+    if (requestedMindIds.length > 0 && !loading) {
+      const availableSet = new Set(availableMinds.map((m) => m.mindId));
+      const matched = requestedMindIds.filter((id) => availableSet.has(id));
+      const missingCount = requestedMindIds.length - matched.length;
+      if (matched.length > 0) {
+        setSelectedMindIds((prev) => {
+          const merged = [...prev];
+          for (const id of matched) {
+            if (!merged.includes(id) && merged.length < MAX_ASSISTANT_MINDS) merged.push(id);
+          }
+          return merged;
+        });
+      }
+      if (missingCount > 0) {
+        toast.info(
+          lang === "mn"
+            ? "Зарим нийтийн Mind-ийг одоогоор зөвхөн эзэмшигч нь Туслах руу холбох боломжтой."
+            : lang === "ko"
+              ? "일부 공개 마인드는 현재 소유자만 어시스턴트에 연결할 수 있습니다."
+              : "Some public Minds can currently be attached in Assistant by their owner only.",
+        );
+      }
+      appliedHandoffRef.current = true;
+    } else if (prefill && requestedMindIds.length === 0) {
       appliedHandoffRef.current = true;
     }
-  }, [searchParams.prompt, searchParams.mindId, availableMinds, input]);
+  }, [searchParams, availableMinds, input, loading, lang]);
 
   useEffect(() => {
     if (mode === "chat") {

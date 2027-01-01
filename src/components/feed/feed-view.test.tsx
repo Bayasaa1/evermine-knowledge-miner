@@ -136,3 +136,21 @@ test("desktop focus mode keeps the same media and captions with inactive control
   assert.match(html, /<video\b/);
   assert.match(html, /Caption<\/p>/);
 });
+
+test("Safari, Android and Desktop render the Add to Team action cleanly", () => {
+  const teamProps: FeedViewProps = {
+    ...props,
+    actions: [
+      { id: "team", icon: MessageSquare, name: "Add to Team", label: "Team", pressed: true },
+    ],
+  };
+  for (const Card of [FeedSafari, FeedAndroid, FeedDesktop] as const) {
+    const html = renderToStaticMarkup(<Card {...teamProps} />);
+    assert.match(html, /data-action="team"/);
+    assert.match(html, /aria-label="Add to Team"/);
+    assert.match(html, /aria-pressed="true"/);
+  }
+  const css = readFileSync(new URL("./FeedDesktop.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /@media\s*\(\s*width\s*</);
+  assert.match(css, /env\(safe-area-inset-bottom/);
+});

@@ -7,7 +7,7 @@ import type { BookmarkItem } from "@/components/social/social-bookmarks";
 export type FeedAction =
   | { id: "save"; item: BookmarkItem }
   | {
-      id: "mute" | "captions" | "like" | "comment" | "chat" | "share" | "robot";
+      id: "mute" | "captions" | "like" | "comment" | "chat" | "team" | "share" | "robot";
       icon: LucideIcon;
       name: string;
       label?: string;

@@ -96,7 +96,7 @@ export function formatProviderKeyLabel(provider: CouncilProviderKey): string {
 
 export function formatMissingKeyMessage(member: CouncilMemberDef): string {
   if (member.id === "claude") {
-    return "Claude API key needed in Supabase Secrets or run via Local Bridge.";
+    return "Claude API key needed in Cloudflare Pages Secrets or run via Local Bridge.";
   }
   if (member.id === "nvidia") {
     return "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys.";
@@ -601,7 +601,7 @@ export const AI_COUNCIL_COPY = {
       critic: "Critic",
       builder: "Builder",
     },
-    claudeSecretNeeded: "Claude API key needed in Supabase Secrets or run via Local Bridge",
+    claudeSecretNeeded: "Claude API key needed in Cloudflare Pages Secrets or run via Local Bridge",
     nvidiaSecretNeeded: "NVIDIA_API_KEY needed in Cloudflare Pages Secrets or BYOK API Keys",
     antigravityDirect: "Direct model",
     antigravityBridge: "Local Bridge",
@@ -708,7 +708,7 @@ export const AI_COUNCIL_COPY = {
       builder: "Гүйцэтгэгч",
     },
     claudeSecretNeeded:
-      "Claude-ийн API түлхүүрийг Supabase Secrets-д нэмэх эсвэл Local Bridge ашиглана уу",
+      "Claude-ийн API түлхүүрийг Cloudflare Pages Secrets-д нэмэх эсвэл Local Bridge ашиглана уу",
     nvidiaSecretNeeded: "NVIDIA_API_KEY-г Cloudflare Pages Secrets эсвэл BYOK API Keys-д нэмнэ үү",
     antigravityDirect: "Шууд загвар",
     antigravityBridge: "Local Bridge",
@@ -813,7 +813,7 @@ export const AI_COUNCIL_COPY = {
       critic: "비평가",
       builder: "빌더",
     },
-    claudeSecretNeeded: "Supabase Secrets에 Claude API 키를 추가하거나 Local Bridge를 사용하세요",
+    claudeSecretNeeded: "Cloudflare Pages Secrets에 Claude API 키를 추가하거나 Local Bridge를 사용하세요",
     nvidiaSecretNeeded: "Cloudflare Pages Secrets 또는 BYOK API Keys에 NVIDIA_API_KEY를 추가하세요",
     antigravityDirect: "직접 모델",
     antigravityBridge: "로컬 브리지",

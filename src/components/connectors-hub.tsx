@@ -1,5 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import { ConnectorMarket, AppIcon } from "./connector-market";
 import { catalog } from "@/lib/connectors/catalog";
+import { useAuth } from "@/hooks/use-auth";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -141,6 +143,11 @@ export const CONNECTOR_COPY = {
     retry: "Retry",
     loadFailed: "Could not load connectors.",
     empty: "No external connectors yet. Add an MCP server or Webhook to extend Evermind.",
+    adminOnlyBadge: "Admin only",
+    adminOnlyNotice:
+      "External MCP & webhook connections are currently restricted to administrators. Evermind Vault & Minds (read-only) is available to everyone.",
+    signInTitle: "Sign in to view or manage your saved connectors.",
+    signInCta: "Sign in",
     deleteTitle: "Remove connector?",
     deleteDesc: "This removes the connector and its saved server token.",
     deleteConfirm: "Remove",
@@ -237,6 +244,11 @@ export const CONNECTOR_COPY = {
     loadFailed: "Холбогчдыг ачаалж чадсангүй.",
     empty:
       "Одоогоор гадаад холбогч алга. Evermind-ийг өргөтгөхийн тулд MCP эсвэл Webhook нэмнэ үү.",
+    adminOnlyBadge: "Зөвхөн админ",
+    adminOnlyNotice:
+      "Гадаад MCP ба webhook холболтууд одоогоор зөвхөн админ эрхтэй хэрэглэгчдэд нээлттэй. Evermind Vault & Minds (унших) нь бүгдэд нээлттэй.",
+    signInTitle: "Хадгалсан холбогчдоо харах эсвэл удирдахын тулд нэвтэрнэ үү.",
+    signInCta: "Нэвтэрч орох",
     deleteTitle: "Холбогчийг устгах уу?",
     deleteDesc: "Энэ нь холбогч болон серверт хадгалагдсан токенийг устгана.",
     deleteConfirm: "Устгах",
@@ -331,6 +343,11 @@ export const CONNECTOR_COPY = {
     retry: "다시 시도",
     loadFailed: "커넥터를 불러오지 못했습니다.",
     empty: "연결된 외부 커넥터가 없습니다. MCP 서버나 웹훅을 추가하세요.",
+    adminOnlyBadge: "관리자 전용",
+    adminOnlyNotice:
+      "외부 MCP 및 웹훅 연결은 현재 관리자만 설정할 수 있습니다. Evermind Vault & Minds(읽기 전용)는 모두 이용할 수 있습니다.",
+    signInTitle: "저장된 커넥터를 보거나 관리하려면 로그인하세요.",
+    signInCta: "로그인",
     deleteTitle: "커넥터를 삭제할까요?",
     deleteDesc: "커넥터와 저장된 서버 토큰이 삭제됩니다.",
     deleteConfirm: "삭제",
@@ -532,9 +549,10 @@ function KindIcon({ kind }: { kind: ConnectorKind }) {
 
 export function ConnectorsHub() {
   const { lang } = useLang();
+  const { isAuthenticated, loading: authLoading } = useAuth();
   const t = pickCopy(CONNECTOR_COPY, lang);
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [installed, setInstalled] = useState(false);
   const i = lang === "mn" ? 1 : lang === "ko" ? 2 : 0;
@@ -561,6 +579,12 @@ export function ConnectorsHub() {
   const [deleteTarget, setDeleteTarget] = useState<ConnectorView | null>(null);
 
   const load = useCallback(async () => {
+    if (!isAuthenticated) {
+      setConnectors([]);
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError(null);
     try {
@@ -569,6 +593,16 @@ export function ConnectorsHub() {
         connectors?: ConnectorView[];
         error?: string;
       };
+      if (res.status === 401) {
+        setConnectors([]);
+        setLoadError(null);
+        return;
+      }
+      if (res.status === 403) {
+        setConnectors([]);
+        setLoadError(data.error ?? t.adminOnlyNotice);
+        return;
+      }
       if (!res.ok) throw new Error(data.error ?? t.loadFailed);
       setConnectors(data.connectors ?? []);
     } catch (err) {
@@ -578,11 +612,12 @@ export function ConnectorsHub() {
     } finally {
       setLoading(false);
     }
-  }, [t.loadFailed]);
+  }, [isAuthenticated, t.adminOnlyNotice, t.loadFailed]);
 
   useEffect(() => {
+    if (authLoading) return;
     void load();
-  }, [load]);
+  }, [authLoading, load]);
 
   const startCreate = () => {
     setEditingId(null);
@@ -779,7 +814,13 @@ export function ConnectorsHub() {
   };
 
   return (
-    <div className="mx-auto max-w-[880px] space-y-4 pb-12">
+    <div className="mx-auto max-w-[880px] space-y-4 pb-24">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+        <span className="inline-flex shrink-0 items-center rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+          {t.adminOnlyBadge}
+        </span>
+        <span className="min-w-0 flex-1 text-muted-foreground">{t.adminOnlyNotice}</span>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-full border border-border p-1 text-sm">
           {[
@@ -794,7 +835,7 @@ export function ConnectorsHub() {
               onClick={() => setInstalled(Boolean(n))}
             >
               {label}
-              {n === 1 && !loading && !loadError && " · " + (connectors.length + 1)}
+              {n === 1 && isAuthenticated && !loading && !loadError && " · " + (connectors.length + 1)}
             </button>
           ))}
         </div>
@@ -818,9 +859,12 @@ export function ConnectorsHub() {
           aria-describedby={undefined}
           className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto overscroll-contain rounded-2xl p-5 supports-[height:100dvh]:max-h-[85dvh] [&_input]:min-w-0 [&_select]:min-w-0"
         >
-          <DialogTitle className="flex items-center gap-3 pr-6">
+          <DialogTitle className="flex flex-wrap items-center gap-2.5 pr-6">
             {app && <AppIcon icon={app.icon} />}
-            {editingId ? t.edit : (app?.preset.name ?? t.add)}
+            <span>{editingId ? t.edit : (app?.preset.name ?? t.add)}</span>
+            <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+              {t.adminOnlyBadge}
+            </span>
           </DialogTitle>
           {draft.kind === "mcp_server" && <p className="text-sm text-muted-foreground">{hint}</p>}
           {!app && (
@@ -1004,7 +1048,17 @@ export function ConnectorsHub() {
             </div>
           </div>
 
-          {loading ? (
+          {!authLoading && !isAuthenticated ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-xs">
+              <span className="text-muted-foreground">{t.signInTitle}</span>
+              <Link
+                to="/auth"
+                className="inline-flex min-h-9 items-center rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground"
+              >
+                {t.signInCta}
+              </Link>
+            </div>
+          ) : loading ? (
             <div className="flex items-center justify-center rounded-xl border border-border bg-card py-10 text-xs text-muted-foreground">
               <Loader2 className="mr-2 size-4 animate-spin" />
             </div>

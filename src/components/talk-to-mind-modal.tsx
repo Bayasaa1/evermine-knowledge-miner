@@ -1,7 +1,7 @@
 import { ChatModes } from "@/components/chat/chat-modes";
 import { useEffect, useRef, useState } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
-import { Eraser, FileText, Loader2, Paperclip, Mic, MicOff, Pencil, PhoneOff, Send, Sparkles, Trash2, Video, X, Star, Flag, Play } from "lucide-react";
+import { Eraser, FileText, Loader2, Paperclip, Mic, MicOff, Pencil, PhoneOff, Send, Sparkles, Trash2, Users, Video, X, Star, Flag, Play } from "lucide-react";
 import { toast } from "sonner";
 import { reportMindReply } from "@/lib/viewer-signals.functions";
 import { useServerFn } from "@tanstack/react-start";
@@ -58,10 +58,12 @@ export function TalkToMindModal({
   mindName,
   lang: langProp,
   onReview,
+  onAddToTeam,
   topicId,
   topicTitle,
 }: {
   onReview?: (() => void) | undefined;
+  onAddToTeam?: (() => void) | undefined;
   open: boolean;
   onClose: () => void;
   mindId: string | null;
@@ -500,6 +502,17 @@ export function TalkToMindModal({
             <Eraser className="h-4 w-4" />
             <span className="hidden text-[11px] sm:inline">{newChatLabel}</span>
           </button>
+          {onAddToTeam && (
+            <button
+              type="button"
+              onClick={onAddToTeam}
+              aria-label={lang === "mn" ? "Багт нэмж нээх" : lang === "ko" ? "팀으로 열기" : "Add to Team"}
+              title={lang === "mn" ? "Багт нэмж нээх" : lang === "ko" ? "팀으로 열기" : "Add to Team"}
+              className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Users className="h-4 w-4" />
+            </button>
+          )}
           {onReview && (
             <button type="button" onClick={onReview} aria-label="Reviews" title="Reviews" className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-foreground">
               <Star className="h-4 w-4" />

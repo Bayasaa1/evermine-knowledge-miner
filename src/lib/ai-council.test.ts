@@ -614,7 +614,7 @@ test("generateRoleText does not retry on 400, 401, 403, or 404", async () => {
   }
 });
 
-test("missing-key grammar and Supabase Secrets copy are accurate across locales", () => {
+test("missing-key grammar and Cloudflare Pages Secrets copy are accurate across locales", () => {
   assert.equal(formatProviderKeyLabel("gemini"), "a Gemini");
   assert.equal(formatProviderKeyLabel("anthropic"), "an Anthropic");
   assert.equal(formatProviderKeyLabel("openai"), "an OpenAI");
@@ -622,15 +622,15 @@ test("missing-key grammar and Supabase Secrets copy are accurate across locales"
   assert.match(formatMissingKeyMessage(getCouncilMember("chatgpt")), /Add an OpenAI API key/);
   assert.match(
     formatMissingKeyMessage(getCouncilMember("claude")),
-    /Claude API key needed in Supabase Secrets or run via Local Bridge/,
+    /Claude API key needed in Cloudflare Pages Secrets or run via Local Bridge/,
   );
   assert.equal(
     AI_COUNCIL_COPY.en.claudeSecretNeeded,
-    "Claude API key needed in Supabase Secrets or run via Local Bridge",
+    "Claude API key needed in Cloudflare Pages Secrets or run via Local Bridge",
   );
-  assert.equal(AI_COUNCIL_COPY.en.claudeSecretNeeded.includes("Supabase Secrets"), true);
-  assert.equal(AI_COUNCIL_COPY.mn.claudeSecretNeeded.includes("Supabase Secrets"), true);
-  assert.equal(AI_COUNCIL_COPY.ko.claudeSecretNeeded.includes("Supabase Secrets"), true);
+  assert.equal(AI_COUNCIL_COPY.en.claudeSecretNeeded.includes("Cloudflare Pages Secrets"), true);
+  assert.equal(AI_COUNCIL_COPY.mn.claudeSecretNeeded.includes("Cloudflare Pages Secrets"), true);
+  assert.equal(AI_COUNCIL_COPY.ko.claudeSecretNeeded.includes("Cloudflare Pages Secrets"), true);
 });
 
 test("rankGeminiCouncilModels and pickDefaultCouncilModels upgrade Gemini and Antigravity above flash-lite", () => {

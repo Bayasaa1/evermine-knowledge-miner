@@ -2,6 +2,12 @@ import { useScreenTranslations } from "@/hooks/use-screen-translations";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { feedWindow, preloadFor } from "@/components/feed/window";
 import { usePlayback } from "@/components/feed/use-playback";
+import {
+  MAX_TEAM_TRAY_MINDS,
+  buildAssistantTeamSearch,
+  toggleTeamTrayMember,
+  type TeamTrayMember,
+} from "@/lib/team-tray";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
@@ -13,6 +19,7 @@ import {
   Pause,
   Share2,
   Star,
+  Users,
   Captions,
   Volume2,
   VolumeX,
@@ -344,6 +351,12 @@ const FEED_COPY = {
     emotions: "Emotions",
     signIn: "Sign in to subscribe to this mind.",
     locked: "Subscribe to this mind to unlock this service.",
+    addToTeam: "Add to Team",
+    inTeam: "In Team",
+    teamShort: "Team",
+    teamTrayLabel: "Selected Mind team",
+    teamStart: "Start",
+    teamLimit: `Select up to ${MAX_TEAM_TRAY_MINDS} Minds for a team.`,
   },
   mn: {
     headline: "Evermind — Жинхэнэ оюунтай ярь",
@@ -367,6 +380,12 @@ const FEED_COPY = {
     emotions: "Сэтгэл хөдлөл",
     signIn: "Захиалахын тулд нэвтэрнэ үү.",
     locked: "Энэ үйлчилгээг нээхийн тулд захиална уу.",
+    addToTeam: "Багт нэмэх",
+    inTeam: "Багт орсон",
+    teamShort: "Баг",
+    teamTrayLabel: "Сонгосон Mind баг",
+    teamStart: "Эхлүүлэх",
+    teamLimit: `Багт хамгийн ихдээ ${MAX_TEAM_TRAY_MINDS} Mind сонгоно.`,
   },
   ko: {
     headline: "Evermind — 진짜 마인드와 대화하세요",
@@ -390,6 +409,12 @@ const FEED_COPY = {
     emotions: "감정",
     signIn: "구독하려면 로그인하세요.",
     locked: "이 기능을 사용하려면 구독하세요.",
+    addToTeam: "팀에 추가",
+    inTeam: "팀에 추가됨",
+    teamShort: "팀",
+    teamTrayLabel: "선택한 마인드 팀",
+    teamStart: "시작",
+    teamLimit: `팀에 최대 ${MAX_TEAM_TRAY_MINDS}개의 마인드를 선택하세요.`,
   },
 };
 
@@ -443,9 +468,30 @@ function HomeFeed() {
   const navigate = useNavigate();
   const selectedVideo = Route.useSearch();
   const { user } = useAuth();
+  const [team, setTeam] = useState<TeamTrayMember[]>([]);
   const queryClient = useQueryClient();
   const { lang } = useLang();
   const c = pickCopy(FEED_COPY, lang);
+  const toggleTeam = useCallback(
+    (item: FeedItem) => {
+      if (!item.mindId) return;
+      const res = toggleTeamTrayMember(team, {
+        mindId: item.mindId,
+        name: item.projectTitle || item.creator || "Mind",
+        image: item.avatarUrl ?? item.poster,
+      });
+      if (res.limitReached) {
+        toast.info(c.teamLimit);
+        return;
+      }
+      setTeam(res.next);
+    },
+    [team, c.teamLimit],
+  );
+  const startTeam = useCallback(() => {
+    if (team.length === 0) return;
+    void navigate({ to: "/chats/assistant", search: buildAssistantTeamSearch(team) });
+  }, [navigate, team]);
   const {
     data: clips = [],
     isLoading,
@@ -765,9 +811,11 @@ function HomeFeed() {
               // mounting every video at once is what made the feed stutter.
               near={Math.abs(active - i) <= 1}
               liked={!!liked[item.id]}
+              inTeam={!!item.mindId && team.some((m) => m.mindId === item.mindId)}
               purchased={!!owned[mindKey(item)]}
               buying={buying === mindKey(item)}
               onLike={() => setLiked((s) => ({ ...s, [item.id]: !s[item.id] }))}
+              onAddToTeam={() => toggleTeam(item)}
               onBuy={() => onSubscribe(item)}
               onPrimary={() => runPrimary(item)}
               onCancel={() => void unsubscribe(item)}
@@ -798,6 +846,44 @@ function HomeFeed() {
         {end<items.length && <div aria-hidden style={{height:(items.length-end)*100+"%"}} />}
       </Viewport>
 
+      {team.length > 0 && !talk && !linkedMind && !sharing && (
+        <div
+          role="region"
+          aria-label={c.teamTrayLabel}
+          style={{ top: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}
+          className="fixed left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/20 bg-zinc-950/90 px-2 py-1 text-white shadow-2xl backdrop-blur-md lg:top-3.5"
+        >
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+            {team.map((member) => (
+              <span
+                key={member.mindId}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 py-0.5 pl-2 pr-1 text-[11px] font-medium"
+              >
+                <span className="max-w-[92px] truncate">{member.name}</span>
+                <button
+                  type="button"
+                  aria-label={member.name}
+                  onClick={() => setTeam((prev) => prev.filter((m) => m.mindId !== member.mindId))}
+                  className="grid size-6 place-items-center rounded-full text-white/70 hover:bg-white/15 hover:text-white"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={startTeam}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[oklch(0.87_0.12_192)] px-3 text-xs font-semibold text-zinc-950 hover:brightness-110"
+          >
+            <Users className="size-3.5" />
+            <span>
+              {c.teamStart} ({team.length})
+            </span>
+          </button>
+        </div>
+      )}
+
       {sharing && <Suspense fallback={null}><ShareSheet
         open={!!sharing}
         onClose={() => setSharing(null)}
@@ -813,6 +899,12 @@ function HomeFeed() {
         mindId={talk?.mindId ?? linkedMind}
         mindName={talk?.creator ?? selectedVideo.name ?? ""}
         onReview={talk ? () => { const t = talk; setTalk(null); setFeedback(t); } : undefined}
+        onAddToTeam={(talk?.mindId ?? linkedMind) ? () => {
+          const targetId = talk?.mindId ?? linkedMind;
+          setTalk(null);
+          setLinkedMind(null);
+          if (targetId) void navigate({ to: "/chats/assistant", search: { mindId: targetId } });
+        } : undefined}
       /></Suspense>}
       {planPicker && (
         <div className="fixed inset-0 lg:left-60 z-[85] flex items-end justify-center bg-black/70 sm:items-center sm:p-4">
@@ -884,9 +976,11 @@ type FeedCardProps = {
   near: boolean;
   preload: "auto" | "metadata";
   liked: boolean;
+  inTeam: boolean;
   purchased: boolean;
   buying: boolean;
   onLike: () => void;
+  onAddToTeam: () => void;
   onBuy: () => void;
   onPrimary: () => void;
   onCancel: () => void;
@@ -920,9 +1014,11 @@ function useFeedCard({
   near,
   preload,
   liked,
+  inTeam,
   purchased,
   buying,
   onLike,
+  onAddToTeam,
   onBuy,
   onPrimary,
   onCancel,
@@ -1294,6 +1390,16 @@ function useFeedCard({
       onClick: onTalk,
     });
   }
+  if (item.mindId) {
+    actions.push({
+      id: "team",
+      icon: Users,
+      name: inTeam ? c.inTeam : c.addToTeam,
+      label: c.teamShort,
+      pressed: inTeam,
+      onClick: onAddToTeam,
+    });
+  }
   actions.push({ id: "share", icon: Share2, name: share, label: share, onClick: onShare });
   if (isActive && item.contentId) {
     actions.push({
@@ -1459,10 +1565,10 @@ function useFeedCard({
           <Link
             to="/project/$id"
             params={{ id: item.projectId }}
-            className="pointer-events-auto inline-flex max-w-full items-center py-0.5 text-feed-ink"
+            className="pointer-events-auto inline-flex max-w-full min-w-0 items-center py-0.5 text-feed-ink"
           >
-            <span className="inline-flex max-w-full items-center truncate rounded-full border border-feed-ink/20 bg-feed-shade/45 px-2.5 py-0.5 text-[11px] font-semibold leading-tight text-feed-ink">
-              #{item.projectTitle}
+            <span className="inline-flex max-w-full min-w-0 items-center rounded-full border border-feed-ink/20 bg-feed-shade/45 px-2.5 py-0.5 text-[11px] font-semibold leading-tight text-feed-ink">
+              <span className="min-w-0 truncate">#{item.projectTitle}</span>
             </span>
           </Link>
         )}
