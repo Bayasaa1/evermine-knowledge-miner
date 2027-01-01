@@ -1,5 +1,11 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-1327-google-drive-consent
+
+Released 1848f1a71dece0df5c1e1124876c281101b973a4 on cloudflare-live at https://evermind.pages.dev. Google Drive uses isolated Google OAuth PKCE, a same-owner check and a Drive API probe. Agent tools list app-authorized files and create folders. Access expires and requires reconnect. External connector admin gate remains. Real user consent and Google project API enablement remain unverified.
+
+Local and deployed WebKit fixtures verified both entry points. Local fixtures also verified both Drive entries, callback, session isolation, cancellation and account mismatch. Live and browser checks passed. Both type checks, security, lint, build, 758 app and 21 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-0732-connector-marketplace
 
 Released 9099f8826f83475916c0373ef84820218d652fbb on cloudflare-live at https://evermind.pages.dev. Connector marketplace groups 29 listings over 14 transport presets. Saved connections remain separate. Vendor OAuth is still external. Local WebKit desktop and phone fixtures checked search, filtering, dialog dismissal, no writes, icons and layout.

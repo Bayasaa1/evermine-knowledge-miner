@@ -259,3 +259,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Docked mobile Reels Team tray as a non-overlapping `shrink-0` bar above `<Viewport>` (`0px` overlap with `"For you"` / `Previous` / `Next`); desktop stays floating pill centered in header bar
 - Fixed `1280x800` `"Comment"` label single-line wrap (`FeedDesktop.css`)
 - Live unauthenticated browser verification passed `0px` horizontal overflow and `0` console errors across `1440x900`, `1280x800`, `390x844`, `375x667`. Known follow-up for Batch 2: YouTube `<iframe>` compositing/bounds on narrow `FeedDesktop` fallback visually encroaches on mobile header below `y=54`.
+
+## v-20270101-1327-google-drive-consent
+
+- UTC 2027-01-01T13:29:05.061Z
+- Commit 1848f1a71dece0df5c1e1124876c281101b973a4
+- Deployment https://evermind.pages.dev
+- Direct Google Drive consent, encrypted per-owner access and agent list/folder tools
+- Limited drive.file access for admins. Reconnect after expiry.

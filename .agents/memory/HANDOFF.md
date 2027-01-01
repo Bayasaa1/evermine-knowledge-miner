@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · v-20270101-1327-google-drive-consent
+
+Released 1848f1a71dece0df5c1e1124876c281101b973a4 on cloudflare-live at https://evermind.pages.dev. Google Drive uses isolated Google OAuth PKCE, a same-owner check and a Drive API probe. Agent tools list app-authorized files and create folders. Access expires and requires reconnect. External connector admin gate remains. Real user consent and Google project API enablement remain unverified.
+
+Local and deployed WebKit fixtures verified both entry points. Local fixtures also verified both Drive entries, callback, session isolation, cancellation and account mismatch. Live and browser checks passed. Both type checks, security, lint, build, 758 app and 21 script tests passed (9 skipped).
+
 ## 2027-01-01 · Phase 0 Mining Pause Gate, Model 404 Fix & Stale Queue Cleanup (`cloudflare-live`, `v-20270101-0802-mining-pause-model404-fix-v2`)
 
 - P0-M1: Enforced `public.mining_control` (`supabaseAdmin`, fail-closed) in `runNextChunk()` + `getMiningControlGate` (`src/lib/mining-jobs.functions.ts`) and `<MiningAutoResume />` (`src/components/mining-auto-resume.tsx`, preserving `useMiningProgress()` + `document.hidden`), plus exponential backoff (`1m→30m`, immediate `30m` on `model_unavailable`, `isQuotaMessage` excludes `model_unavailable`).
