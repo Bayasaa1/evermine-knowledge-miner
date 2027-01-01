@@ -6,7 +6,7 @@
  * skipped until their resume time; the creator's Pause / Stop always wins, and
  * the background worker covers the time the app is closed.
  */
-import { useMiningPoll } from "@/hooks/use-mining-poll";
+import { useMiningProgress } from "@/hooks/use-mining-poll";
 import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,7 +34,7 @@ function playlistOrder(jobs: MiningJob[]): MiningJob[] {
 
 export function MiningAutoResume() {
   const { isAuthenticated, userId } = useAuth();
-  const list = useMiningPoll();
+  const list = useMiningProgress();
   const lanes = useServerFn(miningLaneCount);
   const step = useServerFn(runNextChunk);
   const qc = useQueryClient();
@@ -52,7 +52,7 @@ export function MiningAutoResume() {
       running.current = true;
       try {
         const jobs = await qc.fetchQuery({
-          queryKey: ["mining-jobs", userId], queryFn: list, staleTime: MINING_POLL_MS, retry: false,
+          queryKey: ["mining-jobs", userId, "progress"], queryFn: list, staleTime: MINING_POLL_MS, retry: false,
         });
         if (cancelled || document.hidden) return;
         const queue = playlistOrder(jobs);

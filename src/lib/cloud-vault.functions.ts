@@ -29,6 +29,7 @@ const listInput = z.object({
   personaId: z.string().uuid().nullable().optional(),
   projectId: z.string().uuid().nullable().optional(),
   scoped: z.boolean().optional(),
+  sourcesOnly: z.boolean().optional(),
 });
 
 export const listVaults = createServerFn({ method: "POST" })
@@ -43,6 +44,7 @@ export const listVaults = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       // Uploaded subtitle files and topic maps are helper records, not minds.
       .not("kind", "in", "(captions,topics,review)");
+    if (data.sourcesOnly) query = query.eq("kind", "source");
     if (data.scoped) {
       // A persona sees its own minds plus anything not filed under a persona
       // yet — a saved video must never disappear just because it was mined

@@ -44,6 +44,12 @@ test("preset auth and signing aliases", () => {
       ["figma_mcp", "bearer"],
       ["github_linear_mcp", "bearer"],
       ["automation_mcp", "bearer"],
+      ["drive_mcp", "bearer"],
+      ["office_mcp", "bearer"],
+      ["adobe_mcp", "bearer"],
+      ["autocad_mcp", "bearer"],
+      ["web_mcp", "bearer"],
+      ["deploy_mcp", "bearer"],
     ],
   );
   assert.equal(CONNECTOR_PRESETS[1]?.hmacSigning, true);

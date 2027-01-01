@@ -14,3 +14,10 @@ export function useMiningPoll() {
     [client, userId, list],
   );
 }
+
+// App-wide observers share lightweight progress. Only queue views need
+// historical vault reconciliation. The server checks each claim before AI use.
+export function useMiningProgress() {
+  const list = useServerFn(listMiningJobs);
+  return useCallback(() => list({ data: { progressOnly: true } }), [list]);
+}

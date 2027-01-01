@@ -6,7 +6,7 @@
  * shows how many videos are being mined right now plus overall progress; it
  * disappears when nothing is running.
  */
-import { useMiningPoll } from "@/hooks/use-mining-poll";
+import { useMiningProgress } from "@/hooks/use-mining-poll";
 import { memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MiningAutoResume } from "@/components/mining-auto-resume";
@@ -22,10 +22,10 @@ const LIVE: MiningJobStatus[] = ["queued", "running", "paused_quota", "paused_us
 export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: { lang?: Lang }) {
   const { isAuthenticated, userId } = useAuth();
   const onFeed = useRouterState({ select: (s) => s.location.pathname === "/" });
-  const fetchJobs = useMiningPoll();
+  const fetchJobs = useMiningProgress();
   const { data: jobs = [] } = useQuery({
     // Owner id in the cache name: one account's jobs can never show under another.
-    queryKey: ["mining-jobs", userId],
+    queryKey: ["mining-jobs", userId, "progress"],
     queryFn: fetchJobs,
     retry: false,
     // The job list is owner-scoped and 401s without a session.
@@ -34,9 +34,6 @@ export const MiningStatusPill = memo(function MiningStatusPill({ lang = "en" }: 
     refetchInterval: (q) => ((q.state.data ?? []).some((j) => LIVE.includes(j.status)) ? 15_000 : false),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
-    // Keep the last known jobs on screen while a refetch is in flight, so the
-    // pill never blinks away between polls of the SAME account's list.
-    placeholderData: (prev) => prev,
     staleTime: 30_000,
     gcTime: 10 * 60_000,
   });

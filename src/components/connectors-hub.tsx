@@ -85,6 +85,12 @@ export const CONNECTOR_COPY = {
     presetDesc: {
       notion_mcp: "Connect a Notion MCP server with Bearer auth.",
       sheets_mcp: "Connect Excel or Google Sheets via Zapier/n8n/Composio MCP.",
+      drive_mcp: "Find files, create and edit documents",
+      office_mcp: "OneDrive, Word, Excel and PowerPoint",
+      adobe_mcp: "Photoshop, Illustrator and PDF workflows",
+      autocad_mcp: "DWG files and Design Automation jobs",
+      web_mcp: "Manage pages and CMS content",
+      deploy_mcp: "Preview sites and trigger deployments",
       figma_mcp: "Read designs, components & tokens via Figma MCP.",
       github_linear_mcp: "Manage repos, PRs, or issues via GitHub/Linear MCP.",
       automation_mcp: "Trigger workflows across n8n, Zapier, or Make MCP.",
@@ -174,6 +180,12 @@ export const CONNECTOR_COPY = {
     presetDesc: {
       notion_mcp: "Bearer токеноор Notion MCP сервер холбох.",
       sheets_mcp: "Zapier/n8n/Composio MCP-ээр Excel эсвэл Google Sheets холбох.",
+      drive_mcp: "Файл хайх, баримт үүсгэх, засах",
+      office_mcp: "OneDrive файл, Word, Excel, PowerPoint",
+      adobe_mcp: "Photoshop, Illustrator болон PDF автоматжуулалт",
+      autocad_mcp: "DWG файл болон зургийн автоматжуулалт",
+      web_mcp: "Вэб хуудас, CMS контент засах",
+      deploy_mcp: "Сайт урьдчилан үзэх, нийтлэх",
       figma_mcp: "Figma MCP-ээр дизайн, компонент ба token унших.",
       github_linear_mcp: "GitHub/Linear MCP-ээр репо, PR болон даалгавар удирдах.",
       automation_mcp: "n8n, Zapier эсвэл Make MCP урсгал ажиллуулах.",
@@ -263,6 +275,12 @@ export const CONNECTOR_COPY = {
     presetDesc: {
       notion_mcp: "Bearer 토큰으로 Notion MCP 서버를 연결합니다.",
       sheets_mcp: "Zapier/n8n/Composio MCP로 Excel 및 Google Sheets를 연결합니다.",
+      drive_mcp: "파일 검색 및 문서 생성·편집",
+      office_mcp: "OneDrive 파일, Word, Excel, PowerPoint",
+      adobe_mcp: "Photoshop, Illustrator 및 PDF 자동화",
+      autocad_mcp: "DWG 파일 및 설계 자동화",
+      web_mcp: "웹 페이지 및 CMS 관리",
+      deploy_mcp: "사이트 미리보기 및 배포",
       figma_mcp: "Figma MCP로 디자인, 컴포넌트, 토큰을 읽어옵니다.",
       github_linear_mcp: "GitHub/Linear MCP로 저장소, PR, 이슈를 관리합니다.",
       automation_mcp: "n8n, Zapier 또는 Make MCP 워크플로를 실행합니다.",
@@ -516,6 +534,11 @@ export function ConnectorsHub() {
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const setup = useRef<HTMLDivElement>(null);
+  const hint = lang === "mn" ? "Үйлчилгээнд холбогдсон MCP серверийн HTTPS хаяг, токен оруулна. Хадгалаад шалгана уу. Унших, үүсгэх, засах, автоматжуулах эрх нь серверийн хэрэгслээс хамаарна." :
+    lang === "ko" ? "연결된 MCP 서버의 HTTPS 주소와 토큰을 입력한 후 저장하고 테스트하세요. 읽기, 생성, 편집 및 자동화는 서버 도구에 따라 달라집니다." :
+    "Enter the HTTPS URL and token of a connected MCP server, then save and test. Read, create, edit and automation depend on the tools it exposes.";
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingHasSecret, setEditingHasSecret] = useState(false);
@@ -572,6 +595,7 @@ export function ConnectorsHub() {
     setActivePresetId(preset.id);
     setUrlPh(preset.urlPlaceholder);
     setDraft(draftFromPreset(preset));
+    requestAnimationFrame(() => setup.current?.scrollIntoView({ block: "start" }));
     setFormOpen(true);
   };
 
@@ -786,7 +810,10 @@ export function ConnectorsHub() {
           <span className="text-[11px] text-muted-foreground">· {t.presetsSub}</span>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          {CONNECTOR_PRESETS.map((preset) => {
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base sm:col-span-2"
+            aria-label={t.presetsTitle} placeholder="Google Drive, Word, Figma, AutoCAD…" />
+          {CONNECTOR_PRESETS.filter((p) => (p.name + " " + t.presetDesc[p.id]).toLowerCase().includes(search.trim().toLowerCase())).map((preset) => {
             const active = formOpen && activePresetId === preset.id;
             return (
               <button
@@ -822,7 +849,8 @@ export function ConnectorsHub() {
       </div>
 
       {formOpen && (
-        <div className="space-y-3 rounded-xl border border-primary/40 bg-card p-4">
+        <div ref={setup} className="scroll-mt-16 space-y-3 rounded-xl border border-primary/40 bg-card p-4">
+          {draft.kind === "mcp_server" && <p className="text-sm text-muted-foreground">{hint}</p>}
           <p className="text-sm font-semibold text-foreground">{editingId ? t.edit : t.add}</p>
 
           <div className="grid gap-3 sm:grid-cols-2">

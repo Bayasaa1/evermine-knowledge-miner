@@ -593,7 +593,7 @@ function StepUpload({
   }, []);
 
   const { data: allSources = [], refetch: refetchPending, isFetched: sourcesFetched } = useQuery({
-    queryKey: ["pending-sources", target.personaId, target.mode === "existing" ? target.projectId : null],
+    queryKey: ["pending-sources", userId, target.personaId, target.mode === "existing" ? target.projectId : null],
     queryFn: async () => {
       if (!target.personaId || target.mode !== "existing" || !target.projectId) return [];
       const rows = await listVaults({
@@ -601,6 +601,7 @@ function StepUpload({
           personaId: target.personaId,
           projectId: target.projectId,
           scoped: true,
+          sourcesOnly: true,
         },
       });
       return rows

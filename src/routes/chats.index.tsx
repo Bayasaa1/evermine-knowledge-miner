@@ -223,6 +223,7 @@ function ChatsPage() {
   const [panel, setPanel] = useState<"none" | "group" | "write">("none");
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [inbox, setInbox] = useState(0);
   const [q, setQ] = useState("");
   const [baseDirectory, setBaseDirectory] = useState<ChatDirectoryItem[]>([]);
   const [remoteDirectory, setRemoteDirectory] = useState<ChatDirectoryItem[]>([]);
@@ -466,6 +467,10 @@ function ChatsPage() {
       th,
     })),
   ].sort((a, b) => b.at.localeCompare(a.at));
+  const tabs = lang === "mn" ? ["Бүгд", "Хувийн", "Бүлэг", "AI"] :
+    lang === "ko" ? ["전체", "개인", "그룹", "AI"] : ["All", "Direct", "Groups", "AI"];
+  const visible = items.filter(({ room }) => editing || !inbox ||
+    inbox === (!room ? 3 : room.kind === "dm" ? 1 : 2));
   const roomImage = (room: RoomRow) => {
     const direct = roomImages.get(room.id) ?? dmPartners.get(room.id)?.avatar;
     const participants = roomParticipants.get(room.id);
@@ -712,6 +717,16 @@ function ChatsPage() {
         )}
 
         <div className="lg:col-start-1 lg:row-start-1 lg:min-w-0 lg:rounded-2xl lg:border lg:border-border lg:py-2">
+        {!searching && !editing && (
+          <div className="flex flex-wrap gap-1 px-3 py-2">
+            {tabs.map((name, i) => (
+              <button key={i} type="button" aria-pressed={inbox === i} onClick={() => setInbox(i)}
+                className="rounded-full px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         {searching ? (
           <div className="pb-40 lg:grid lg:grid-cols-2 lg:gap-5 lg:pb-0">
             {searchGroups.map((group) => {
@@ -774,11 +789,11 @@ function ChatsPage() {
           <div className="flex justify-center py-8">
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
-        ) : items.length === 0 ? (
+        ) : visible.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t.empty}</p>
         ) : (
           <ul className="pb-40 lg:pb-0 lg:[&_li]:hover:bg-muted/60">
-            {items.map(({ key, room: r, th, at }) => {
+            {visible.map(({ key, room: r, th, at }) => {
               const title = r
                 ? r.kind === "dm"
                   ? (dmPartners.get(r.id)?.name ?? r.title)

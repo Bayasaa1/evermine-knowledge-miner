@@ -59,7 +59,7 @@ function stripProofMarkers(text: string): string {
   return text.replace(/\[\[(?:clip|yt):[^\]]+\]\]/g, "").trim();
 }
 
-function cleanRoomMessage(message: RoomMessage): RoomMessage {
+export function cleanRoomMessage(message: RoomMessage): RoomMessage {
   return message.sender_kind === "mind"
     ? { ...message, body: stripProofMarkers(message.body) }
     : message;
@@ -153,7 +153,7 @@ export async function loadRoom(roomId: string) {
   ]);
   for (const result of [room, members, minds, messages]) if (result.error) throw result.error;
   const roomMembers = (members.data ?? []) as RoomMember[];
-  const roomMinds = filterExistingRoomMinds((minds.data ?? []) as RoomMind[], await validRoomMindIds([roomId]));
+  const roomMinds = filterExistingRoomMinds((minds.data ?? []) as RoomMind[], minds.data?.length ? await validRoomMindIds([roomId]) : new Set<string>());
   const loadedRoom = (room.data as Room | null) ?? null;
   if (loadedRoom?.active_mind_id && !roomMinds.some((mind) => mind.mind_id === loadedRoom.active_mind_id)) {
     loadedRoom.active_mind_id = null;

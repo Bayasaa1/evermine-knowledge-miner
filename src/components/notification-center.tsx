@@ -5,8 +5,8 @@
  * jobs that are running, paused, failed or finished, and setup problems such
  * as a missing free Gemini key (with a direct link to the fix).
  */
-import { useMiningPoll } from "@/hooks/use-mining-poll";
-import { useEffect, useState } from "react";
+import { useMiningProgress } from "@/hooks/use-mining-poll";
+import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveNotificationHref, type NotificationLinkInput } from "@/lib/notification-links";
@@ -16,7 +16,7 @@ import { Bell, CheckCircle2, KeyRound, Loader2, PauseCircle, TriangleAlert } fro
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
-const LIVE_JOB: string[] = ["queued", "running", "paused_quota", "paused_user"];
+
 import { jobProgress, type MiningJob } from "@/lib/mining-jobs";
 import { listUnreadUpdates, markUpdateRead } from "@/lib/creator-updates.functions";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
@@ -169,44 +169,28 @@ export function NotificationCenter(_props: { lang?: Lang }) {
   const t = pickCopy(COPY, lang);
   const { isAuthenticated, userId } = useAuth();
   const [open, setOpen] = useState(false);
-  const [hasKey, setHasKey] = useState(true);
+  const [filter, setFilter] = useState(0);
   const loadKeys = useServerFn(getUserAiKeyStatus);
+  const { data: hasKey = true } = useQuery({
+    queryKey: ["notification-key-ready", userId],
+    enabled: open && isAuthenticated && Boolean(userId),
+    queryFn: async () => (await loadKeys()).some(
+      (key) => key.provider === "gemini" && key.enabled && key.status !== "invalid",
+    ),
+    staleTime: 60_000,
+    retry: false,
+  });
 
-  useEffect(() => {
-    let alive = true;
-    if (!isAuthenticated) {
-      setHasKey(true);
-      return () => {
-        alive = false;
-      };
-    }
-    void loadKeys()
-      .then(
-        (keys) =>
-          alive &&
-          setHasKey(
-            keys.some(
-              (key) => key.provider === "gemini" && key.enabled && key.status !== "invalid",
-            ),
-          ),
-      )
-      .catch(() => alive && setHasKey(true));
-    return () => {
-      alive = false;
-    };
-  }, [isAuthenticated, userId, open, loadKeys]);
-
-  const fetchJobs = useMiningPoll();
+  const fetchJobs = useMiningProgress();
   // The owner id is part of the cache name: two accounts can never share one
   // notification list, even for a moment while switching.
   const { data: jobs = [] } = useQuery({
-    queryKey: ["mining-jobs", userId],
+    queryKey: ["mining-jobs", userId, "progress"],
     queryFn: fetchJobs,
     retry: false,
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: (q) =>
-      (q.state.data ?? []).some((j) => LIVE_JOB.includes(j.status)) ? 15_000 : false,
-    refetchIntervalInBackground: false,
+    // MiningStatusPill already refreshes this shared query.
+    refetchInterval: false,
     staleTime: 30_000,
   });
 
@@ -215,7 +199,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
     queryKey: ["unread-creator-updates", userId],
     queryFn: () => fetchUpdates(),
     enabled: isAuthenticated && Boolean(userId),
-    refetchInterval: 30_000,
+    refetchInterval: open ? 30_000 : 120_000,
     refetchIntervalInBackground: false,
     staleTime: 60_000,
   });
@@ -262,7 +246,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
     queryFn: loadNotifications,
     enabled: isAuthenticated && !!userId,
     staleTime: 0,
-    refetchInterval: open ? 5000 : 30000,
+    refetchInterval: open ? 15_000 : 120_000,
   });
   for (const item of isAuthenticated ? local : [])
     notes.push({
@@ -276,6 +260,10 @@ export function NotificationCenter(_props: { lang?: Lang }) {
       target: { kind: "creator_update", mindId: item.mindId },
     });
 
+  const labels = lang === "mn" ? ["Бүгд", "Анхаарах", "Явагдаж буй"] :
+    lang === "ko" ? ["전체", "확인 필요", "진행 중"] : ["All", "Needs attention", "In progress"];
+  const shown = notes.filter((n) => filter === 0 || (filter === 1 ? n.attention : n.icon === Loader2))
+    .sort((a,b) => Number(b.attention) - Number(a.attention));
   const attention = notes.filter((n) => n.attention).length;
 
   return (
@@ -291,7 +279,7 @@ export function NotificationCenter(_props: { lang?: Lang }) {
           <Bell className="h-6 w-6 stroke-[2.2]" />
           {attention > 0 && (
             <span className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] font-bold leading-none text-destructive-foreground">
-              {attention}
+              {attention > 99 ? "99+" : attention}
             </span>
           )}
         </span>
@@ -303,17 +291,27 @@ export function NotificationCenter(_props: { lang?: Lang }) {
           <SheetHeader>
             <SheetTitle>{t.title}</SheetTitle>
           </SheetHeader>
-          <div className="mt-4 space-y-2 pb-6">
+          {isAuthenticated && (
+            <div className="sticky top-0 z-10 flex flex-wrap gap-1 bg-background py-3">
+              {labels.map((label, i) => (
+                <button type="button" key={i} aria-pressed={filter === i} onClick={() => setFilter(i)}
+                  className="rounded-full px-3 py-2 text-xs font-medium hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                  {label}{i === 1 && attention > 0 ? " · " + attention : ""}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="space-y-1 pb-[calc(env(safe-area-inset-bottom)+24px)]">
             {!isAuthenticated && <p className="text-sm text-muted-foreground">{t.signedOut}</p>}
-            {isAuthenticated && notes.length === 0 && (
+            {isAuthenticated && shown.length === 0 && (
               <p className="text-sm text-muted-foreground">{t.empty}</p>
             )}
-            {notes.map((n) => {
+            {shown.map((n) => {
               const Icon = n.icon;
               const inner = (
-                <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-left">
+                <div className={`flex items-start gap-3 rounded-2xl p-3 text-left hover:bg-muted ${n.attention ? "bg-primary/5" : ""}`}>
                   <Icon
-                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    className={`h-9 w-9 shrink-0 rounded-full bg-muted p-2 ${
                       n.tone === "warn"
                         ? "text-destructive"
                         : n.tone === "ok"
@@ -322,8 +320,8 @@ export function NotificationCenter(_props: { lang?: Lang }) {
                     } ${n.icon === Loader2 ? "animate-spin" : ""}`}
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">{n.title}</p>
-                    <p className="truncate text-xs text-muted-foreground">{n.body}</p>
+                    <p className="text-sm font-semibold text-foreground">{n.attention && <span className="mr-2 inline-block size-2 rounded-full bg-primary" />}{n.title}</p>
+                    <p className="mt-1 line-clamp-2 break-words text-sm text-muted-foreground">{n.body}</p>
                   </div>
                 </div>
               );

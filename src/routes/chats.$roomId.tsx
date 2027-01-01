@@ -1,3 +1,4 @@
+import { sameMembership } from "@/lib/room-events";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -79,6 +80,7 @@ import {
   leaveRoom,
   listInvitableMinds,
   searchInvitableMinds,
+  cleanRoomMessage,
   loadRoom,
   markRead,
   roomAvatarParticipants,
@@ -307,7 +309,7 @@ function RoomPage() {
   const [sharingMind, setSharingMind] = useState(false);
   const [caret, setCaret] = useState(0);
   const [mentionIdx, setMentionIdx] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const attachmentInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -329,8 +331,36 @@ function RoomPage() {
     );
     setMessages(r.messages);
     setLoaded(true);
-    void markRead(roomId);
   }, [roomId]);
+
+  const memberRef = useRef(members);
+  memberRef.current = members;
+  const latest = messages.at(-1);
+  useEffect(() => {
+    if (!userId || latest?.room_id !== roomId) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let marked = false;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!marked && !document.hidden) timer = setTimeout(() => {
+        marked = true;
+        void markRead(roomId).catch(() => {});
+      }, 300);
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+  }, [roomId, userId, latest?.id, latest?.room_id]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(144, el.scrollHeight + 2) + "px";
+  }, [input]);
 
   useEffect(() => {
     void reload().catch((e) => {
@@ -347,9 +377,14 @@ function RoomPage() {
           table: "chat_room_messages",
           filter: `room_id=eq.${roomId}`,
         },
-        () => {
-          void loadRoom(roomId).then((r) => setMessages(r.messages));
-          void markRead(roomId);
+        (event) => {
+          const row = event.new as RoomMessage;
+          if (event.eventType === "INSERT" && row.room_id === roomId && typeof row.body === "string") {
+            setMessages((old) => old.some((m) => m.id === row.id) ? old :
+              [...old, cleanRoomMessage(row)].sort((a,b) => a.created_at.localeCompare(b.created_at)));
+            return;
+          }
+          void reload().catch((e) => toast.error(e.message));
         },
       )
       .on(
@@ -367,7 +402,12 @@ function RoomPage() {
           table: "chat_room_members",
           filter: `room_id=eq.${roomId}`,
         },
-        () => {
+        (event) => {
+          if (event.eventType === "UPDATE") {
+            const next = event.new as RoomMember;
+            const prev = memberRef.current.find((m) => m.id === next.id);
+            if (sameMembership(prev, next)) return;
+          }
           void reload().catch((e) => toast.error(e.message));
         },
       )
@@ -582,7 +622,7 @@ function RoomPage() {
         sharedUrl: url,
         attachment,
       });
-      setInput("");
+      setInput((draft) => draft === input ? "" : draft);
       setAttachment(null);
       const r = await loadRoom(roomId);
       setMessages(r.messages);
@@ -733,7 +773,7 @@ function RoomPage() {
   );
 
   return (
-    <main className="flex h-[100dvh] flex-col lg:mx-auto lg:max-w-[88rem] lg:border-x lg:border-border bg-background text-foreground">
+    <main className="flex h-screen supports-[height:100dvh]:h-[100dvh] min-w-0 flex-col pb-[72px] lg:pb-0 lg:mx-auto lg:max-w-[88rem] lg:border-x lg:border-border bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 pb-2 pt-[calc(env(safe-area-inset-top)+8px)]">
         <Link
           to="/chats"
@@ -798,13 +838,13 @@ function RoomPage() {
         </Button>
       </header>
 
-      <div className="flex-1 space-y-3 overflow-y-auto px-3 py-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-5 lg:px-10">
         {messages.map((m, idx) => {
           const mine = m.sender_kind === "user" && m.sender_user_id === userId;
           return (
             <div key={m.id} className={`group flex ${mine ? "justify-end" : "justify-start"}`}>
               <div
-                className={`min-w-0 max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.moderator_pending ? "border border-border bg-card text-foreground" : mine ? "bg-primary text-primary-foreground" : m.sender_kind === "mind" ? "border border-border bg-card" : "bg-muted"}`}
+                className={`min-w-0 max-w-[85%] lg:max-w-[70%] rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed ${m.moderator_pending ? "border border-border bg-card text-foreground" : mine ? "rounded-br-sm bg-primary text-primary-foreground" : m.sender_kind === "mind" ? "border border-border bg-card" : "bg-muted"}`}
               >
                 {!mine && (
                   <div className="mb-0.5 flex items-center gap-1 text-xs font-semibold opacity-80">
@@ -847,6 +887,9 @@ function RoomPage() {
                   />
                 )}
                 {m.shared_url && <SharedLink url={m.shared_url} openLabel={x.open} />}
+                <time dateTime={m.created_at} className="mt-1 block text-right text-[11px] opacity-70">
+                  {new Date(m.created_at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })}
+                </time>
                 {m.moderator_pending && (
                   <div className="mt-1 inline-flex rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                     {x.queued}
@@ -949,7 +992,7 @@ function RoomPage() {
           e.preventDefault();
           void send();
         }}
-        className="flex shrink-0 gap-1 border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom)+12px)]"
+        className="flex shrink-0 items-end gap-1 border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom)+12px)]"
       >
         <Button
           type="button"
@@ -1042,11 +1085,19 @@ function RoomPage() {
               ))}
             </ul>
           )}
-          <input
+          <textarea rows={1} maxLength={8000}
             ref={inputRef}
             value={input}
             onKeyDown={(e) => {
-              if (!mention || !mentionList.length) return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || e.shiftKey) return;
+              if (!mention || !mentionList.length) {
+                if (e.key === "Enter" && !window.matchMedia("(pointer: coarse)").matches) {
+                  e.preventDefault();
+                  if (!sending && !uploading && (!speaking || room.moderator_mode))
+                    e.currentTarget.form?.requestSubmit();
+                }
+                return;
+              }
               if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setMentionIdx((i) => (i + 1) % mentionList.length);
@@ -1071,7 +1122,7 @@ function RoomPage() {
             }}
             placeholder={t.say}
             aria-label={t.say}
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+            className="block w-full resize-none rounded-2xl border border-border bg-muted/50 px-4 py-2 text-base focus:border-primary focus:outline-none sm:text-sm"
           />
         </div>
         <Button

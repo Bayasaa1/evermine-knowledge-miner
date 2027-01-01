@@ -14,7 +14,13 @@ export type ConnectorPresetId =
   | "sheets_mcp"
   | "figma_mcp"
   | "github_linear_mcp"
-  | "automation_mcp";
+  | "automation_mcp"
+  | "drive_mcp"
+  | "office_mcp"
+  | "adobe_mcp"
+  | "autocad_mcp"
+  | "web_mcp"
+  | "deploy_mcp";
 export type ConnectorPreset = {
   id: ConnectorPresetId;
   name: string;
@@ -89,6 +95,54 @@ export const CONNECTOR_PRESETS: readonly ConnectorPreset[] = [
     name: "n8n / Zapier / Make MCP",
     kind: "mcp_server",
     urlPlaceholder: "https://your-n8n.example.com/mcp/...",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "drive_mcp",
+    name: "Google Drive / Docs",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/drive/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "office_mcp",
+    name: "Microsoft 365 / Office",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/office/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "adobe_mcp",
+    name: "Adobe Creative Cloud",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/adobe/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "autocad_mcp",
+    name: "Autodesk AutoCAD",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/autocad/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "web_mcp",
+    name: "Webflow / WordPress",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/web/mcp",
+    authType: "bearer",
+    badge: "MCP",
+  },
+  {
+    id: "deploy_mcp",
+    name: "Vercel / Netlify",
+    kind: "mcp_server",
+    urlPlaceholder: "https://bridge.example.com/deploy/mcp",
     authType: "bearer",
     badge: "MCP",
   },

@@ -154,3 +154,8 @@ PostgREST returned PostgreSQL 57014 for both feed orders. Across the inspected 2
 
 ## 2027-01-01 · Quick Create
 Splitting upload, YouTube and queue status across entry points forced repeated setup. Keep automatic destinations owner-scoped and private, recheck them on submission, and normalize a watch URL before queueing so an incidental playlist cannot enqueue other videos. Test navigation after removing desktop items and retain the old progress URL for existing notifications.
+
+### Shared chat and mining observers
+- Keep read receipts separate from membership refreshes. Subscribe to message inserts without querying every member and Mind again.
+- App-wide progress observers share an owner-scoped progress cache. Reserve source reconciliation for queue views and the server's pre-model claim check. Scope Studio source reads by kind before transferring payloads.
+- Anonymous health concurrency measures reachability only. Benchmark authenticated workflows in staging before setting a capacity target.

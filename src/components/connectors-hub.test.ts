@@ -87,7 +87,7 @@ describe("connectors-hub", () => {
   });
 
   test("builds prefilled drafts from all presets including HMAC webhook and autoApprove flag", () => {
-    assert.equal(CONNECTOR_PRESETS.length, 8);
+    assert.equal(CONNECTOR_PRESETS.length, 14);
     for (const preset of CONNECTOR_PRESETS) {
       const draft = draftFromPreset(preset);
       assert.equal(draft.name, preset.name);
