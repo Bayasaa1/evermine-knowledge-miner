@@ -66,6 +66,7 @@ export function WorkspaceNavigation({
     return (
       <Link
         key={item.to}
+        activeOptions={{ exact: true, includeSearch: true, explicitUndefined: true }}
         to={item.to}
         aria-label={label}
         title={label}

@@ -162,3 +162,6 @@ Splitting upload, YouTube and queue status across entry points forced repeated s
 
 ### Route consistency
 Council and the main outlet had separate desktop rails with different width rules. Keep collapse state above the route outlet. Check both QuickStudio and advanced Studio when changing Create, since the default route returns before the advanced header.
+
+### Connector discovery
+Grouping unrelated services in one technical preset obscured which tools a user could configure. Keep names searchable separately, distinguish templates from saved connections and test dialog dismissal without issuing writes.

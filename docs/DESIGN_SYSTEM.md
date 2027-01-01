@@ -19,3 +19,6 @@ Use .workspace-page with --workspace-gap for desktop sections. Use adaptive grid
 ## Shared Council workspace
 
 Use the Council rail across desktop routes with a 216px expanded and 64px compact state owned by the root. The mobile dock stays independent of the Council drawer. Use .workspace-bar for compact safe-area headers, 16px semibold titles, a thin separator and 12px/20px gutters. Keep contextual controls on muted side panels and primary content on the background.
+
+### Connectors
+Keep app discovery separate from saved connections. Show localized task descriptions and launch scoped setup from each row. Catalog listings are transport templates, not an assertion of provider authorization. Brand SVGs under public/connectors come from Gil Barbara's SVG Logos via Iconify (CC0, https://github.com/gilbarbara/logos). Trademarks belong to their owners.

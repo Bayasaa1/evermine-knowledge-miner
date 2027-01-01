@@ -1,3 +1,6 @@
+import { ConnectorMarket, AppIcon } from "./connector-market";
+import { catalog } from "@/lib/connectors/catalog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -11,7 +14,6 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Webhook,
   Wrench,
@@ -26,11 +28,9 @@ import type {
   ConnectorView,
 } from "@/lib/agent-types";
 import {
-  CONNECTOR_PRESETS,
   HMAC_SIGNATURE_HEADER,
   isHmacSignatureHeader,
   type ConnectorPreset,
-  type ConnectorPresetId,
 } from "@/lib/connectors/presets";
 import { apiFetch } from "@/lib/api-fetch";
 import { pickCopy, useLang, type Lang } from "@/lib/i18n";
@@ -434,7 +434,9 @@ export type ConnectorDerivedState = "connected" | "degraded" | "offline" | "unte
 
 export function deriveConnectorHealth(
   c: Pick<ConnectorView, "lastStatus"> &
-    Partial<Pick<ConnectorView, "enabled" | "lastError" | "kind" | "allowedTools" | "lastTestedAt">>,
+    Partial<
+      Pick<ConnectorView, "enabled" | "lastError" | "kind" | "allowedTools" | "lastTestedAt">
+    >,
   lang: Lang = "en",
   errorCode?: ConnectorErrorCode,
 ): { state: ConnectorDerivedState; label: string; tone: "ok" | "warn" | "error" | "muted" } {
@@ -534,11 +536,14 @@ export function ConnectorsHub() {
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const setup = useRef<HTMLDivElement>(null);
-  const hint = lang === "mn" ? "Үйлчилгээнд холбогдсон MCP серверийн HTTPS хаяг, токен оруулна. Хадгалаад шалгана уу. Унших, үүсгэх, засах, автоматжуулах эрх нь серверийн хэрэгслээс хамаарна." :
-    lang === "ko" ? "연결된 MCP 서버의 HTTPS 주소와 토큰을 입력한 후 저장하고 테스트하세요. 읽기, 생성, 편집 및 자동화는 서버 도구에 따라 달라집니다." :
-    "Enter the HTTPS URL and token of a connected MCP server, then save and test. Read, create, edit and automation depend on the tools it exposes.";
+  const [installed, setInstalled] = useState(false);
+  const i = lang === "mn" ? 1 : lang === "ko" ? 2 : 0;
+  const hint =
+    lang === "mn"
+      ? "Үйлчилгээнд холбогдсон MCP серверийн HTTPS хаяг, токен оруулна. Хадгалаад шалгана уу. Унших, үүсгэх, засах, автоматжуулах эрх нь серверийн хэрэгслээс хамаарна."
+      : lang === "ko"
+        ? "연결된 MCP 서버의 HTTPS 주소와 토큰을 입력한 후 저장하고 테스트하세요. 읽기, 생성, 편집 및 자동화는 서버 도구에 따라 달라집니다."
+        : "Enter the HTTPS URL and token of a connected MCP server, then save and test. Read, create, edit and automation depend on the tools it exposes.";
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingHasSecret, setEditingHasSecret] = useState(false);
@@ -549,7 +554,8 @@ export function ConnectorsHub() {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const writeLocksRef = useRef<Set<string>>(new Set());
-  const [activePresetId, setActivePresetId] = useState<ConnectorPresetId | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const app = catalog.find((a) => a.preset.name === selected);
   const [urlPh, setUrlPh] = useState<string | null>(null);
   const [diagById, setDiagById] = useState<Record<string, ConnectorDiagnosticResult>>({});
   const [deleteTarget, setDeleteTarget] = useState<ConnectorView | null>(null);
@@ -582,7 +588,7 @@ export function ConnectorsHub() {
     setEditingId(null);
     setEditingHasSecret(false);
     setEditingMask(null);
-    setActivePresetId(null);
+    setSelected(null);
     setUrlPh(null);
     setDraft(EMPTY_CONNECTOR_DRAFT);
     setFormOpen(true);
@@ -592,10 +598,10 @@ export function ConnectorsHub() {
     setEditingId(null);
     setEditingHasSecret(false);
     setEditingMask(null);
-    setActivePresetId(preset.id);
+    setSelected(preset.name);
     setUrlPh(preset.urlPlaceholder);
     setDraft(draftFromPreset(preset));
-    requestAnimationFrame(() => setup.current?.scrollIntoView({ block: "start" }));
+
     setFormOpen(true);
   };
 
@@ -603,7 +609,7 @@ export function ConnectorsHub() {
     setEditingId(c.id);
     setEditingHasSecret(c.hasSecret);
     setEditingMask(c.secretMask);
-    setActivePresetId(null);
+    setSelected(null);
     setUrlPh(null);
     setDraft({
       name: c.name,
@@ -641,6 +647,7 @@ export function ConnectorsHub() {
         throw new Error(data.error ?? "Could not save connector");
       }
       toast.success(t.savedToast);
+      setInstalled(true);
       setFormOpen(false);
       setEditingId(null);
       setDraft(EMPTY_CONNECTOR_DRAFT);
@@ -772,112 +779,79 @@ export function ConnectorsHub() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-card p-4">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-sm font-semibold text-foreground">{t.title}</h2>
-          <p className="text-xs text-muted-foreground">{t.subtitle}</p>
+    <div className="mx-auto max-w-[880px] space-y-4 pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex rounded-full border border-border p-1 text-sm">
+          {[
+            ["Marketplace", "Каталог", "마켓플레이스"][i],
+            ["Installed", "Нэмсэн", "설치됨"][i],
+          ].map((label, n) => (
+            <button
+              type="button"
+              key={n}
+              aria-pressed={installed === Boolean(n)}
+              className="min-h-10 rounded-full px-3 font-medium text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+              onClick={() => setInstalled(Boolean(n))}
+            >
+              {label}
+              {n === 1 && !loading && !loadError && " · " + (connectors.length + 1)}
+            </button>
+          ))}
         </div>
-        {!formOpen && (
-          <Button size="sm" onClick={startCreate} className="shrink-0 gap-1.5">
-            <Plus className="size-4" />
-            {t.add}
-          </Button>
-        )}
+        <Button variant="ghost" onClick={startCreate} className="gap-1">
+          <Plus size={16} />
+          {["Custom", "Гараар нэмэх", "직접 추가"][i]}
+        </Button>
       </div>
-
-      {/* Built-in always-on Evermind connector */}
-      <div className="flex items-start gap-3 rounded-xl border border-border bg-card/80 p-3.5">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <ShieldCheck className="size-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-medium text-foreground">{t.builtInName}</p>
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-              {t.alwaysOn}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t.builtInDesc}</p>
-        </div>
-      </div>
-
-      {/* Quick-start presets */}
-      <div className="space-y-2 rounded-xl border border-border bg-card p-3.5">
-        <div className="flex items-center gap-1.5">
-          <Sparkles className="size-3.5 text-primary" />
-          <p className="text-xs font-semibold text-foreground">{t.presetsTitle}</p>
-          <span className="text-[11px] text-muted-foreground">· {t.presetsSub}</span>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background px-3 py-2 text-base sm:col-span-2"
-            aria-label={t.presetsTitle} placeholder="Google Drive, Word, Figma, AutoCAD…" />
-          {CONNECTOR_PRESETS.filter((p) => (p.name + " " + t.presetDesc[p.id]).toLowerCase().includes(search.trim().toLowerCase())).map((preset) => {
-            const active = formOpen && activePresetId === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyPreset(preset)}
-                className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
-                  active
-                    ? "border-primary bg-primary/5"
-                    : "border-border bg-background/70 hover:border-primary/40 hover:bg-muted/40"
-                }`}
-              >
-                <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted">
-                  <KindIcon kind={preset.kind} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {preset.name}
-                    </span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                      {preset.badge}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                    {t.presetDesc[preset.id]}
-                  </p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {formOpen && (
-        <div ref={setup} className="scroll-mt-16 space-y-3 rounded-xl border border-primary/40 bg-card p-4">
+      {!installed && <ConnectorMarket onAdd={applyPreset} />}
+      <Dialog
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!saving && !open) {
+            setFormOpen(false);
+            setDraft(EMPTY_CONNECTOR_DRAFT);
+            setEditingId(null);
+          }
+        }}
+      >
+        <DialogContent
+          aria-describedby={undefined}
+          className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto overscroll-contain rounded-2xl p-5 supports-[height:100dvh]:max-h-[85dvh] [&_input]:min-w-0 [&_select]:min-w-0"
+        >
+          <DialogTitle className="flex items-center gap-3 pr-6">
+            {app && <AppIcon icon={app.icon} />}
+            {editingId ? t.edit : (app?.preset.name ?? t.add)}
+          </DialogTitle>
           {draft.kind === "mcp_server" && <p className="text-sm text-muted-foreground">{hint}</p>}
-          <p className="text-sm font-semibold text-foreground">{editingId ? t.edit : t.add}</p>
+          {!app && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-xs text-muted-foreground">{t.name}</span>
+                <input
+                  value={draft.name}
+                  onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                  placeholder={t.namePh}
+                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary"
+                />
+              </label>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1">
-              <span className="text-xs text-muted-foreground">{t.name}</span>
-              <input
-                value={draft.name}
-                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                placeholder={t.namePh}
-                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-xs text-muted-foreground">{t.kind}</span>
-              <select
-                value={draft.kind}
-                disabled={Boolean(editingId)}
-                onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as ConnectorKind }))}
-                className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary disabled:opacity-60"
-              >
-                <option value="mcp_server">{t.kinds.mcp_server}</option>
-                <option value="webhook">{t.kinds.webhook}</option>
-                <option value="web_allowlist">{t.kinds.web_allowlist}</option>
-              </select>
-            </label>
-          </div>
+              <label className="block space-y-1">
+                <span className="text-xs text-muted-foreground">{t.kind}</span>
+                <select
+                  value={draft.kind}
+                  disabled={Boolean(editingId)}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, kind: e.target.value as ConnectorKind }))
+                  }
+                  className="h-10 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary disabled:opacity-60"
+                >
+                  <option value="mcp_server">{t.kinds.mcp_server}</option>
+                  <option value="webhook">{t.kinds.webhook}</option>
+                  <option value="web_allowlist">{t.kinds.web_allowlist}</option>
+                </select>
+              </label>
+            </div>
+          )}
 
           <label className="block space-y-1">
             <span className="text-xs text-muted-foreground">{t.url}</span>
@@ -998,6 +972,7 @@ export function ConnectorsHub() {
               size="sm"
               disabled={saving}
               onClick={() => {
+                setDraft(EMPTY_CONNECTOR_DRAFT);
                 setFormOpen(false);
                 setEditingId(null);
               }}
@@ -1009,196 +984,227 @@ export function ConnectorsHub() {
               {t.save}
             </Button>
           </div>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex items-center justify-center rounded-xl border border-border bg-card py-10 text-xs text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" />
-        </div>
-      ) : loadError ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs">
-          <span className="flex items-center gap-2 text-destructive">
-            <AlertTriangle className="size-4 shrink-0" />
-            {loadError}
-          </span>
-          <Button type="button" size="sm" variant="outline" onClick={() => void load()} className="gap-1.5">
-            <RefreshCw className="size-3.5" />
-            {t.retry}
-          </Button>
-        </div>
-      ) : connectors.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card/50 p-6 text-center text-xs text-muted-foreground">
-          {t.empty}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {connectors.map((c) => {
-            const diag = diagById[c.id];
-            const st = deriveConnectorHealth(c, lang, diag?.errorCode);
-            const rowBusy = Boolean(busyIds[c.id]);
-            const hmacMode =
-              c.kind === "webhook" &&
-              c.authType === "header" &&
-              isHmacSignatureHeader(c.authHeaderName);
-            return (
-              <div key={c.id} className="space-y-2.5 rounded-xl border border-border bg-card p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-                      <KindIcon kind={c.kind} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                          {t.kinds[c.kind]}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            st.tone === "ok"
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                              : st.tone === "warn"
-                                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                                : st.tone === "error"
-                                  ? "bg-destructive/10 text-destructive"
-                                  : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {st.tone === "ok" && <CheckCircle2 className="size-3" />}
-                          {st.tone === "warn" && <AlertTriangle className="size-3" />}
-                          {st.tone === "error" && <XCircle className="size-3" />}
-                          {st.label}
-                          {diag ? ` · ${diag.latencyMs}ms` : ""}
-                        </span>
-                        {diag?.ok && c.kind === "mcp_server" && (
-                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
-                            {t.discoveredTools(diag.toolCount)}
-                          </span>
-                        )}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            c.autoApprove
-                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                              : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {c.endpointUrl}
-                      </p>
-                      {c.hasSecret && (
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">
-                          {hmacMode
-                            ? `HMAC-SHA256 (${c.authHeaderName})`
-                            : c.authType === "header"
-                              ? c.authHeaderName
-                              : "Bearer"}{" "}
-                          · <span className="font-mono">{c.secretMask}</span>
-                        </p>
-                      )}
-                      {c.lastStatus === "error" && (diag?.errorCode || c.lastError) && (
-                        <p className="mt-1 break-words text-[11px] text-destructive">
-                          {diag?.errorCode
-                            ? formatDiagnosticError(diag.errorCode, c.lastError ?? undefined, lang)
-                            : c.lastError}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <Switch
-                    checked={c.enabled}
-                    disabled={rowBusy}
-                    onCheckedChange={(checked) => void toggle(c, checked)}
-                    aria-label={c.name}
-                  />
-                </div>
-
-                {c.allowedTools.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
-                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
-                      <Wrench className="size-3" /> {t.tools}:
-                    </span>
-                    {c.allowedTools.map((tool) => (
-                      <span
-                        key={tool.name}
-                        className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
-                      >
-                        <span className="font-mono">{tool.name}</span>
-                        <span
-                          className={
-                            tool.readOnly
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-amber-600 dark:text-amber-400"
-                          }
-                        >
-                          · {tool.readOnly ? t.readOnly : t.approvalNeeded}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
-                  <button
-                    type="button"
-                    disabled={rowBusy}
-                    onClick={() => void toggleAutoApprove(c, !c.autoApprove)}
-                    title={t.execModeHint}
-                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
-                      c.autoApprove
-                        ? "border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                        : "border-border bg-background text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {t.execModeLabel}: {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
-                  </button>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={testingId === c.id}
-                      onClick={() => void runTest(c)}
-                      className="h-8 gap-1 text-xs"
-                    >
-                      {testingId === c.id ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="size-3.5" />
-                      )}
-                      {testingId === c.id ? t.testing : t.test}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => startEdit(c)}
-                      className="h-8 px-2 text-xs"
-                      aria-label={t.edit}
-                    >
-                      <Pencil className="size-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setDeleteTarget(c)}
-                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
-                      aria-label={t.deleteConfirm}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
+        </DialogContent>
+      </Dialog>
+      {installed && (
+        <>
+          {/* Built-in always-on Evermind connector */}
+          <div className="flex items-start gap-3 rounded-xl border border-border bg-card/80 p-3.5">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <ShieldCheck className="size-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-medium text-foreground">{t.builtInName}</p>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                  {t.alwaysOn}
+                </span>
               </div>
-            );
-          })}
-        </div>
-      )}
+              <p className="mt-0.5 text-xs text-muted-foreground">{t.builtInDesc}</p>
+            </div>
+          </div>
 
+          {loading ? (
+            <div className="flex items-center justify-center rounded-xl border border-border bg-card py-10 text-xs text-muted-foreground">
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            </div>
+          ) : loadError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-xs">
+              <span className="flex items-center gap-2 text-destructive">
+                <AlertTriangle className="size-4 shrink-0" />
+                {loadError}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void load()}
+                className="gap-1.5"
+              >
+                <RefreshCw className="size-3.5" />
+                {t.retry}
+              </Button>
+            </div>
+          ) : connectors.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-card/50 p-6 text-center text-xs text-muted-foreground">
+              {t.empty}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {connectors.map((c) => {
+                const diag = diagById[c.id];
+                const st = deriveConnectorHealth(c, lang, diag?.errorCode);
+                const rowBusy = Boolean(busyIds[c.id]);
+                const hmacMode =
+                  c.kind === "webhook" &&
+                  c.authType === "header" &&
+                  isHmacSignatureHeader(c.authHeaderName);
+                return (
+                  <div
+                    key={c.id}
+                    className="space-y-2.5 rounded-xl border border-border bg-card p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                          <KindIcon kind={c.kind} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-medium text-foreground">{c.name}</p>
+                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                              {t.kinds[c.kind]}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                st.tone === "ok"
+                                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                  : st.tone === "warn"
+                                    ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                    : st.tone === "error"
+                                      ? "bg-destructive/10 text-destructive"
+                                      : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {st.tone === "ok" && <CheckCircle2 className="size-3" />}
+                              {st.tone === "warn" && <AlertTriangle className="size-3" />}
+                              {st.tone === "error" && <XCircle className="size-3" />}
+                              {st.label}
+                              {diag ? ` · ${diag.latencyMs}ms` : ""}
+                            </span>
+                            {diag?.ok && c.kind === "mcp_server" && (
+                              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                                {t.discoveredTools(diag.toolCount)}
+                              </span>
+                            )}
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                c.autoApprove
+                                  ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                                  : "bg-muted text-muted-foreground"
+                              }`}
+                            >
+                              {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {c.endpointUrl}
+                          </p>
+                          {c.hasSecret && (
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {hmacMode
+                                ? `HMAC-SHA256 (${c.authHeaderName})`
+                                : c.authType === "header"
+                                  ? c.authHeaderName
+                                  : "Bearer"}{" "}
+                              · <span className="font-mono">{c.secretMask}</span>
+                            </p>
+                          )}
+                          {c.lastStatus === "error" && (diag?.errorCode || c.lastError) && (
+                            <p className="mt-1 break-words text-[11px] text-destructive">
+                              {diag?.errorCode
+                                ? formatDiagnosticError(
+                                    diag.errorCode,
+                                    c.lastError ?? undefined,
+                                    lang,
+                                  )
+                                : c.lastError}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Switch
+                        checked={c.enabled}
+                        disabled={rowBusy}
+                        onCheckedChange={(checked) => void toggle(c, checked)}
+                        aria-label={c.name}
+                      />
+                    </div>
+
+                    {c.allowedTools.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+                          <Wrench className="size-3" /> {t.tools}:
+                        </span>
+                        {c.allowedTools.map((tool) => (
+                          <span
+                            key={tool.name}
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[10px] text-foreground"
+                          >
+                            <span className="font-mono">{tool.name}</span>
+                            <span
+                              className={
+                                tool.readOnly
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-amber-600 dark:text-amber-400"
+                              }
+                            >
+                              · {tool.readOnly ? t.readOnly : t.approvalNeeded}
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2">
+                      <button
+                        type="button"
+                        disabled={rowBusy}
+                        onClick={() => void toggleAutoApprove(c, !c.autoApprove)}
+                        title={t.execModeHint}
+                        className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                          c.autoApprove
+                            ? "border-amber-500/50 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {t.execModeLabel}: {c.autoApprove ? t.execModeTrusted : t.execModeSafe}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={testingId === c.id}
+                          onClick={() => void runTest(c)}
+                          className="h-8 gap-1 text-xs"
+                        >
+                          {testingId === c.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="size-3.5" />
+                          )}
+                          {testingId === c.id ? t.testing : t.test}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => startEdit(c)}
+                          className="h-8 px-2 text-xs"
+                          aria-label={t.edit}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setDeleteTarget(c)}
+                          className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                          aria-label={t.deleteConfirm}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
       <AlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {

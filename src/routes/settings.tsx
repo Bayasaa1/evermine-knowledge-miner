@@ -151,7 +151,7 @@ function SettingsPage() {
           </section>)}
           <div className="mt-5"><ThemeSwitcher /></div>
         </>}
-        {search.panel === "connectors" && <Suspense fallback={null}><div className="mt-2"><ConnectorsHub /></div></Suspense>}
+        {search.panel === "connectors" && <Suspense fallback={<div role="status" aria-label={t.connectors} className="mx-auto max-w-[880px] space-y-4 motion-safe:animate-pulse"><div className="h-11 w-52 rounded-full bg-muted"/><div className="h-11 rounded-xl bg-muted"/><div className="h-40 rounded-3xl bg-muted"/></div>}><div className="mt-2"><ConnectorsHub /></div></Suspense>}
         {search.panel === "people" && <div className="mt-2"><FriendsPanel /></div>}
         {search.panel === "security" && <SecurityPanel t={t} email={profile?.email ?? ""} />}
         {search.panel === "about" && <div className="mt-2 space-y-2 rounded-xl bg-card p-4 text-sm"><p>{t.aboutText}</p><p className="text-muted-foreground">{t.version} {APP_VERSION}</p></div>}
