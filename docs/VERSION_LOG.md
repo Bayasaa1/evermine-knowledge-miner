@@ -215,3 +215,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Create queues one video privately and selects or creates a draft destination.
 - Upload and recording share the same screen. Existing mining links open progress.
+
+## v-20270101-0709-chat-notifications-connectors
+
+- UTC 2027-01-01T07:11:15.419Z
+- Commit 9b7b741626cb7aced0bb57daf2b0a9c9a7790fd1
+- Deployment https://evermind.pages.dev
+- Room read receipts, chat filters and multiline composer, notification filters and progress-only observers
+- MCP setup search and six bridge templates. Public health 10/10, signed-in load still unmeasured.

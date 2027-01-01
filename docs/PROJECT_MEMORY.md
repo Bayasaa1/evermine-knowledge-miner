@@ -1,5 +1,11 @@
 # Evermind project memory
 
+## 2027-01-01 · v-20270101-0709-chat-notifications-connectors
+
+Released 9b7b741626cb7aced0bb57daf2b0a9c9a7790fd1 on cloudflare-live at https://evermind.pages.dev. Room receipts no longer reload membership, new inserts update locally, and filters simplify chat and alerts. Background observers read progress only. Studio scopes source reads. Six additional MCP templates need an authorized bridge. No native vendor OAuth added.
+
+Types, logic lint, security scan, build, 747 app and 21 script tests passed (9 skipped). Live and browser checks passed. Desktop and phone WebKit fixtures checked composer, alert filter and Drive setup. Ten concurrent public health calls returned 200 with DB reachable in 379–1060 ms. Next measure signed-in load in staging and monitor vault query timeouts.
+
 ## 2027-01-01 · v-20270101-0654-quick-create
 
 Released f246110ad3dbdec7d51f32b5100109e75df9fa3b to https://evermind.pages.dev on cloudflare-live. Create combines one YouTube video, upload, recording and progress. The default uses My Studio or the sole persona and a private Create · Drafts project. Advanced settings expose destination overrides and the original studio. Existing /mining links redirect to /creator#progress. Native media extraction needs the tab open.
