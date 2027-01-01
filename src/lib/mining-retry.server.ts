@@ -50,14 +50,16 @@ export async function retryFailedMiningJobsForUser(
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new MiningRetryError("Invalid limit.", 400);
   }
-  const cutoff = new Date((opts?.nowMs ?? Date.now()) - MINING_LEASE_STALE_MS).toISOString();
+  const now = opts?.nowMs ?? Date.now();
+  const cutoff = new Date(now - MINING_LEASE_STALE_MS).toISOString();
   async function reset(stalled: boolean, remaining?: number) {
     if (jobIds?.length === 0 || remaining === 0) return [];
     const sb = deps?.sb ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
     let query = sb
       .from("mining_jobs")
       .update({ status: "queued", retry_after: null, last_error: null, attempts: 0 })
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .or(`retry_after.is.null,retry_after.lte.${new Date(now).toISOString()}`);
     query = stalled
       ? query.eq("status", "running").lt("updated_at", cutoff)
       : query.in("status", ["error", "abandoned", "paused_quota"]);

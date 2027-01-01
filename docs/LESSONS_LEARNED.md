@@ -200,3 +200,9 @@ The cron and native paths applied a fixed quota delay even for ordinary errors. 
 ### 2027-01-01 On-demand Mining quality report
 
 Progress counts processed windows, including skipped ones. Check owner-scoped inline or archived checkpoints only on demand. Never scan the queue for content. The report compares normalized text across transcript, journal, scenes, on-screen text, knowledge and other text channels, ignoring timing and speaker IDs. It shows the fraction of distinct non-empty parts among processed parts. Pending windows are excluded. A repeated knowledge string alone does not disqualify a part with other distinct content. A missing archive yields no score. A 210/211 regression showed rounding could display 100% despite a missing part. Reserve 100% for reports without gaps. This heuristic cannot validate factual accuracy, paraphrases or non-text signals. Production records remain read-only.
+
+### 2027-01-01 Mining dashboard, alerts and concurrent polling
+
+Before the change only initial reconciliation shared in-flight reads. Run bun scripts/bench/mining-load.ts for a loopback fixture with 750 synthetic jobs per client, six rounds and three simultaneous observers. At 10 and 20 clients the original 160 and 320 requests fell to 60 and 120 by sharing owner-specific progress reads. Every row was checked against the requesting owner. This measures local read coalescing only. It does not test production capacity, RLS or inference.
+
+Use the query refresh timestamp to age leases even on unchanged rows. Keep estimates local to the signed-in workspace, omit estimates until progress is observed and exclude newly added jobs from measured gains. Group recent completions by destination and prioritize stale and failed jobs before truncating alerts. Filter retry_after atomically during bulk recovery so a retry for one stalled job cannot clear another job's cooldown.

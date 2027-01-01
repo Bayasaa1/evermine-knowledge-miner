@@ -15,7 +15,7 @@ function job(status: string, age = 600_000, user_id = owner, project_id = owner)
     updated_at: new Date(nowMs - age).toISOString(),
     next_index: 7,
     results: ["saved"],
-    retry_after: "later",
+    retry_after: null as string | null,
     last_error: "failed",
     attempts: 3,
   };
@@ -43,6 +43,12 @@ function database(rows: ReturnType<typeof job>[]) {
             },
             in(key: "status" | "id", values: string[]) {
               matches = matches.filter((row) => values.includes(row[key]));
+              return this;
+            },
+            or(filter: string) {
+              const prefix = "retry_after.is.null,retry_after.lte.";
+              assert.ok(filter.startsWith(prefix));
+              matches = matches.filter((row) => !row.retry_after || row.retry_after <= filter.slice(prefix.length));
               return this;
             },
             lt(key: "updated_at", value: string) {
@@ -193,4 +199,14 @@ test("health probe records ok latency and avoids exact table counts in source", 
   samples.sort((a, b) => a - b);
   const p95 = samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))] ?? 0;
   assert.ok(p95 < 500);
+});
+
+test("bulk recovery preserves cooldowns even when other jobs are retryable", async () => {
+  const rows = ["paused_quota", "error", "running"].map((status) => ({
+    ...job(status), retry_after: new Date(nowMs + 60_000).toISOString(),
+  }));
+  const before = structuredClone(rows);
+  const result = await retry(owner, { nowMs }, { sb: database(rows), skipRateLimit: true });
+  assert.equal(result.retriedCount, 0);
+  assert.deepEqual(rows, before);
 });

@@ -1,3 +1,4 @@
+import { MiningDashboard } from "./mining-dashboard";
 import { MiningQualityPanel } from "./mining-quality-panel";
 import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -280,6 +281,7 @@ export function summarizeMiningStats(jobs: MiningJob[], now = Date.now()) {
 }
 
 export function isJobRetryable(job: MiningJob, now = Date.now()): boolean {
+  if (Date.parse(job.retryAfter ?? "") > now) return false;
   return (
     job.status === "error" ||
     job.status === "abandoned" ||
@@ -304,8 +306,9 @@ export function failedMiningSummary(
   retryableCount: number;
   reasons: { id: string; label: string; code: MiningErrorCode; error: string }[];
 } {
-  const failed = jobs.filter((j) => j.status === "error" || j.status === "abandoned");
-  const stalled = jobs.filter(
+  const eligible = jobs.filter((j) => isJobRetryable(j, now));
+  const failed = eligible.filter((j) => j.status === "error" || j.status === "abandoned");
+  const stalled = eligible.filter(
     (j) => j.status === "paused_quota" || miningLeaseState(j.status, j.updatedAt, now) === "stale",
   );
   const combined = [...failed, ...stalled];
@@ -379,12 +382,13 @@ export function MiningMonitor({
     setPlaybackError("");
   }, [userId]);
 
-  const { data: jobs = [], isLoading } = useQuery({
+  const { data: jobs = [], dataUpdatedAt, isLoading } = useQuery({
     queryKey: ["mining-jobs", userId],
     queryFn: fetchJobs,
     retry: false,
     // Poll only live work in a visible tab; the worker continues independently.
-    refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000),
+    refetchInterval: (q) => activeMiningInterval(q.state.data ?? [], 4_000) ||
+      (q.state.data?.some((j) => j.status === "error") ? 30_000 : false),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     enabled: isAuthenticated && Boolean(userId),
@@ -396,7 +400,7 @@ export function MiningMonitor({
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["mining-jobs"] }),
   });
 
-  const activeJob = jobs.find((j) => j.status === "running" && j.nextIndex < j.totalChunks) ?? null;
+  const activeJob = jobs.find((j) => miningLeaseState(j.status, j.updatedAt, dataUpdatedAt) === "held" && j.nextIndex < j.totalChunks) ?? null;
 
   const control = useMutation({
     mutationFn: (input: { jobId: string; action: "pause" | "stop" }) => setState({ data: input }),
@@ -435,8 +439,8 @@ export function MiningMonitor({
   });
 
   const stats = useMemo(
-    () => (mounted ? summarizeMiningStats(jobs) : null),
-    [jobs, mounted],
+    () => (mounted ? summarizeMiningStats(jobs, dataUpdatedAt) : null),
+    [jobs, mounted, dataUpdatedAt],
   );
 
   const failedSummary = useMemo(
@@ -467,17 +471,11 @@ export function MiningMonitor({
         ? latestMiningError(
             jobs.filter((j) => LIVE.includes(j.status) || j.status === "error"),
             MINING_LEASE_STALE_MS,
+            dataUpdatedAt,
           )
         : null,
-    [jobs, mounted],
+    [jobs, mounted, dataUpdatedAt],
   );
-
-  const overall = useMemo(() => {
-    if (live.length === 0) return 0;
-    const total = live.reduce((s, j) => s + Math.max(1, j.totalChunks), 0);
-    const done = live.reduce((s, j) => s + j.nextIndex, 0);
-    return Math.round((done / total) * 100);
-  }, [live]);
 
   const row = (job: MiningJob, controls: boolean) => {
     const pct = jobProgress(job);
@@ -658,19 +656,8 @@ export function MiningMonitor({
         <p className="mt-1 text-sm text-muted-foreground">{t.sub}</p>
       </header>
 
-      {live.length > 0 ? (
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-4">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-medium">{t.active}</span>
-            <span className="tabular-nums text-muted-foreground">{overall}%</span>
-          </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
-              style={{ width: `${overall}%` }}
-            />
-          </div>
-        </div>
+      {mounted && dataUpdatedAt > 0 && jobs.length > 0 ? (
+        <MiningDashboard key={userId} jobs={jobs} at={dataUpdatedAt} lang={lang} />
       ) : null}
 
       {/* Same markup on the server and on the first paint in the browser, so the

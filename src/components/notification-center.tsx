@@ -12,12 +12,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { resolveNotificationHref, type NotificationLinkInput } from "@/lib/notification-links";
 import { loadNotifications, saveNotifications } from "@/lib/social";
 import { useNavigate } from "@tanstack/react-router";
-import { Bell, CheckCircle2, KeyRound, Loader2, PauseCircle, TriangleAlert } from "lucide-react";
+import { Bell, CheckCircle2, KeyRound, Loader2, TriangleAlert } from "lucide-react";
 
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 
-import { jobProgress, type MiningJob } from "@/lib/mining-jobs";
+import { groupAlerts } from "@/lib/mining-insights";
 import { listUnreadUpdates, markUpdateRead } from "@/lib/creator-updates.functions";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
 import { pickCopy, useLang, type Lang } from "@/lib/i18n";
@@ -91,77 +91,6 @@ const COPY = {
   },
 };
 
-function jobNote(job: MiningJob, t: (typeof COPY)["en"]): Note | null {
-  const label = job.sourceLabel || job.sourceUrl;
-  const pct = jobProgress(job);
-  const target = { kind: "mining_" + job.status, projectId: job.projectId ?? null };
-  switch (job.status) {
-    case "running":
-      return {
-        id: job.id,
-        tone: "info",
-        icon: Loader2,
-        title: t.running,
-        body: `${label} — ${pct}%`,
-        target,
-        attention: false,
-      };
-    case "queued":
-      return {
-        id: job.id,
-        tone: "info",
-        icon: Loader2,
-        title: t.queued,
-        body: label,
-        target,
-        attention: false,
-      };
-    case "paused_quota":
-      return {
-        id: job.id,
-        tone: "warn",
-        icon: PauseCircle,
-        title: t.pausedQuota,
-        body: label,
-        target,
-        attention: true,
-      };
-    case "paused_user":
-      return {
-        id: job.id,
-        tone: "warn",
-        icon: PauseCircle,
-        title: t.pausedUser,
-        body: label,
-        target,
-        attention: false,
-      };
-    case "abandoned":
-    case "error":
-      return {
-        id: job.id,
-        tone: "warn",
-        icon: TriangleAlert,
-        title: t.failed,
-        body: job.lastError ? `${label} — ${job.lastError.slice(0, 120)}` : label,
-        target,
-        attention: true,
-      };
-    case "done":
-      return {
-        id: job.id,
-        tone: "ok",
-        icon: CheckCircle2,
-        title: t.done,
-        body: label,
-        target,
-        attention: false,
-      };
-    default:
-      return null;
-  }
-}
-
 export function NotificationCenter(_props: { lang?: Lang }) {
   const { lang } = useLang();
   const navigate = useNavigate();
@@ -218,9 +147,20 @@ export function NotificationCenter(_props: { lang?: Lang }) {
       attention: true,
     });
   }
-  for (const job of jobs.slice(0, 20)) {
-    const n = jobNote(job, t);
-    if (n) notes.push(n);
+  const stalled = pickCopy({en:"Mining stalled",mn:"Олборлолт гацсан",ko:"마이닝 지연"},lang);
+  const progress = pickCopy({en:"Mining queue",mn:"Олборлолтын дараалал",ko:"마이닝 대기열"},lang);
+  for (const { kind, job, count } of groupAlerts(jobs, Date.now()).slice(0, 20)) {
+    const attention = kind === "failed" || kind === "stale";
+    const title = { failed: t.failed, stale: stalled, done: t.done, progress }[kind];
+    notes.push({
+      id: "mining-" + kind + "-" + (job.projectId ?? "none"),
+      attention,
+      title: count > 1 ? title + " · " + count : title,
+      body: job.sourceLabel || job.sourceUrl,
+      icon: attention ? TriangleAlert : kind === "done" ? CheckCircle2 : Loader2,
+      tone: attention ? "warn" : kind === "done" ? "ok" : "info",
+      target: { kind: "mining_" + job.status, projectId: job.projectId ?? null },
+    });
   }
   for (const update of updates.slice(0, 10)) {
     notes.push({

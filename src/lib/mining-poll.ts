@@ -23,7 +23,12 @@ export async function pollQueue(
   const previous = new Map(
     state.data.filter((job) => job.status === "done" && job.vaultId).map((job) => [job.id, job]),
   );
-  const current = await read(true);
+  const current = await client.fetchQuery({
+    queryKey: ["mining-jobs", owner, "progress"],
+    queryFn: () => read(true),
+    staleTime: 0,
+    retry: false,
+  });
   return current.map((job) => {
     const saved = previous.get(job.id);
     return saved && saved.updatedAt === job.updatedAt && !job.vaultId && job.status !== "done"

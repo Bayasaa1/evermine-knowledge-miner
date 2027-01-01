@@ -44,3 +44,13 @@ test("a failed reconciliation cannot turn into duplicate work on the next poll",
     client.clear();
   }
 });
+
+test("simultaneous progress polls share one owner request after reconciliation", async () => {
+  const client = new QueryClient();
+  let calls = 0;
+  const read = async () => { calls++; return []; };
+  await pollQueue(client, "a", read);
+  await Promise.all(Array.from({ length: 10 }, () => pollQueue(client, "a", read)));
+  assert.equal(calls, 2);
+  client.clear();
+});
