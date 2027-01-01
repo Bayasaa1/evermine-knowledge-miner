@@ -6,15 +6,43 @@ import { mergeChunkResults } from "@/lib/merge-results";
 import type { ChunkResult } from "@/lib/gemini";
 import {
   claimBlock,
+  failureRetryAfter,
+  isModelUnavailableMessage,
   miningFailure,
   MINING_LEASE_STALE_MS,
   isQuotaMessage,
   packInstructions,
-  quotaRetryAfter,
   shouldSaveMind,
   unpackInstructions,
 } from "@/lib/mining-jobs";
 import type { ChunkStepResult, MiningJob, MiningJobStatus } from "@/lib/mining-jobs";
+
+async function readMiningControlGate(): Promise<"paused" | "backoff" | null> {
+  try {
+    const [{ supabaseAdmin }, { miningGateReason }] = await Promise.all([
+      import("@/integrations/supabase/client.server"),
+      import("@/lib/mining-control"),
+    ]);
+    const { data, error } = await supabaseAdmin
+      .from("mining_control")
+      .select("mining_paused,backoff_until")
+      .eq("id", true)
+      .maybeSingle();
+    if (error) return "paused";
+    return miningGateReason(data ?? null);
+  } catch {
+    // Fail closed: never fire Gemini calls when the global control gate cannot be read.
+    return "paused";
+  }
+}
+
+export const getMiningControlGate = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ gate: "paused" | "backoff" | null }> => {
+    const { assertNotBanned } = await import("@/lib/api-guard.server");
+    await assertNotBanned(context.supabase, context.userId);
+    return { gate: await readMiningControlGate() };
+  });
 
 export const retryFailedMiningJobs = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -318,6 +346,19 @@ export const runNextChunk = createServerFn({ method: "POST" })
       return { job, chunk: null, merged: mergeChunkResults(results), done: false };
     }
 
+    // Global mining_control switch wins over every browser auto-resume tab too.
+    const gate = await readMiningControlGate();
+    if (gate) {
+      return {
+        job,
+        chunk: null,
+        merged: mergeChunkResults(results),
+        done: false,
+        busy: true,
+        paused: true,
+      };
+    }
+
     if (job.status === "done" || job.nextIndex >= job.chunks.length) {
       return {
         job: { ...job, status: "done" },
@@ -511,13 +552,17 @@ export const runNextChunk = createServerFn({ method: "POST" })
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const quota = isQuotaMessage(message);
+      const { UserAiError } = await import("@/lib/user-ai.server");
+      const modelUnavailable =
+        (err instanceof UserAiError && err.code === "model_unavailable") ||
+        isModelUnavailableMessage(message);
+      const quota = !modelUnavailable && isQuotaMessage(message);
       const { httpStatusOf } = await import("@/lib/retry");
       const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
       const failure = miningFailure(row.attempts, quota);
       const status: MiningJobStatus =
         providerStatus === 403 || providerStatus === 422 ? "stopped" : failure.status;
-      const retryAfter = quotaRetryAfter(message);
+      const retryAfter = failureRetryAfter(failure.attempts, quota, modelUnavailable);
       await context.supabase
         .from("mining_jobs")
         .update({

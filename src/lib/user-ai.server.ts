@@ -1314,8 +1314,9 @@ function parseRetryDelaySec(raw: string): number {
  * quota id in the error body says which. Reporting a minute burst as "daily
  * quota used up" used to scare users into thinking their key was dead.
  */
-function classifyGemini429(raw: string): UserAiError {
+function classifyGemini429(raw: string, model?: string): UserAiError {
   const retryAfter = parseRetryDelaySec(raw);
+  const tag = model ? ` (${model})` : "";
   // RetryInfo means Google expects this request to work shortly. Some payloads
   // list several quota names, including daily ones, so "PerDay" alone used to
   // incorrectly disable a key that successfully answered moments later.
@@ -1323,19 +1324,19 @@ function classifyGemini429(raw: string): UserAiError {
   if (isDaily) {
     return new UserAiError(
       "quota",
-      "Your free Gemini daily quota is used up. It resets in a few hours (Pacific midnight) — or choose another key in API Manager.",
+      `Your free Gemini daily quota is used up${tag}. It resets in a few hours (Pacific midnight) — or choose another key in API Manager.`,
       429,
     );
   }
   return new UserAiError(
     "rate_minute",
-    "Too many requests in one minute for the free Gemini tier. Wait a moment and it will work again — this is not your daily quota.",
+    `Too many requests in one minute for the free Gemini tier${tag}. Wait a moment and it will work again — this is not your daily quota.`,
     429,
     retryAfter || 20,
   );
 }
 
-async function raiseForGemini(res: Response): Promise<never> {
+async function raiseForGemini(res: Response, model?: string): Promise<never> {
   const raw = await res.text().catch(() => "");
   let detail = raw.slice(0, 400);
   try {
@@ -1344,14 +1345,24 @@ async function raiseForGemini(res: Response): Promise<never> {
   } catch {
     /* keep the bounded raw text */
   }
-  if (res.status === 429) throw classifyGemini429(raw);
+  if (res.status === 429) throw classifyGemini429(raw, model);
   // A retired model is permanent — never retry it, never mark the key bad.
-  // geminiGenerate catches this code and moves to the newest free model itself.
+  // Report the exact model name so HTTP 404 is clearly distinguished from 503/429.
   if (res.status === 404 || /no longer available|is not found for api version/i.test(detail)) {
     throw new UserAiError(
       "model_unavailable",
-      "Google changed its free Gemini models and no free model answered for this key right now.",
+      model
+        ? `Gemini model "${model}" is unavailable (HTTP 404).`
+        : "Google changed its free Gemini models and no free model answered for this key right now.",
       404,
+    );
+  }
+  if (res.status === 503) {
+    throw new GeminiHttpError(
+      503,
+      model
+        ? `Gemini model "${model}" is temporarily busy (HTTP 503). ${detail}`.trim()
+        : detail || "Gemini model temporarily busy (HTTP 503).",
     );
   }
   if (res.status === 400 && /api key|key not valid|permission/i.test(detail)) {
@@ -1512,10 +1523,12 @@ export async function geminiGenerate(opts: GeminiGenerateOpts): Promise<string> 
   if (opts.videoMining) {
     return runVideoMiningModels(
       (model, signal) => geminiGenerateOnce({ ...opts, model, signal }),
-      undefined, undefined,
+      undefined,
+      undefined,
       async (model) => {
+        // Fail closed: never blindly hit a fallback model when /models failed or omitted it.
         const catalog = await generationModels(opts.credential.value, opts.fetchImpl).catch(() => null);
-        return !catalog?.complete || catalog.names.includes(model);
+        return Boolean(catalog?.complete && catalog.names.includes(model));
       },
     );
   }
@@ -1613,7 +1626,7 @@ async function geminiGenerateOnce(opts: GeminiGenerateOpts): Promise<string> {
         { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) },
       );
     }
-    await raiseForGemini(res);
+    await raiseForGemini(res, model);
   }
   const data = (await res.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
@@ -1707,7 +1720,7 @@ export async function geminiStream(opts: {
         { status: res.status === 429 ? "quota" : "error", errorCode: String(res.status) },
       );
     }
-    await raiseForGemini(res);
+    await raiseForGemini(res, model);
   }
   const streamBody = res.body;
   if (!streamBody) throw new GeminiHttpError(502, "Gemini returned no stream.");

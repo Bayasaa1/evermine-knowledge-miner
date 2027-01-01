@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · Phase 0 Mining Pause Gate, Model 404 Fix & Stale Queue Cleanup (`cloudflare-live`, `v-20270101-0802-mining-pause-model404-fix-v2`)
+
+- P0-M1: Enforced `public.mining_control` (`supabaseAdmin`, fail-closed) in `runNextChunk()` + `getMiningControlGate` (`src/lib/mining-jobs.functions.ts`) and `<MiningAutoResume />` (`src/components/mining-auto-resume.tsx`, preserving `useMiningProgress()` + `document.hidden`), plus exponential backoff (`1m→30m`, immediate `30m` on `model_unavailable`, `isQuotaMessage` excludes `model_unavailable`).
+- P0-M2: Added `SKIPPED_VIDEO_FALLBACK_MODELS` (`gemini-2.5-flash`), 1-hour `MODEL_404_BREAKER_OPEN_MS`, `classifyVideoMiningError`, fail-closed `available()` catalog check, and model-named `raiseForGemini(res, model)` preserving primary `503`/`429` over fallback `404`.
+- P0-M3: Checked local drives (no backup JSON present), confirmed `0` duplicates against `done` jobs, and marked the 230 stale `2026-11-21` jobs `stopped` (`done: 500`, `stopped: 232`, `abandoned: 14`; `11,000` `mind_vaults` and `15` `gemini` keys untouched). `public.mining_control.mining_paused` remains `true`.
+
 ## 2027-01-01 · v-20270101-0732-connector-marketplace
 
 Released 9099f8826f83475916c0373ef84820218d652fbb on cloudflare-live at https://evermind.pages.dev. Connector marketplace groups 29 listings over 14 transport presets. Saved connections remain separate. Vendor OAuth is still external. Local WebKit desktop and phone fixtures checked search, filtering, dialog dismissal, no writes, icons and layout.
@@ -81,7 +87,6 @@ On this SHA five health requests initially timed out with 503. After upstream re
 Released 7d1526fa0497fd7cb685d0219f3918906c7d620d on cloudflare-live at https://evermind.pages.dev. GET reads scoped provider metadata with no catalog lookup. History, minds and connectors have independent deadlines. The founder check remains mandatory. WebKit on deployed assets with a synthetic session and intercepted Council replies verified HTTP 502 handling, retry, four ready agents, desktop 272/848/320 widths, drawers and 16px input at 390px. Anonymous Council GET returned 401. No authenticated live founder session or physical Apple device was available. Historical upstream cause remains unconfirmed.
 
 Type checks, logic lint, security scan, build and 694 app tests passed (8 skipped). Script tests passed (21, one skipped). Site smoke checks failed on feed network timeouts to Supabase. Public health fluctuated between 503 and 200. No database or credential changes.
-
 
 ## 2026-12-22 · Council Desktop Command Center, Non-Blocking Load & Flagship Models (`cloudflare-live`, `v-20261222-1632-council-desktop-ui-hang-fix`)
 

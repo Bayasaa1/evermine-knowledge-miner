@@ -165,3 +165,9 @@ Council and the main outlet had separate desktop rails with different width rule
 
 ### Connector discovery
 Grouping unrelated services in one technical preset obscured which tools a user could configure. Keep names searchable separately, distinguish templates from saved connections and test dialog dismissal without issuing writes.
+
+## 2027-01-01 — Phase 0 Mining Pause Gate & Video Fallback 404 Isolation
+
+- Browser-side auto-resume loops (`<MiningAutoResume />` → `runNextChunk()`) must enforce the global `public.mining_control` gate via `supabaseAdmin` (because `get_mining_status` / RLS only allows admins to read it directly), fail closed on read errors, stop every lane on `paused: true`, and apply exponential backoff (up to 30m) on failing jobs so stale queues cannot burn quota on page load.
+- `isQuotaMessage()` matches `"unavailable"`, so any HTTP 404 message containing `"unavailable"` must be excluded via `isModelUnavailableMessage()` first; otherwise `miningFailure()` never increments `attempts` and spins every 20s forever.
+- Production `ai_usage_events` proved `gemini-2.5-flash` produced `1,547` HTTP 404s (0 successes after `2026-12-16`) while `gemini-3.5-flash-lite` stayed healthy (`4,635` ok, `1,585` transient 503). Skip retired fallback models unconditionally (`SKIPPED_VIDEO_FALLBACK_MODELS`), open a 1-hour breaker on any HTTP 404, fail closed when `/models` cannot confirm fallback availability, and preserve primary 503/429 errors with the exact model name in `raiseForGemini(res, model)`.
