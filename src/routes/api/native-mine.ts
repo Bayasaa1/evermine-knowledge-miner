@@ -43,7 +43,7 @@ export const Route = createFileRoute("/api/native-mine")({
           .eq("source_kind", "upload")
           .maybeSingle();
         if (!job) return json({ error: "Mining record not found." }, 404);
-        const { claimBlock, miningFailure, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
+        const { claimBlock } = await import("@/lib/mining-jobs");
         const blocked = claimBlock(job.status, job.updated_at, job.retry_after);
         if (blocked === 429) return json({ error: "Retry after the cooldown." }, 429);
         if (blocked) return json({ error: "This job cannot be claimed." }, 409);
@@ -89,12 +89,10 @@ export const Route = createFileRoute("/api/native-mine")({
           result = { ...value, window: { start: startSec, end: endSec } };
         } catch (err) {
           const message = err instanceof Error ? err.message : "Mining failed";
-          const quota = isQuotaMessage(message);
-          if ((err as { status?: number; httpStatus?: number })?.status === 403 || (err as { httpStatus?: number })?.httpStatus === 403) {
-            await supabaseAdmin.from("mining_jobs").update({ status: "stopped", last_error: message.slice(0, 500), retry_after: null }).eq("id", jobId).eq("user_id", auth.userId).eq("status", "running").eq("updated_at", claim.updated_at);
-            return aiErrorResponse(err);
-          }
-          await supabaseAdmin.from("mining_jobs").update({ ...miningFailure(job.attempts, quota), last_error: message.slice(0, 500), retry_after: quotaRetryAfter(message) }).eq("id", jobId).eq("user_id", auth.userId).eq("status", "running").eq("updated_at", claim.updated_at);
+          const { miningRecovery } = await import("@/lib/mining-recovery");
+          const { status, attempts, retry_after } = miningRecovery(err, job.attempts);
+          await supabaseAdmin.from("mining_jobs").update({ status, attempts, retry_after, last_error: message.slice(0, 500) }).eq("id", jobId).eq("user_id", auth.userId).eq("status", "running").eq("updated_at", claim.updated_at);
+          if (status === "stopped") return aiErrorResponse(err);
           if (err instanceof Error && !/quota|rate|key/i.test(err.message)) return json({ error: err.message }, 502);
           return aiErrorResponse(err);
         }

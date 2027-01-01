@@ -6,11 +6,7 @@ import { mergeChunkResults } from "@/lib/merge-results";
 import type { ChunkResult } from "@/lib/gemini";
 import {
   claimBlock,
-  failureRetryAfter,
-  isModelUnavailableMessage,
-  miningFailure,
   MINING_LEASE_STALE_MS,
-  isQuotaMessage,
   packInstructions,
   shouldSaveMind,
   unpackInstructions,
@@ -552,17 +548,9 @@ export const runNextChunk = createServerFn({ method: "POST" })
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      const { UserAiError } = await import("@/lib/user-ai.server");
-      const modelUnavailable =
-        (err instanceof UserAiError && err.code === "model_unavailable") ||
-        isModelUnavailableMessage(message);
-      const quota = !modelUnavailable && isQuotaMessage(message);
-      const { httpStatusOf } = await import("@/lib/retry");
-      const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
-      const failure = miningFailure(row.attempts, quota);
-      const status: MiningJobStatus =
-        providerStatus === 403 || providerStatus === 422 ? "stopped" : failure.status;
-      const retryAfter = failureRetryAfter(failure.attempts, quota, modelUnavailable);
+      const { miningRecovery } = await import("./mining-recovery");
+      const failure = miningRecovery(err, row.attempts);
+      const { status, retry_after: retryAfter } = failure;
       await context.supabase
         .from("mining_jobs")
         .update({

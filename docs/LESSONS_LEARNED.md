@@ -192,3 +192,7 @@ Both runners check for completion after claiming. An inconclusive check must sto
 Keep the authenticated browser driver mounted independently of the progress pill in WorkspaceNavigation. Visibility and online events wake the existing loop and still obey the gate, per-job retry times and lease checks. An expired running lease is waiting, not proof of progress.
 
 Pages does not install scheduled Workers. The optional workers/mining/wrangler.toml targets a separate clock with no public fetch handler. Before enabling, verify no other external schedule exists and obtain approval for automatic model calls and maintenance writes. Provision MINING_CRON_SECRET securely on the Worker to match the Pages mining credential (CRON_SECRET takes precedence there). Deploy with npx wrangler deploy --config workers/mining/wrangler.toml from cloudflare-live. Verify scheduled events and mining_worker_state.lease_until over two intervals and confirm next_index advances. Disable the trigger if checks fail. Never reset existing job rows to test scheduling.
+
+### 2027-01-01 Mining retry consistency
+
+The cron and native paths applied a fixed quota delay even for ordinary errors. Cron could also skip a short tail on unrelated failures. Three tests failed against the extracted prior behavior. All runners now use miningRecovery, including provider wait hints capped at one day, ordinary backoff and terminal states without retry timestamps. A short duration alone cannot justify skipping a failed clip. Tests use synthetic responses only.

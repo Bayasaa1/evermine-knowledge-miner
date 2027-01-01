@@ -37,7 +37,7 @@ export const Route = createFileRoute("/api/public/cron/resume-mining")({
 async function runMiningWorker(): Promise<Response> {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { analyzeYoutubeVideo } = await import("@/lib/youtube-mine.server");
-    const { unpackInstructions, isQuotaMessage, quotaRetryAfter } = await import("@/lib/mining-jobs");
+    const { unpackInstructions, quotaRetryAfter } = await import("@/lib/mining-jobs");
 
     // Global switch: while paused or in global backoff, exit before any Gemini call.
     const { miningGateReason, allKeysResting, GLOBAL_BACKOFF_MS } = await import("@/lib/mining-control");
@@ -200,17 +200,16 @@ async function runMiningWorker(): Promise<Response> {
           break;
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          const quota = isQuotaMessage(message);
-          const { httpStatusOf } = await import("@/lib/retry");
-          const providerStatus = httpStatusOf(err) ?? (err as { httpStatus?: number })?.httpStatus;
+          const { miningRecovery } = await import("@/lib/mining-recovery");
+          const recovery = miningRecovery(err, job.attempts ?? 0);
           // An empty AI answer on one part must never strand the whole
           // video: after repeated empty answers, mark that one part as
           // skipped (flagged for later repair) and continue with the next.
           const empty = /empty video analysis/i.test(message);
           // A part under 30s (old plans had 1-second tails) is rejected by
           // Gemini as "invalid argument"; skip it instead of failing the video.
-          const tiny = !quota && chunk.end - chunk.start < 30;
-          if (tiny || (empty && (job.attempts ?? 0) + 1 >= MAX_ATTEMPTS - 1)) {
+          const tiny = recovery.invalidClip && chunk.end - chunk.start < 30;
+          if (tiny || (recovery.status !== "stopped" && recovery.status !== "paused_quota" && empty && (job.attempts ?? 0) + 1 >= MAX_ATTEMPTS - 1)) {
             const nextResults = [
               ...results,
               {
@@ -239,24 +238,17 @@ async function runMiningWorker(): Promise<Response> {
             job.attempts = 0;
             break;
           }
-          // Quota is transient and does not count against the budget;
-          // every other failure does, with growing backoff between tries.
-          const tries = quota ? (job.attempts ?? 0) : (job.attempts ?? 0) + 1;
-          // A permanent failure that used up its tries is abandoned so it
-          // never blocks the worker queue again; the creator can still
-          // retry it by hand from the Studio.
-          const giveUp = !quota && tries >= MAX_ATTEMPTS;
           await supabaseAdmin
             .from("mining_jobs")
             .update({
-              status: providerStatus === 403 || providerStatus === 422 ? "stopped" : quota ? "paused_quota" : giveUp ? "abandoned" : "error",
+              status: recovery.status,
               last_error: message.slice(0, 500),
-              attempts: tries,
-              retry_after: quotaRetryAfter(message),
+              attempts: recovery.attempts,
+              retry_after: recovery.retry_after,
             })
             .eq("id", job.id).eq("status", "running").eq("updated_at", lease);
           paused += 1;
-          if (quota) quotaUsers.add(job.user_id);
+          if (recovery.status === "paused_quota") quotaUsers.add(job.user_id);
           break;
         }
       }
