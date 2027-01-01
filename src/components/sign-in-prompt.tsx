@@ -3,7 +3,7 @@ import { LogIn } from "lucide-react";
 import { ACCOUNT_COPY } from "@/lib/app-nav";
 import { pickCopy, useLang } from "@/lib/i18n";
 
-export function SignInPrompt({ next, message }: { next: "/profile" | "/mining"; message: string }) {
+export function SignInPrompt({ next, message }: { next: "/profile" | "/mining" | "/creator"; message: string }) {
   const { lang } = useLang();
   return (
     <div className="px-4 py-16 text-center">

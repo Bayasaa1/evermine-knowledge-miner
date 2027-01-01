@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Brain, Pickaxe, Settings } from "lucide-react";
+import { Brain, Settings } from "lucide-react";
 import { APP_NAV } from "@/lib/app-nav";
 
 import { MiningStatusPill } from "@/components/mining-status-pill";
@@ -9,7 +9,6 @@ import { pickCopy, useLang, type Lang } from "@/lib/i18n";
 
 const desktopLinks = [
   { to: "/vaults", icon: Brain, label: { en: "Minds", mn: "Mind сан", ko: "마인드" } },
-  { to: "/mining", icon: Pickaxe, label: { en: "Mining", mn: "Олборлолт", ko: "마이닝" } },
   { to: "/settings", icon: Settings, label: { en: "Settings", mn: "Тохиргоо", ko: "설정" } },
 ] as const;
 
@@ -80,9 +79,8 @@ export function BottomNav({ lang }: { lang?: Lang }) {
             {pickCopy(COPY, resolvedLang).workspace}
           </span>
           {cell(desktopLinks[0], true)}
-          {cell(desktopLinks[1], true)}
           <span aria-hidden className="hidden lg:block lg:flex-1" />
-          {cell(desktopLinks[2], true)}
+          {cell(desktopLinks[1], true)}
           {cell(profile)}
         </nav>
       </div>

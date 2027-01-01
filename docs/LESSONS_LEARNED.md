@@ -151,3 +151,6 @@ PostgREST returned PostgreSQL 57014 for both feed orders. Across the inspected 2
 - The previous Command Center used BYOK or Pages secrets and the Supabase project had no Edge Functions. Verify the serving runtime and key source separately. A saved provider entry cannot prove provider availability.
 - A general account confirmation can refer to a phone. Require email confirmation and compare both the JWT and current account against a live session. Test stale sessions, ordinary chat and nonfounder denial separately.
 - A default approval action and unrestricted row updates defeat the review step. Keep one immutable pending plan per agent message, require explicit promotion, lock the claim and test that a second claim cannot succeed. Keep release credentials away from generated code and return bounded diagnostics.
+
+## 2027-01-01 · Quick Create
+Splitting upload, YouTube and queue status across entry points forced repeated setup. Keep automatic destinations owner-scoped and private, recheck them on submission, and normalize a watch URL before queueing so an incidental playlist cannot enqueue other videos. Test navigation after removing desktop items and retain the old progress URL for existing notifications.

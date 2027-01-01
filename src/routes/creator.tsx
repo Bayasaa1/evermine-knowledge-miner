@@ -1,5 +1,6 @@
 import { VIDEO_PRIVACY } from "@/lib/video-privacy";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { QuickStudio } from "@/components/quick-studio";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import { scopedKey } from "@/lib/user-scope";
 import { startVisibleInterval } from "@/hooks/use-visible-interval";
 import { toast } from "sonner";
@@ -371,7 +372,7 @@ export const Route = createFileRoute("/creator")({
       { property: "og:description", content: "Configure your API key, upload a video, and mine structured knowledge." },
     ],
   }),
-  component: Index,
+  component: CreatePage,
 });
 
 type Status = "ready" | "processing" | "complete" | "error" | "paused";
@@ -972,6 +973,19 @@ class QuotaPaused extends Error {
   }
 }
 
+
+function CreatePage() {
+  const hash = useRouterState({select:s=>s.location.hash});
+  const [advanced,setAdvanced]=useState(false);
+  const {lang}=useLang();
+  useEffect(()=>{if(hash==="progress")setAdvanced(false)},[hash]);
+  if(hash==="analytics") return <Index/>;
+  if(advanced) return <>
+    <button className="m-3 min-h-11 rounded-lg border px-4 text-sm" onClick={()=>setAdvanced(false)}>← {pickCopy({en:"Create",mn:"Бүтээх",ko:"만들기"},lang)}</button>
+    <Index/>
+  </>;
+  return <QuickStudio progress={hash==="progress"} onAdvanced={()=>setAdvanced(true)} />;
+}
 
 function Index() {
   const { lang } = useLang();
