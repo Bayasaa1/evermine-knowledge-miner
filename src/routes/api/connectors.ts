@@ -34,6 +34,12 @@ export const Route = createFileRoute("/api/connectors")({
 
         if (!body) return Response.json({ error: "Invalid body" }, { status: 400 });
         const action = typeof body["action"] === "string" ? body["action"] : "";
+        if (action === "googleDrive") {
+          if (body["owner"] !== auth.userId)
+            return Response.json({ error: "Account changed" }, { status: 409 });
+          const { connectDrive } = await import("@/lib/connectors/drive.server");
+          return connectDrive(auth.userId, body["providerToken"]);
+        }
         if (action === "test") {
           const { runConnectorDiagnostic } = await import("@/lib/connectors/diagnostic.server");
           return runConnectorDiagnostic(auth.userId, body);

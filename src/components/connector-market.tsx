@@ -131,9 +131,9 @@ export function ConnectorMarket({ onAdd }: { onAdd: (preset: ConnectorPreset) =>
             <p className="text-sm leading-relaxed text-muted-foreground">
               {
                 [
-                  "Use your MCP server to find files and share documents.",
-                  "MCP серверээрээ файл хайж, баримт хуваалцаарай.",
-                  "MCP 서버로 파일을 찾고 문서를 공유하세요.",
+                  "Connect with Google to list app files and create folders.",
+                  "Google-ээр зөвшөөрөл өгч, аппын файлуудыг харах, хавтас үүсгэх.",
+                  "Google로 연결하여 앱 파일을 보고 폴더를 만드세요.",
                 ][i]
               }
             </p>
@@ -142,7 +142,7 @@ export function ConnectorMarket({ onAdd }: { onAdd: (preset: ConnectorPreset) =>
               onClick={() => onAdd(featured.preset)}
             >
               <Plus size={16} />
-              {add}
+              {["Connect Google Drive","Google Drive холбох","Google Drive 연결"][i]}
             </button>
           </div>
         </section>

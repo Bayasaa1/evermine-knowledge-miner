@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { DRIVE_URL } from "@/lib/connectors/drive";
+import { startDrive, resultKey } from "@/lib/drive-consent";
 import { ConnectorMarket, AppIcon } from "./connector-market";
 import { catalog } from "@/lib/connectors/catalog";
 import { useAuth } from "@/hooks/use-auth";
@@ -619,6 +621,61 @@ export function ConnectorsHub() {
     void load();
   }, [authLoading, load]);
 
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => {
+    let outcome;
+    try {
+      outcome = sessionStorage.getItem(resultKey);
+      sessionStorage.removeItem(resultKey);
+    } catch {
+      return;
+    }
+    if (!outcome) return;
+    if (outcome === "connected") {
+      setInstalled(true);
+      toast.success(
+        ["Google Drive connected", "Google Drive холбогдлоо", "Google Drive 연결됨"][i],
+      );
+    } else if (outcome === "cancelled")
+      toast.info(["Connection cancelled", "Холболтыг цуцаллаа", "연결 취소됨"][i]);
+    else
+      toast.error(
+        (outcome === "admin"
+          ? ["Admin access required", "Админ эрх шаардлагатай", "관리자 권한 필요"]
+          : outcome === "account"
+            ? [
+                "Choose your Evermind Google account",
+                "Evermind-д нэвтэрсэн Google хаягаа сонгоно уу",
+                "Evermind 로그인 계정을 선택하세요",
+              ]
+            : outcome === "permission"
+              ? [
+                  "Check Google Drive API access and allow file access.",
+                  "Drive API болон файлын зөвшөөрлөө шалгана уу.",
+                  "Drive API 및 파일 권한을 확인하세요.",
+                ]
+              : [
+                  "Could not connect Google Drive",
+                  "Google Drive холбож чадсангүй",
+                  "Drive 연결 실패",
+                ])[i],
+      );
+  }, [i]);
+  const connectGoogle = () => {
+    if (connecting) return;
+    setConnecting(true);
+    void startDrive().catch(() => {
+      setConnecting(false);
+      toast.error(
+        [
+          "Sign in and retry Google Drive",
+          "Нэвтэрч Google Drive-г дахин холбоно уу",
+          "로그인 후 다시 시도하세요",
+        ][i],
+      );
+    });
+  };
+
   const startCreate = () => {
     setEditingId(null);
     setEditingHasSecret(false);
@@ -630,6 +687,7 @@ export function ConnectorsHub() {
   };
 
   const applyPreset = (preset: ConnectorPreset) => {
+    if (preset.name === "Google Drive") return connectGoogle();
     setEditingId(null);
     setEditingHasSecret(false);
     setEditingMask(null);
@@ -844,6 +902,11 @@ export function ConnectorsHub() {
           {["Custom", "Гараар нэмэх", "직접 추가"][i]}
         </Button>
       </div>
+      {connecting && (
+        <p role="status" className="text-sm">
+          {["Opening Google…", "Google нээж байна…", "Google 여는 중…"][i]}
+        </p>
+      )}
       {!installed && <ConnectorMarket onAdd={applyPreset} />}
       <Dialog
         open={formOpen}
@@ -901,6 +964,7 @@ export function ConnectorsHub() {
             <span className="text-xs text-muted-foreground">{t.url}</span>
             <input
               type="url"
+              autoComplete="off"
               value={draft.endpointUrl}
               onChange={(e) => setDraft((d) => ({ ...d, endpointUrl: e.target.value }))}
               placeholder={urlPh ?? t.urlPh}
@@ -967,7 +1031,7 @@ export function ConnectorsHub() {
               <span className="text-xs text-muted-foreground">{t.secret}</span>
               <input
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={draft.authSecret}
                 onChange={(e) => setDraft((d) => ({ ...d, authSecret: e.target.value }))}
                 placeholder={
@@ -1142,9 +1206,15 @@ export function ConnectorsHub() {
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                            {c.endpointUrl}
+                            {c.endpointUrl === DRIVE_URL
+                              ? [
+                                  "Google access expires. Reconnect when needed.",
+                                  "Эрхийн хугацаа дуусвал дахин холбоно уу.",
+                                  "만료 시 다시 연결하세요.",
+                                ][i]
+                              : c.endpointUrl}
                           </p>
-                          {c.hasSecret && (
+                          {c.endpointUrl !== DRIVE_URL && c.hasSecret && (
                             <p className="mt-0.5 text-[11px] text-muted-foreground">
                               {hmacMode
                                 ? `HMAC-SHA256 (${c.authHeaderName})`
@@ -1230,16 +1300,27 @@ export function ConnectorsHub() {
                           )}
                           {testingId === c.id ? t.testing : t.test}
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => startEdit(c)}
-                          className="h-8 px-2 text-xs"
-                          aria-label={t.edit}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
+                        {c.endpointUrl === DRIVE_URL ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={connecting}
+                            onClick={connectGoogle}
+                          >
+                            {["Reconnect", "Дахин холбох", "다시 연결"][i]}
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => startEdit(c)}
+                            className="h-8 px-2 text-xs"
+                            aria-label={t.edit}
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           size="sm"

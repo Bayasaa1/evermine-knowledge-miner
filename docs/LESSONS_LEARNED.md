@@ -178,3 +178,5 @@ Grouping unrelated services in one technical preset obscured which tools a user 
 - Applying `truncate` directly to an `inline-flex` chip clips without ellipsis; wrap the label in `<span className="min-w-0 truncate">`.
 - Fixed floating overlays (`top: 8px`) collide with compact mobile feed headers (`3rem`); render conditional mobile action trays as `shrink-0` bars above `<Viewport>` inside `flex h-dvh flex-col`, reserving floating placement for `lg:`.
 - Always gate mount-time private API reads (`GET /api/connectors`) behind `useAuth()` (`!authLoading && isAuthenticated`) so unauthenticated marketplace visitors never trigger 401 error toasts that occlude headers.
+### Drive consent
+Browser autofill mistook the generic connector URL and secret for sign-in fields. Both Drive entry points now use a separate PKCE exchange and a same-owner check, followed by a Drive API probe. Never request a Google password or authenticator code in the app. Reject redirects manually on Workers and keep provider tokens out of URLs, browser storage and diagnostics.

@@ -42,8 +42,19 @@ function GoogleCallback() {
   const { lang } = useLang();
   const text = pickCopy(copy, lang);
   const [status, setStatus] = useState<"pending" | "failed" | "cancelled">("pending");
+  const drive = useRef(false);
   const exchange = useRef<ReturnType<typeof finishGoogleOAuth> | null>(null);
   useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("drive")) {
+      if (!drive.current) {
+        drive.current = true;
+        void import("@/lib/drive-consent")
+          .then(({ finishDrive }) => finishDrive(url))
+          .catch(() => window.location.replace("/settings?panel=connectors"));
+      }
+      return;
+    }
     let active = true;
     // Reuse the single-use exchange across Strict Mode effect replays.
     exchange.current ??= finishGoogleOAuth(supabase.auth, new URL(window.location.href));

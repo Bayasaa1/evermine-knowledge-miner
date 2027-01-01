@@ -17,9 +17,9 @@ const entries: Listing[] = [
     "drive_mcp",
     "Google Drive",
     "google-drive-2020",
-    "Find, upload and share files",
-    "Файл хайх, оруулах, хуваалцах",
-    "파일 검색, 업로드 및 공유",
+    "List app files and create folders",
+    "Аппын файл хайх, хавтас үүсгэх",
+    "앱 파일 검색 및 폴더 생성",
   ],
   [
     0,

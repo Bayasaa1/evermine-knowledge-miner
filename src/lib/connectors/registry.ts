@@ -1,3 +1,4 @@
+import { DRIVE_URL, driveTools } from "./drive";
 import type { ConnectorDiagnosticResult } from "../agent-types";
 import { isHmacSignatureHeader } from "./presets";
 import { webhookHeaders } from "./webhook";
@@ -153,11 +154,13 @@ export async function safeConnectorFetch(
 
 export function toolsForConnector(connector: ConnectorExecutionRecord): ResolvedConnectorTool[] {
   const defs: ConnectorToolDef[] =
-    connector.kind === "mcp_server"
-      ? connector.allowedTools
-      : connector.kind === "webhook"
-        ? WEBHOOK_TOOLS
-        : WEB_ALLOWLIST_TOOLS;
+    connector.endpointUrl === DRIVE_URL
+      ? driveTools
+      : connector.kind === "mcp_server"
+        ? connector.allowedTools
+        : connector.kind === "webhook"
+          ? WEBHOOK_TOOLS
+          : WEB_ALLOWLIST_TOOLS;
 
   return defs.map((tool) => ({
     connectorId: connector.id,
@@ -197,7 +200,11 @@ export async function testConnectorConnection(
         ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
       });
     let tools: ConnectorToolDef[];
-    if (connector.kind === "mcp_server") {
+    if (url === DRIVE_URL) {
+      const { executeDrive } = await import("./drive.server");
+      await executeDrive(connector, "drive_list", {}, fetchImpl);
+      tools = driveTools;
+    } else if (connector.kind === "mcp_server") {
       tools = await listMcpConnectorTools(connector, {
         safeFetch,
         buildHeaders: buildConnectorAuthHeaders,
@@ -277,6 +284,12 @@ export async function executeResolvedTool(
       };
     }
 
+    if (connector.endpointUrl === DRIVE_URL) {
+      if (connector.userId !== userId) throw new Error("Invalid owner");
+      const { executeDrive } = await import("./drive.server");
+      const data = await executeDrive(connector, toolName, args, fetchImpl);
+      return { ok: true, data, durationMs: Date.now() - started };
+    }
     const boundFetch: NonNullable<Parameters<typeof callMcpConnectorTool>[3]["safeFetch"]> = (
       u,
       init,
