@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · v-20270101-1350-mining-lookup-recovery
+
+Released a64aa63a6bf9b866929d5460735f6afbfe2a0db5 on cloudflare-live at https://evermind.pages.dev. Mining looks up owner and source IDs before small batch verification. Failed checks conditionally release the lease with a five-minute delay. Keep historical jobs and API keys untouched. Scheduler and actual throughput remain unverified.
+
+Two new regression cases failed before the recovery fix. All 10 completion tests passed afterwards. Live and browser checks passed. Both type checks, security, lint, build, 764 app and 21 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-1327-google-drive-consent
 
 Released 1848f1a71dece0df5c1e1124876c281101b973a4 on cloudflare-live at https://evermind.pages.dev. Google Drive uses isolated Google OAuth PKCE, a same-owner check and a Drive API probe. Agent tools list app-authorized files and create folders. Access expires and requires reconnect. External connector admin gate remains. Real user consent and Google project API enablement remain unverified.

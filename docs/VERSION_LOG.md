@@ -267,3 +267,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Direct Google Drive consent, encrypted per-owner access and agent list/folder tools
 - Limited drive.file access for admins. Reconnect after expiry.
+
+## v-20270101-1350-mining-lookup-recovery
+
+- UTC 2027-01-01T13:52:23.995Z
+- Commit a64aa63a6bf9b866929d5460735f6afbfe2a0db5
+- Deployment https://evermind.pages.dev
+- Indexed mining completion checks and lease recovery
+- No job restart. Scheduler and real throughput require separate validation.
