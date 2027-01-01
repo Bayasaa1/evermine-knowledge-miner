@@ -283,3 +283,11 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Workspace mining driver and scheduled Worker source
 - No job restart. Scheduler and real throughput require separate validation.
+
+## v-20270101-1401-mining-retry-guards
+
+- UTC 2027-01-01T14:02:35.014Z
+- Commit 62d86a173a7a0f3cc0df4ee93fa326e5e4f958de
+- Deployment https://evermind.pages.dev
+- Shared mining retry policy and clip protection
+- No job restart. Scheduler and real throughput require separate validation.

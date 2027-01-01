@@ -1,5 +1,11 @@
 # Session Handoff (Zero-Context-Loss Status)
 
+## 2027-01-01 · v-20270101-1401-mining-retry-guards
+
+Released 62d86a173a7a0f3cc0df4ee93fa326e5e4f958de on cloudflare-live at https://evermind.pages.dev. Browser, native and cron use the shared retry decision. Synthetic tests only. No Worker activation or job restart.
+
+Three retry tests failed before implementation and passed afterwards. Live and browser checks passed. Both type checks, security, lint, build, 767 app and 23 script tests passed (9 skipped).
+
 ## 2027-01-01 · v-20270101-1356-mining-workspace-clock
 
 Released e53d325edc3b11a3e457873b3ebeaa852b895c6b on cloudflare-live at https://evermind.pages.dev. The workspace driver remains mounted when the pill is hidden. Cloudflare scheduled Worker dry-run passed. No Worker deployment or secret installation. Check for external clocks before activation.
