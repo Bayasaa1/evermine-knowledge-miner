@@ -1,3 +1,4 @@
+import { MiningQualityPanel } from "./mining-quality-panel";
 import { useMiningPoll } from "@/hooks/use-mining-poll";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -596,6 +597,7 @@ export function MiningMonitor({
             style={{ width: `${Math.max(pct, job.status === "running" ? 3 : 0)}%` }}
           />
         </div>
+        {(job.nextIndex > 0 || job.status === "done") && <MiningQualityPanel key={userId + ":" + job.id} job={job} lang={lang} />}
         {job.chunks.length > 0 ? (
           <details className="mt-1">
             <summary className="cursor-pointer text-[11px] text-muted-foreground">

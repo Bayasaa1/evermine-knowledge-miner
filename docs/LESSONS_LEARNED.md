@@ -196,3 +196,7 @@ Pages does not install scheduled Workers. The optional workers/mining/wrangler.t
 ### 2027-01-01 Mining retry consistency
 
 The cron and native paths applied a fixed quota delay even for ordinary errors. Cron could also skip a short tail on unrelated failures. Three tests failed against the extracted prior behavior. All runners now use miningRecovery, including provider wait hints capped at one day, ordinary backoff and terminal states without retry timestamps. A short duration alone cannot justify skipping a failed clip. Tests use synthetic responses only.
+
+### 2027-01-01 On-demand Mining quality report
+
+Progress counts processed windows, including skipped ones. Check owner-scoped inline or archived checkpoints only on demand. Never scan the queue for content. The report compares normalized text across transcript, journal, scenes, on-screen text, knowledge and other text channels, ignoring timing and speaker IDs. It shows the fraction of distinct non-empty parts among processed parts. Pending windows are excluded. A repeated knowledge string alone does not disqualify a part with other distinct content. A missing archive yields no score. A 210/211 regression showed rounding could display 100% despite a missing part. Reserve 100% for reports without gaps. This heuristic cannot validate factual accuracy, paraphrases or non-text signals. Production records remain read-only.

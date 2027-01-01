@@ -752,3 +752,21 @@ export const attachMiningJobVault = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+// Explicit, read-only inspection. Keep archives out of polling and client caches.
+export const getMiningQuality = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ jobId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: job, error } = await context.supabase.from("mining_jobs")
+      .select("results,vault_id,next_index,total_chunks,status,updated_at")
+      .eq("id", data.jobId).eq("user_id", context.userId).maybeSingle();
+    if (error || !job) throw new Error("QUALITY_UNAVAILABLE");
+    const { loadMiningCheckpoints } = await import("./mining-checkpoints.server");
+    const { inspectQuality } = await import("./mining-quality");
+    const parts = await loadMiningCheckpoints(context.supabase, {
+      results: job.results, vault_id: job.vault_id, user_id: context.userId,
+    }).catch(() => { throw new Error("QUALITY_UNAVAILABLE"); });
+    const count = job.status === "done" ? job.total_chunks : job.next_index;
+    return { ...inspectQuality(parts, count, job.total_chunks), updatedAt: job.updated_at };
+  });
