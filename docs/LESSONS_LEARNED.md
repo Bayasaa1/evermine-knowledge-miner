@@ -212,3 +212,9 @@ Use the query refresh timestamp to age leases even on unchanged rows. Keep estim
 - A confirmed database function without a deployed caller did not recover the queue. Replace the exact-count scan with the owner-scoped RPC and distinguish empty successful results from errors or malformed responses. Check saved checkpoint counts before retry; never reset the rows to test recovery.
 - Background roles must not silently fall back to paid-classified credentials. Preserve quota cooldowns and attempts when there is no free key. Provider-side model price and account billing cannot be inferred from a key label alone.
 - Deployment health and CI do not prove an authenticated agent resumed. Record actual release SHA, missing remote tag and unavailable mobile gate explicitly.
+
+## 2027-01-02 · API catalog, free execution and grant sequencing
+
+- Provider-level free labels were insufficient: a mixed-price API may use a paid model with the same key. Explicit free-model routing must survive overrides/fallbacks; account-tier allowance is not an invoice guarantee. Retire unavailable providers without deleting saved history.
+- API key validation should use server-side metadata and safe fixed endpoints, not browser CORS or unsolicited inference tests. Restrict raw credential columns only after server-side owner-scoped handlers are deployed and verified. Existing native upload credential handling remains a separate compatibility boundary.
+- Never present a fixed quota or estimated usage as actual charges. Read monthly ledger aggregates with owner scope; fail closed for automatic paid routing when the estimate is unavailable.
