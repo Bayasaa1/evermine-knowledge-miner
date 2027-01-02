@@ -61,6 +61,7 @@ const clean = (v: unknown, max = 200): string =>
 export async function roleChoice(
   userId: string,
   role: AiRole,
+  admin?: Admin,
 ): Promise<{
   provider: string;
   keyTail: string | null;
@@ -68,7 +69,7 @@ export async function roleChoice(
   autoFallback: boolean;
 } | null> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = admin ?? (await import("@/integrations/supabase/client.server")).supabaseAdmin;
     const { data } = await supabaseAdmin
       .from("user_ai_roles")
       .select("provider, key_tail, key_id, auto_fallback")
@@ -139,6 +140,12 @@ export type ResolvedUserKey = {
  */
 const LIVE_ROLES = new Set(["chat", "assistant", "translate"]);
 const BACKGROUND_ROLES = new Set(["mine", "mine_write", "core_brain"]);
+// Mining, its write-up and automatic Core Brain work must wait rather than
+// spend on a paid key. Only explicitly classified free-tier credentials qualify.
+function permitsRoleCost(role: AiRole, costKind: string | null | undefined): boolean {
+  return !BACKGROUND_ROLES.has(role) || costKind === "free-tier";
+}
+
 export function guardsFromBackground(role: string, otherRole: string): boolean {
   return BACKGROUND_ROLES.has(role) && LIVE_ROLES.has(otherRole);
 }
@@ -239,12 +246,12 @@ export async function resolveUserAiKey(
   if (opts?.providerId !== undefined) {
     const { data: r } = await supabaseAdmin
       .from("user_ai_keys")
-      .select("id,provider,api_key,model,endpoint,updated_at")
+      .select("id,provider,api_key,model,endpoint,updated_at,cost_kind")
       .eq("id", opts.providerId)
       .eq("user_id", userId)
       .eq("enabled", true)
       .maybeSingle();
-    if (!r || !allowed.includes(r.provider))
+    if (!r || !allowed.includes(r.provider) || !permitsRoleCost(role, r.cost_kind))
       throw new UserAiError(
         "no_credential",
         "Selected AI key is unavailable or not accessible.",
@@ -265,7 +272,7 @@ export async function resolveUserAiKey(
       ...(custom ? { customEndpointAllowed: true } : {}),
     };
   }
-  const choice = await roleChoice(userId, role);
+  const choice = await roleChoice(userId, role, supabaseAdmin);
   const now = new Date().toISOString();
   const query = supabaseAdmin
     .from("user_ai_keys")
@@ -277,11 +284,13 @@ export async function resolveUserAiKey(
     .in("provider", allowed)
     .order("rank", { ascending: true })
     .order("updated_at", { ascending: false });
+  if (BACKGROUND_ROLES.has(role)) query.eq("cost_kind", "free-tier");
   const { data } = await query;
+  const costEligible = (data ?? []).filter((r) => permitsRoleCost(role, r.cost_kind));
   // Self-heal: an "exhausted" key whose cooldown has passed is usable again.
   // Also heals rests longer than 20 min left by the old one-hour rule.
   const maxRest = new Date(Date.now() + 20 * 60 * 1000).toISOString();
-  const healIds = (data ?? [])
+  const healIds = costEligible
     .filter(
       (r) =>
         r.status === "exhausted" &&
@@ -295,9 +304,9 @@ export async function resolveUserAiKey(
       .in("id", healIds);
   }
   const customOk =
-    (data ?? []).some((r) => r.provider === "custom") &&
+    costEligible.some((r) => r.provider === "custom") &&
     (await canUseCustomAiEndpoint(userId, supabaseAdmin));
-  const rows = (data ?? [])
+  const rows = costEligible
     .filter((r) => r.provider !== "custom" || customOk)
     .map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r));
   const unusableReason = (row: (typeof rows)[number]): SkippedAssigned["reason"] | null => {
@@ -308,7 +317,7 @@ export async function resolveUserAiKey(
     return null;
   };
   // Teams: a job with its own ordered team tries those keys first, in that
-  // order (e.g. free Gemini first, then the paid account). When every team key
+  // order. Background jobs never enter the paid-key pool. When every team key
   // is resting or out of quota, the job still falls back to the account's other
   // compatible keys instead of stopping — unless the user marked the team
   // "only these keys" (exclusive). Keys that another job keeps for itself are
@@ -376,7 +385,7 @@ export async function resolveUserAiKey(
     (wantedHealthy ? wanted : null) ??
     (!choice || choice.autoFallback || team.length > 1
       ? usable[0]
-      : skipIds.includes(wanted?.id ?? "")
+      : BACKGROUND_ROLES.has(role) || skipIds.includes(wanted?.id ?? "")
         ? undefined
         : wanted);
   if (!selected) throw new UserAiError("no_credential", NO_CREDENTIAL);
@@ -427,16 +436,18 @@ async function markKeyUnavailable(
 export async function geminiLaneKeyIds(userId: string, role: AiRole = "mine"): Promise<string[]> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const now = new Date().toISOString();
-  const { data: keys } = await supabaseAdmin
+  const query = supabaseAdmin
     .from("user_ai_keys")
-    .select("id, status, cooldown_until, rank, updated_at")
+    .select("id, status, cooldown_until, rank, updated_at, cost_kind")
     .eq("user_id", userId)
     .eq("enabled", true)
     .eq("provider", "gemini")
     .order("rank", { ascending: true })
     .order("updated_at", { ascending: false });
+  if (BACKGROUND_ROLES.has(role)) query.eq("cost_kind", "free-tier");
+  const { data: keys } = await query;
   const healthy = (keys ?? []).filter(
-    (k) => k.status !== "invalid" && !(k.cooldown_until && k.cooldown_until > now),
+    (k) => permitsRoleCost(role, k.cost_kind) && k.status !== "invalid" && !(k.cooldown_until && k.cooldown_until > now),
   );
   const { data: roleRows } = await supabaseAdmin
     .from("user_ai_roles")
@@ -532,11 +543,11 @@ async function assignedUserAiKey(userId: string, role: AiRole): Promise<Resolved
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("user_ai_keys")
-    .select("id, provider, api_key, model, endpoint, enabled")
+    .select("id, provider, api_key, model, endpoint, enabled, cost_kind")
     .eq("user_id", userId)
     .eq("id", choice.keyId)
     .maybeSingle();
-  if (!data?.enabled || !ROLE_PROVIDERS[role].includes(data.provider)) return null;
+  if (!data?.enabled || !ROLE_PROVIDERS[role].includes(data.provider) || !permitsRoleCost(role, data.cost_kind)) return null;
   const custom = data.provider === "custom";
   if (custom && !(await canUseCustomAiEndpoint(userId))) return null;
   return {
@@ -1069,6 +1080,13 @@ export async function resolveGeminiCredential(
   body?: { apiKey?: unknown },
   role?: AiRole,
 ): Promise<AiCredential> {
+  // The legacy raw-key fallback does not know billing classifications or teams.
+  // Never allow a mining credential to escape the role's free-tier filter.
+  if (role && BACKGROUND_ROLES.has(role)) {
+    const resolved = await resolveUserAiKey(userId, role);
+    if (resolved.provider !== "gemini") throw new UserAiError("no_credential", NO_CREDENTIAL);
+    return { kind: "gemini_key", value: resolved.apiKey };
+  }
   try {
     if (role) {
       try {

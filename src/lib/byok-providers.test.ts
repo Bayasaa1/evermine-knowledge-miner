@@ -159,3 +159,36 @@ test("owner-scoped selection, masked metadata and no foreign fallback", async ()
     { status: 403 },
   );
 });
+
+function miningCostDatabase(includeFree: boolean) {
+  const row = { provider: "gemini", api_key: "fixture-only", model: null, endpoint: null, enabled: true,
+    status: "ok", cooldown_until: null, monthly_limit_usd: 100, spend_usd: 0, updated_at: null };
+  const paid = { ...row, id: "paid-key", cost_kind: "paid", rank: 0 };
+  const free = { ...row, id: "free-key", cost_kind: "free-tier", rank: 1 };
+  return createClient<Database>("https://db.example.com", "fake", { auth: { persistSession: false }, global: {
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      const q = url.searchParams;
+      if (url.pathname.endsWith("user_ai_roles")) {
+        const assigned = { role: q.get("role")?.slice(3) ?? "mine", provider: "gemini", key_id: paid.id, auto_fallback: true, team_key_ids: [paid.id, free.id], exclusive: false };
+        return Response.json(q.has("role") ? assigned : [assigned]);
+      }
+      assert.ok(url.pathname.endsWith("user_ai_keys"));
+      if (q.has("id")) return Response.json(q.get("id") === "eq.paid-key" ? paid : free);
+      // Deliberately ignore the server-side filter so the defensive local check is exercised too.
+      return Response.json(includeFree ? [paid, free] : [paid]);
+    },
+  } });
+}
+
+test("background mining and its write-up/Core Brain cannot use a paid key even when assigned", async () => {
+  for (const role of ["mine", "mine_write", "core_brain"] as const) {
+    const db = miningCostDatabase(true);
+    assert.equal((await resolveUserAiKey(owner, role, [], { supabaseAdmin: db })).id, "free-key");
+    await assert.rejects(resolveUserAiKey(owner, role, [], { supabaseAdmin: db, providerId: "paid-key" }), { httpStatus: 403 });
+    await assert.rejects(resolveUserAiKey(owner, role, [], { supabaseAdmin: miningCostDatabase(false) }), { code: "no_credential" });
+    await assert.rejects(resolveUserAiKey(owner, role, ["free-key"], { supabaseAdmin: db }), { code: "no_credential" });
+  }
+  const db = miningCostDatabase(true);
+  assert.equal((await resolveUserAiKey(owner, "assistant", [], { supabaseAdmin: db, providerId: "paid-key" })).id, "paid-key");
+});

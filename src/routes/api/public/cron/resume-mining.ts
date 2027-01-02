@@ -44,7 +44,7 @@ async function runMiningWorker(): Promise<Response> {
     const { data: control } = await supabaseAdmin.from("mining_control").select("mining_paused,backoff_until").eq("id", true).maybeSingle();
     const gate = miningGateReason(control ?? null);
     if (gate === "paused") return json({ ok: true, skipped: gate, scanned: 0, resumed: 0, paused: 0, saved: 0, rooted: 0 }, 200);
-    const { data: keyRows } = gate ? { data: [] } : await supabaseAdmin.from("user_ai_keys").select("enabled,status,cooldown_until").eq("provider", "gemini");
+    const { data: keyRows } = gate ? { data: [] } : await supabaseAdmin.from("user_ai_keys").select("enabled,status,cooldown_until").eq("provider", "gemini").eq("cost_kind", "free-tier");
     const blocked = gate || (allKeysResting(keyRows ?? []) ? "all_keys_resting" : null);
     if (blocked === "all_keys_resting") {
       await supabaseAdmin.from("mining_control").update({ backoff_until: new Date(Date.now() + GLOBAL_BACKOFF_MS).toISOString() }).eq("id", true);

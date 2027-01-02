@@ -338,6 +338,13 @@ export function orderMiningQueue<T extends { queuePosition: number; nextIndex: n
   });
 }
 
+/** One checkpoint probe after a Vault failure before parallel lanes resume.
+ * The caller has already excluded held leases and waiting cooldowns. */
+export function miningRecoveryBatch<T extends { lastError?: string | null }>(ready: T[]) {
+  const probe = ready.find((job) => job.lastError === "VAULT_CHECK_FAILED");
+  return probe ? { queue: [probe], probe: true } : { queue: ready, probe: false };
+}
+
 export type PartState = "done" | "mining" | "waiting" | "failed";
 
 /** Per-part list shown before and during mining. */

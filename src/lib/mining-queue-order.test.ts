@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MINING_ACTIVE_WINDOW, isQuotaMessage, orderMiningQueue } from "./mining-jobs";
+import { MINING_ACTIVE_WINDOW, isQuotaMessage, orderMiningQueue, miningRecoveryBatch } from "./mining-jobs";
 
 const j = (id: string, queuePosition: number, nextIndex: number, createdAt: string) => ({ id, queuePosition, nextIndex, createdAt, updatedAt: createdAt });
 
@@ -13,4 +13,15 @@ test("active window is small, never the whole queue", () => {
 });
 test("Cloudflare 524 timeout is a temporary wait, not a dead error", () => {
   assert.equal(isQuotaMessage("error code: 524"), true);
+});
+
+test("Vault retries probe one eligible checkpoint before returning to normal parallel mining", () => {
+  const first = { id: "first", lastError: "VAULT_CHECK_FAILED", nextIndex: 54 };
+  const second = { id: "second", lastError: "VAULT_CHECK_FAILED", nextIndex: 55 };
+  const healthy = { id: "other", lastError: null, nextIndex: 12 };
+  const queue = [healthy, first, second];
+  assert.deepEqual(miningRecoveryBatch(queue), { queue: [first], probe: true });
+  assert.deepEqual(queue, [healthy, first, second]);
+  assert.deepEqual(miningRecoveryBatch([healthy, {...first, lastError: null}, second]), { queue: [second], probe: true });
+  assert.deepEqual(miningRecoveryBatch([healthy]), { queue: [healthy], probe: false });
 });

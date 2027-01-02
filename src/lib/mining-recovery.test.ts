@@ -35,3 +35,10 @@ test("ordinary failures slow down and stop at the limit", () => {
     AUTO_RESUME_FAIL_MAX_MS,
   );
 });
+
+test("no eligible free key pauses without consuming the saved job's attempt budget", () => {
+  const result = miningRecovery(Object.assign(new Error("No free mining key"), { code: "no_credential", httpStatus: 400 }), 2, now);
+  assert.equal(result.status, "paused_quota");
+  assert.equal(result.attempts, 2);
+  assert.equal(Date.parse(result.retry_after!) - now.getTime(), 300_000);
+});

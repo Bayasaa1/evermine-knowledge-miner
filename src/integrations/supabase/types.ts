@@ -2640,6 +2640,18 @@ export type Database = {
         Returns: string
       }
       mind_owner_id: { Args: { _mind_id: string }; Returns: string }
+      mining_completed_sources: {
+        Args: {
+          p_owner: string
+          p_persona: string
+          p_project: string
+          p_urls: string[]
+        }
+        Returns: {
+          url: string
+          vault_id: string
+        }[]
+      }
       my_duplicate_persona_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]

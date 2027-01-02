@@ -23,6 +23,7 @@ import {
   MINING_POLL_MS,
   miningLeaseState,
   orderMiningQueue,
+  miningRecoveryBatch,
   type MiningJob,
 } from "@/lib/mining-jobs";
 import { useAuth } from "@/hooks/use-auth";
@@ -103,14 +104,14 @@ export function MiningAutoResume() {
           queryKey: ["mining-jobs", userId, "progress"], queryFn: list, staleTime: MINING_POLL_MS, retry: false,
         });
         if (cancelled || document.hidden) return;
-        const queue = playlistOrder(jobs, backoffsRef.current);
+        const { queue, probe } = miningRecoveryBatch(playlistOrder(jobs, backoffsRef.current));
         // Nothing runnable or every candidate is resting: back off quietly.
         if (!queue.length) {
           idle = true;
           return;
         }
         idle = false;
-        const laneCount = await lanes().catch(() => 1);
+        const laneCount = probe ? 1 : await lanes().catch(() => 1);
         let haltedByGate = false;
         // Lane 0 is the Studio screen's own key; auto lanes start at 1 so a
         // video the creator is watching mine is never on the same key.
@@ -144,6 +145,7 @@ export function MiningAutoResume() {
                 }
                 // Stay on this video while parts succeed (a saved part returns "queued").
                 if (
+                  probe ||
                   res.busy ||
                   res.done ||
                   (current.status !== "running" && current.status !== "queued")

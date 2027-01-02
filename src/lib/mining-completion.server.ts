@@ -37,67 +37,27 @@ async function findSources(db: SupabaseClient, scope: Scope, urls: string[], sig
   const unique = [...new Set(urls)];
   for (let i = 0; i < unique.length; i += 40) {
     const batch = unique.slice(i, i + 40);
-    // Keep this predicate aligned with mind_vaults_user_kind_source_url_idx.
-    // Adding project and persona here made Postgres scan both unrelated indexes
-    // and decompress large payloads even for a source that had never been mined.
-    for (let offset = 0; ; offset += 120) {
-      const base = db
-        .from("mind_vaults")
-        .select("id", { count: "exact" })
-        .eq("user_id", scope.user_id)
-        .eq("kind", "mine");
-      const lookup =
-        batch.length === 1
-          ? base.eq("payload->source->>url", batch[0]!)
-          : base.in("payload->source->>url", batch);
-      const {
-        data: ids,
-        error,
-        count,
-      } = await lookup
-        .order("created_at")
-        .order("id")
-        .range(offset, offset + 119)
-        .abortSignal(signal);
-      if (error) throw error;
-      if (!ids || (count !== null && ids.length !== Math.max(0, Math.min(120, count - offset))))
-        throw new Error("Incomplete source lookup");
-
-      // A single legacy URL can have hundreds of large partial checkpoints.
-      // Pin verification to small ID sets, re-check scope and the current URL,
-      // and never send payloads over the wire.
-      for (let start = 0; start < ids.length; start += 12) {
-        const verified = await db
-          .from("mind_vaults")
-          .select("id,project_id,persona_id,kind,payload->source->>url", { count: "exact" })
-          .in(
-            "id",
-            ids.slice(start, start + 12).map((row) => row.id),
-          )
-          .eq("user_id", scope.user_id)
-          .eq("payload->>status", "mined")
-          .not("payload->>result", "is", null)
-          .order("created_at")
-          .order("id")
-          .abortSignal(signal);
-        if (verified.error) throw verified.error;
-        if (!verified.data || (verified.count !== null && verified.count !== verified.data.length))
-          throw new Error("Incomplete source verification");
-        for (const row of verified.data) {
-          // Keeping scope predicates in SQL here reintroduced a bitmap scan
-          // across *all* project checkpoints instead of the selected IDs.
-          if (
-            row.project_id !== scope.project_id ||
-            row.persona_id !== scope.persona_id ||
-            row.kind !== "mine"
-          )
-            continue;
-          if (batch.includes(row.url) && !found.has(row.url)) found.set(row.url, row.id);
-        }
-        if (batch.every((url) => found.has(url))) break;
+    // The database function materializes indexed owner/source matches before
+    // checking scope and the final result. One small read replaces the old
+    // exact-count ID scan plus payload-verification round trips.
+    const { data, error } = await db
+      .rpc("mining_completed_sources", {
+        p_owner: scope.user_id,
+        p_project: scope.project_id,
+        p_persona: scope.persona_id,
+        p_urls: batch,
+      })
+      .abortSignal(signal);
+    if (error) throw error;
+    // An empty array is a confirmed miss. Missing or malformed data is an
+    // inconclusive lookup and must never permit a model call.
+    if (!Array.isArray(data)) throw new Error("Incomplete source lookup");
+    for (const row of data) {
+      if (!row || typeof row.url !== "string" || typeof row.vault_id !== "string" ||
+          !row.vault_id || !batch.includes(row.url) || found.has(row.url)) {
+        throw new Error("Invalid source lookup result");
       }
-      if (ids.length < 120 || count === offset + ids.length || batch.every((url) => found.has(url)))
-        break;
+      found.set(row.url, row.vault_id);
     }
   }
   return found;
