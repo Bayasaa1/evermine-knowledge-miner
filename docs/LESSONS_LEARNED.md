@@ -206,3 +206,9 @@ Progress counts processed windows, including skipped ones. Check owner-scoped in
 Before the change only initial reconciliation shared in-flight reads. Run bun scripts/bench/mining-load.ts for a loopback fixture with 750 synthetic jobs per client, six rounds and three simultaneous observers. At 10 and 20 clients the original 160 and 320 requests fell to 60 and 120 by sharing owner-specific progress reads. Every row was checked against the requesting owner. This measures local read coalescing only. It does not test production capacity, RLS or inference.
 
 Use the query refresh timestamp to age leases even on unchanged rows. Keep estimates local to the signed-in workspace, omit estimates until progress is observed and exclude newly added jobs from measured gains. Group recent completions by destination and prioritize stale and failed jobs before truncating alerts. Filter retry_after atomically during bulk recovery so a retry for one stalled job cannot clear another job's cooldown.
+
+## 2027-01-02 · Mining source reconciliation and billing guard
+
+- A confirmed database function without a deployed caller did not recover the queue. Replace the exact-count scan with the owner-scoped RPC and distinguish empty successful results from errors or malformed responses. Check saved checkpoint counts before retry; never reset the rows to test recovery.
+- Background roles must not silently fall back to paid-classified credentials. Preserve quota cooldowns and attempts when there is no free key. Provider-side model price and account billing cannot be inferred from a key label alone.
+- Deployment health and CI do not prove an authenticated agent resumed. Record actual release SHA, missing remote tag and unavailable mobile gate explicitly.

@@ -307,3 +307,9 @@ Annotated tags identify application snapshots. A following documentation commit 
 - Deployment https://evermind.pages.dev
 - Mining dashboard, grouped alerts, concurrent polling and retry safeguards
 - Loopback simulation only. No production load test.
+
+## 2027-01-02 · Mining Vault recovery and free-tier agent guard (production SHA)
+
+Released `1265d424baf21b9ec51de6131602d26fc9d9f50a` on `cloudflare-live` at https://evermind.pages.dev. The canonical health response confirmed this SHA and DB reachability at 06:28 UTC. GitHub CI succeeded; local typecheck, 783 app tests, 23 script tests, logic lint, build and security scan passed (9 skipped, 0 critical). The connected GitHub writer preserved the exact tested tree; the shell could not authenticate for an annotated remote tag. The automated mobile browser gate could not launch Chromium in the Dot environment; a desktop guest browser loaded Create and API Manager successfully. Signed-in job recovery and native devices remain unverified.
+
+Completion reconciliation uses the pre-existing migration `20270101142623_mining_completed_sources`, an owner-scoped read-only RPC; an inconclusive result fails closed before any model call. Mining, write-up and automatic Core Brain choose keys explicitly classified free-tier and never fall back to a paid-classified key. This is an app-side classification, not proof of a provider's actual billing or model pricing. Vault failure retries probe one eligible checkpoint before parallel browser recovery. No mining model calls, key edits, or job-state writes were made. Three error jobs retain all 164 saved checkpoints of 318 and wait for the signed-in app worker. No external scheduler activation.
