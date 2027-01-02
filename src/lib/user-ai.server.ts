@@ -16,6 +16,8 @@ import { runtimeValue } from "@/lib/worker-context.server";
  */
 import { requestClient } from "@/integrations/supabase/request.server";
 import type { AiRole } from "@/lib/ai-roles";
+import { freeExecutionAllowed, isExplicitFreeModel, providerFor } from "./api-provider-catalog";
+import { paidBudgetAvailable, readMonthlyKeyBudget } from "./api-monthly-budget";
 import {
   GEMINI_DEFAULT_MODEL,
   GEMINI_PAID_MODEL,
@@ -125,6 +127,8 @@ export type ResolvedUserKey = {
   model: string | null;
   endpoint: string | null;
   autoFallback: boolean;
+  freeOnly?: boolean;
+  costKind?: string;
   /** Opaque row revision timestamp for cache invalidation (never a credential). */
   updatedAt?: string | null;
   /** True only after the owner passed the active-admin check for a custom address. */
@@ -142,8 +146,9 @@ const LIVE_ROLES = new Set(["chat", "assistant", "translate"]);
 const BACKGROUND_ROLES = new Set(["mine", "mine_write", "core_brain"]);
 // Mining, its write-up and automatic Core Brain work must wait rather than
 // spend on a paid key. Only explicitly classified free-tier credentials qualify.
-function permitsRoleCost(role: AiRole, costKind: string | null | undefined): boolean {
-  return !BACKGROUND_ROLES.has(role) || costKind === "free-tier";
+function permitsRoleCost(role: AiRole, costKind: string | null | undefined, provider: string, model?: string | null): boolean {
+  if(providerFor(provider)?.retired)return false;
+  return !BACKGROUND_ROLES.has(role) || freeExecutionAllowed(provider,costKind,model);
 }
 
 export function guardsFromBackground(role: string, otherRole: string): boolean {
@@ -246,17 +251,21 @@ export async function resolveUserAiKey(
   if (opts?.providerId !== undefined) {
     const { data: r } = await supabaseAdmin
       .from("user_ai_keys")
-      .select("id,provider,api_key,model,endpoint,updated_at,cost_kind")
+      .select("id,provider,api_key,model,endpoint,updated_at,cost_kind,monthly_limit_usd,spend_usd")
       .eq("id", opts.providerId)
       .eq("user_id", userId)
       .eq("enabled", true)
       .maybeSingle();
-    if (!r || !allowed.includes(r.provider) || !permitsRoleCost(role, r.cost_kind))
+    if (!r || !allowed.includes(r.provider) || !permitsRoleCost(role, r.cost_kind, r.provider, r.model))
       throw new UserAiError(
         "no_credential",
         "Selected AI key is unavailable or not accessible.",
         403,
       );
+    if(r.cost_kind === "paid" && Number(r.monthly_limit_usd)>0){
+      const recorded=(await readMonthlyKeyBudget(supabaseAdmin,userId,[r.id])).get(r.id)??null;
+      if(!paidBudgetAvailable(Number(r.monthly_limit_usd),recorded,Number(r.spend_usd)))throw new UserAiError("no_credential","Paid key's monthly estimate is unavailable or its cap is reached.");
+    }
     const custom = r.provider === "custom";
     if (custom && !(await canUseCustomAiEndpoint(userId, supabaseAdmin)))
       throw new UserAiError("no_credential", CUSTOM_AI_ADMIN_ONLY, 403);
@@ -268,6 +277,8 @@ export async function resolveUserAiKey(
       model: r.model,
       endpoint: r.endpoint,
       autoFallback: false,
+      costKind: r.cost_kind,
+      ...(BACKGROUND_ROLES.has(role) ? {freeOnly:true} : {}),
       updatedAt: r.updated_at ?? null,
       ...(custom ? { customEndpointAllowed: true } : {}),
     };
@@ -284,9 +295,9 @@ export async function resolveUserAiKey(
     .in("provider", allowed)
     .order("rank", { ascending: true })
     .order("updated_at", { ascending: false });
-  if (BACKGROUND_ROLES.has(role)) query.eq("cost_kind", "free-tier");
+  if (BACKGROUND_ROLES.has(role)) query.in("cost_kind", ["free-tier", "free-model"]);
   const { data } = await query;
-  const costEligible = (data ?? []).filter((r) => permitsRoleCost(role, r.cost_kind));
+  const costEligible = (data ?? []).filter((r) => permitsRoleCost(role, r.cost_kind, r.provider, r.model));
   // Self-heal: an "exhausted" key whose cooldown has passed is usable again.
   // Also heals rests longer than 20 min left by the old one-hour rule.
   const maxRest = new Date(Date.now() + 20 * 60 * 1000).toISOString();
@@ -309,10 +320,11 @@ export async function resolveUserAiKey(
   const rows = costEligible
     .filter((r) => r.provider !== "custom" || customOk)
     .map((r) => (healIds.includes(r.id) ? { ...r, status: "ok", cooldown_until: null } : r));
+  const paidEstimates=await readMonthlyKeyBudget(supabaseAdmin,userId,rows.filter(k=>k.cost_kind==="paid"&&Number(k.monthly_limit_usd)>0).map(k=>k.id));
   const unusableReason = (row: (typeof rows)[number]): SkippedAssigned["reason"] | null => {
     if (row.cooldown_until && row.cooldown_until > now)
       return row.status === "invalid" ? "rejected" : "resting";
-    if (row.cost_kind === "paid" && Number(row.monthly_limit_usd) <= Number(row.spend_usd))
+    if (row.cost_kind === "paid" && !paidBudgetAvailable(Number(row.monthly_limit_usd),paidEstimates.get(row.id)??null,Number(row.spend_usd)))
       return "capped";
     return null;
   };
@@ -385,7 +397,7 @@ export async function resolveUserAiKey(
     (wantedHealthy ? wanted : null) ??
     (!choice || choice.autoFallback || team.length > 1
       ? usable[0]
-      : BACKGROUND_ROLES.has(role) || skipIds.includes(wanted?.id ?? "")
+      : BACKGROUND_ROLES.has(role) || wanted?.cost_kind === "paid" || skipIds.includes(wanted?.id ?? "")
         ? undefined
         : wanted);
   if (!selected) throw new UserAiError("no_credential", NO_CREDENTIAL);
@@ -406,6 +418,8 @@ export async function resolveUserAiKey(
     model: selected.model,
     endpoint: selected.endpoint,
     autoFallback: team.length > 1 || (choice?.autoFallback ?? true),
+    costKind: selected.cost_kind,
+    ...(BACKGROUND_ROLES.has(role) ? {freeOnly:true} : {}),
     ...(selected.provider === "custom" ? { customEndpointAllowed: true } : {}),
     ...(skippedAssigned ? { skippedAssigned } : {}),
   };
@@ -438,7 +452,7 @@ export async function geminiLaneKeyIds(userId: string, role: AiRole = "mine"): P
   const now = new Date().toISOString();
   const query = supabaseAdmin
     .from("user_ai_keys")
-    .select("id, status, cooldown_until, rank, updated_at, cost_kind")
+    .select("id, status, cooldown_until, rank, updated_at, cost_kind, model")
     .eq("user_id", userId)
     .eq("enabled", true)
     .eq("provider", "gemini")
@@ -447,7 +461,7 @@ export async function geminiLaneKeyIds(userId: string, role: AiRole = "mine"): P
   if (BACKGROUND_ROLES.has(role)) query.eq("cost_kind", "free-tier");
   const { data: keys } = await query;
   const healthy = (keys ?? []).filter(
-    (k) => permitsRoleCost(role, k.cost_kind) && k.status !== "invalid" && !(k.cooldown_until && k.cooldown_until > now),
+    (k) => permitsRoleCost(role, k.cost_kind, "gemini", k.model) && k.status !== "invalid" && !(k.cooldown_until && k.cooldown_until > now),
   );
   const { data: roleRows } = await supabaseAdmin
     .from("user_ai_roles")
@@ -547,7 +561,7 @@ async function assignedUserAiKey(userId: string, role: AiRole): Promise<Resolved
     .eq("user_id", userId)
     .eq("id", choice.keyId)
     .maybeSingle();
-  if (!data?.enabled || !ROLE_PROVIDERS[role].includes(data.provider) || !permitsRoleCost(role, data.cost_kind)) return null;
+  if (!data?.enabled || !ROLE_PROVIDERS[role].includes(data.provider) || !permitsRoleCost(role, data.cost_kind, data.provider, data.model)) return null;
   const custom = data.provider === "custom";
   if (custom && !(await canUseCustomAiEndpoint(userId))) return null;
   return {
@@ -558,6 +572,8 @@ async function assignedUserAiKey(userId: string, role: AiRole): Promise<Resolved
     model: data.model,
     endpoint: data.endpoint,
     autoFallback: choice.autoFallback,
+    costKind: data.cost_kind,
+    ...(BACKGROUND_ROLES.has(role) ? {freeOnly:true} : {}),
     ...(custom ? { customEndpointAllowed: true } : {}),
   };
 }
@@ -653,7 +669,7 @@ async function liveProviderModel(
 ): Promise<string> {
   try {
     const response = await request(`${base}/models`, {
-      headers: { Authorization: `Bearer ${resolved.apiKey}` },
+      headers: { Authorization: `Bearer ${resolved.apiKey}` }, redirect: "manual", signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) return resolved.model || fallback;
     const body = (await response.json()) as ProviderModelList;
@@ -779,8 +795,16 @@ export async function generateRoleTextOnce(
   const { readUsageTokens } = await import("@/lib/ai-usage.server");
   const resolved = opts.resolved;
   const request = opts.fetchImpl ?? fetch;
-  const selected =
-    sanitizeModelId(opts.modelOverride ?? opts.model) ?? sanitizeModelId(resolved.model);
+  let selected = sanitizeModelId(opts.modelOverride ?? opts.model) ?? sanitizeModelId(resolved.model);
+  if (resolved.freeOnly) {
+    // A caller override must not cross the free-model boundary. Do not allow
+    // an automatic provider catalog fallback to an unknown or paid model.
+    selected ??= providerFor(resolved.provider)?.defaultModel || null;
+    if (!freeExecutionAllowed(resolved.provider,resolved.costKind,selected))
+      throw new UserAiError("no_credential","No eligible free model for this background job.");
+    if (resolved.provider === "openrouter" && !isExplicitFreeModel(resolved.provider,selected))
+      throw new UserAiError("no_credential","Select an explicit free OpenRouter model.");
+  }
   const router = resolved.provider === "openrouter";
   if (resolved.provider === "gemini") {
     let usedModel = "";
@@ -854,7 +878,7 @@ export async function generateRoleTextOnce(
   if (custom ? !isSafeCustomAiEndpoint(resolved.endpoint) : !isAllowedAiEndpoint(resolved.endpoint))
     throw new GeminiHttpError(400, "Invalid AI endpoint.");
   const nim = resolved.provider === "nvidia";
-  const address = router || nim ? config?.base : resolved.endpoint || config?.base;
+  const address = custom ? resolved.endpoint : config?.base;
   if (!address) throw new UserAiError("unsupported_task", "Missing AI endpoint.");
   const url = new URL(address);
   const base = url.origin + url.pathname.replace(/\/+$/, "").replace(/\/chat\/completions$/, "");
@@ -918,7 +942,7 @@ const OPENAI_COMPATIBLE: Record<string, { base: string; model: string }> = {
   mistral: { base: "https://api.mistral.ai/v1", model: "mistral-small-latest" },
   cerebras: { base: "https://api.cerebras.ai/v1", model: "gpt-oss-120b" },
   together: {
-    base: "https://api.together.ai/v1",
+    base: "https://api.together.xyz/v1",
     model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free",
   },
   github: { base: "https://models.github.ai/inference", model: "openai/gpt-4o-mini" },
@@ -966,6 +990,7 @@ export async function generateRoleText(
         provider: key.provider,
         keyId: key.id,
         keyTail: key.tail,
+        costKind: key.costKind,
         model: run.model,
         subjectKind: opts.subjectKind ?? "other",
         ...(opts.subjectId ? { subjectId: opts.subjectId } : {}),
@@ -1022,6 +1047,8 @@ export async function generateRoleText(
           provider: resolved.provider,
           keyId: resolved.id,
           keyTail: resolved.tail,
+          costKind: resolved.costKind,
+          ...(resolved.model ? {model:resolved.model} : {}),
           subjectKind: opts.subjectKind ?? "other",
           ...(opts.subjectLabel ? { subjectLabel: opts.subjectLabel } : {}),
         },

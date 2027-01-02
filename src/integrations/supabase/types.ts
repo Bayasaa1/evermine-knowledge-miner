@@ -2483,6 +2483,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      api_monthly_key_usage: {
+        Args: { p_owner: string; p_keys: string[] }
+        Returns: { key_id: string; estimated_cost: number; calls: number }[]
+      }
       block_user: { Args: { _other: string }; Returns: boolean }
       cancel_my_queued_mining: {
         Args: Record<PropertyKey, never>

@@ -1590,7 +1590,7 @@ function Index() {
     try {
       const models = await validateApiKey(key);
       await saveUserAiKey({ data: { provider: "gemini", apiKey: key,
-        label: `Key ${keysRef.current.length + 1} · ${maskKey(key)}` } });
+        label: `Key ${keysRef.current.length + 1} · ••••${key.slice(-4)}` } });
       commitKeys(await getBrowserMiningKeys());
       setApiKey("");
       setKeyState("valid");
@@ -1612,7 +1612,7 @@ function Index() {
       const key = keysRef.current.find((k) => k.id === id);
       if (!key) return;
       try {
-        await deleteUserAiKey({ data: { provider: "gemini", tail: key.value.slice(-4) } });
+        await deleteUserAiKey({ data: { id: key.id } });
         commitKeys(keysRef.current.filter((k) => k.id !== id));
         addLog("info", "API key removed from the rotation pool.");
       } catch (err) { handleFailure(err); }
@@ -2020,7 +2020,7 @@ function Index() {
                             {i + 1}
                           </span>
                           <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">
-                            {maskKey(k.value)}
+                            {`••••${k.maskedTail}`}
                           </span>
                           <span
                             className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${

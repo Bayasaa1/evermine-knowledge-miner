@@ -6,6 +6,7 @@
  * Recording is always best-effort: a failed write must never break a job.
  */
 import { estimateCost, isFreeProvider } from "@/lib/ai-rates";
+import { freeExecutionAllowed } from "./api-provider-catalog";
 
 export type UsageMeta = {
   userId: string;
@@ -13,6 +14,7 @@ export type UsageMeta = {
   provider?: string;
   keyId?: string | null;
   keyTail?: string | null;
+  costKind?: string | undefined;
   model?: string;
   subjectKind?: "video" | "mind" | "project" | "test" | "other";
   subjectId?: string;
@@ -39,6 +41,8 @@ export async function recordAiUsage(meta: UsageMeta, result: UsageResult = {}): 
     const inputTokens = int(result.inputTokens);
     const outputTokens = int(result.outputTokens);
     const chars = int(result.chars);
+    const configuredFree = meta.costKind!==undefined ? freeExecutionAllowed(provider,meta.costKind,meta.model) : isFreeProvider(provider);
+    const rateProvider = provider === "gemini" && meta.costKind === "paid" ? "gemini-paid" : provider;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     await supabaseAdmin.from("ai_usage_events").insert({
       user_id: meta.userId,
@@ -53,8 +57,8 @@ export async function recordAiUsage(meta: UsageMeta, result: UsageResult = {}): 
       input_tokens: inputTokens,
       output_tokens: outputTokens,
       char_count: chars,
-      estimated_cost_usd: estimateCost(provider, inputTokens, outputTokens, chars),
-      free_tier: isFreeProvider(provider),
+      estimated_cost_usd: configuredFree ? 0 : estimateCost(rateProvider, inputTokens, outputTokens, chars),
+      free_tier: configuredFree,
       status: result.status ?? "ok",
       error_code: text(result.errorCode, 40) || null,
       job_id: text(meta.jobId, 80),

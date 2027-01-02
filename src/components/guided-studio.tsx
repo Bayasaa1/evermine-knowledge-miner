@@ -101,7 +101,7 @@ import {
   startMiningJobs,
 } from "@/lib/mining-jobs.functions";
 import { withNetworkRetry } from "@/lib/retry";
-import { AiKeysCard } from "@/components/ai-keys-card";
+import { ApiConnectionsPanel } from "@/components/api-connections-panel";
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
 import { SubtitleUpload } from "@/components/subtitle-upload";
 
@@ -268,7 +268,7 @@ export function GuidedStudio({ lang }: { lang: Lang; creatorEmail: string }) {
         <StepShell title={t("step3Title")} sub={t("step3Sub")}>
           <div className="space-y-4">
             <ChosenCategory lang={lang} category={category} onBack={() => setStep(1)} />
-            <AiKeysCard category={category} />
+            <ApiConnectionsPanel compact />
           </div>
         </StepShell>
       )}

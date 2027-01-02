@@ -10,14 +10,16 @@ import { useServerFn } from "@tanstack/react-start";
 import { ArrowDown, ArrowUp, Check, Loader2, Plus, RefreshCw, X } from "lucide-react";
 
 import { getUserAiKeyStatus } from "@/lib/user-ai-keys.functions";
-import { describeAiRoles, listAiRoles, setAiRole, testAiRoleKey, testAllAiRoles } from "@/lib/ai-roles.functions";
+import { describeAiRoles, listAiRoles, setAiRole, testAiRoleKey, testAllAiRoles, setAiRoleTeams } from "@/lib/ai-roles.functions";
 import { AI_ROLES, PROVIDER_LABEL, ROLE_COPY, ROLE_PROVIDERS, ROLE_STRENGTH, type AiRole } from "@/lib/ai-roles";
+import { buildFreeTeamPlan, roleEligible } from "@/lib/api-team-plan";
+import { isBackgroundFreeRole, freeExecutionAllowed } from "@/lib/api-provider-catalog";
 import { clearRoleCache } from "@/lib/api-keys";
 import { Button } from "@/components/ui/button";
 import { pickCopy, useLang } from "@/lib/i18n";
 import { useAuth } from "@/hooks/use-auth";
 
-type KeyRow = { id: string; provider: string; tail: string; enabled: boolean; status?: string; costKind?: string; label?: string | null };
+type KeyRow = { id: string; provider: string; tail: string; enabled: boolean; status?: string; costKind?: string; model?: string | null; label?: string | null };
 type Report = { role: string; provider: string; assignedProvider: string | null; assignedTail: string | null; assignedKeyId: string | null; effectiveProvider: string | null; effectiveTail: string | null; missing: boolean };
 type TestState = { ok: boolean; message: string } | "running";
 
@@ -29,6 +31,7 @@ export function AiRolesCard() {
   const loadRoles = useServerFn(listAiRoles);
   const loadReports = useServerFn(describeAiRoles);
   const saveRole = useServerFn(setAiRole);
+  const savePlan = useServerFn(setAiRoleTeams);
   const runTest = useServerFn(testAiRoleKey);
   const runAllTests = useServerFn(testAllAiRoles);
 
@@ -183,23 +186,16 @@ export function AiRolesCard() {
   };
 
   const smartSplit = async () => {
-    const gem = keys.filter((k) => k.provider === "gemini" && k.status !== "invalid");
-    if (gem.length < 2) { setNote(t.splitFew); return; }
-    if (!window.confirm(t.splitAsk)) return;
-    const live = Math.min(3, gem.length - 1);
-    const id = (i: number) => gem[i % live]!.id;
-    const plan: [AiRole, string[]][] = [
-      ["chat", [id(0)]],
-      ["assistant", [id(1)]],
-      ["translate", [id(2)]],
-      ["mine", gem.slice(live).map((k) => k.id)],
-      ["mine_write", gem.slice(live).map((k) => k.id)],
-      ["core_brain", gem.slice(live).map((k) => k.id)],
-    ];
-    for (const [role, team] of plan) await saveTeam(role, team, false);
+    const plan=buildFreeTeamPlan(keys);
+    if(!plan.length){setNote(t.noKey);return;}
+    const intro=pickCopy({en:"Apply this free-only agent plan? Only listed roles change.",mn:"Энэ үнэгүй агентын төлөвлөгөөг хэрэгжүүлэх үү? Зөвхөн жагсаасан role өөрчлөгдөнө.",ko:"무료 에이전트 계획을 적용할까요? 나열된 역할만 변경됩니다."},lang);
+    const preview=plan.map(p=>`${copy[p.role].name}: ${p.keyIds.map(id=>PROVIDER_LABEL[keys.find(k=>k.id===id)?.provider??""]??"").join(", ")}`).join("\n");
+    if(!window.confirm(`${intro}\n\n${preview}`))return;
+    setBusy("mine");try{await savePlan({data:{teams:plan}});clearRoleCache();await refresh();setNote(t.saved);}catch(e){setNote(e instanceof Error?e.message:t.noKey);}finally{setBusy(null);}
   };
 
   const testAll = async () => {
+    if(!window.confirm(pickCopy({en:"Run actual small inference tests? Non-mining roles may use paid keys and incur provider charges.",mn:"Бодит жижиг API дуудлагаар шалгах уу? Mining-ээс бусад агент төлбөртэй түлхүүр ашиглавал зардал гарч болно.",ko:"실제 추론 테스트를 실행할까요? 마이닝 외 역할은 제공자 비용이 발생할 수 있습니다."},lang)))return;
     setBusy("chat");
     try {
       const result = await runAllTests();
@@ -214,6 +210,7 @@ export function AiRolesCard() {
   };
 
   const test = async (role: AiRole) => {
+    if(!isBackgroundFreeRole(role)&&!window.confirm(pickCopy({en:"Run a live inference test? Your provider may charge for this call.",mn:"Бодит API туршилт хийх үү? Provider төлбөр тооцож магадгүй.",ko:"실제 추론 테스트를 실행할까요? 비용이 발생할 수 있습니다."},lang)))return;
     setTests((s) => ({ ...s, [role]: "running" }));
     try {
       const res = await runTest({ data: { role } });
@@ -224,18 +221,18 @@ export function AiRolesCard() {
   };
 
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-card p-3">
+    <div className="grid gap-3 lg:grid-cols-2">
       {AI_ROLES.map((role) => {
-        const options = keys.filter((k) => ROLE_PROVIDERS[role].includes(k.provider));
+        const options = keys.filter(k => roleEligible(role,k));
         const report = reports[role];
         const state = tests[role];
 
         return (
-          <div key={role} className="border-b border-border/60 py-2 last:border-0">
+          <div key={role} className="min-w-0 rounded-2xl border border-border bg-card p-4">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground">{copy[role].name}</p>
-                <p className="text-xs text-muted-foreground">{copy[role].hint}</p>
+                <p className="text-xs text-muted-foreground">{copy[role].hint}</p>{isBackgroundFreeRole(role)&&<span className="text-xs text-emerald-500 font-semibold">Free-only</span>}
               </div>
 
               {report?.effectiveTail && (
@@ -260,7 +257,7 @@ export function AiRolesCard() {
                   {team.map((id, i) => {
                     const k = keys.find((key) => key.id === id);
                     if (!k) return null;
-                    const out = k.status === "exhausted" || k.status === "invalid";
+                    const out = k.status === "exhausted" || k.status === "invalid" || !roleEligible(role,k);
                     return (
                       <div key={id} className="flex items-center gap-1 rounded-lg border border-border bg-muted/50 px-2 py-1 text-xs">
                         <span className="w-5 font-semibold text-foreground">#{i + 1}</span>

@@ -162,15 +162,12 @@ export const getUsageHistory = createServerFn({ method: "GET" })
         detail: `${failed.length} calls returned nothing usable.`,
       });
     }
-    const repeated = byVideo.filter((v) => v.calls > 4);
-    for (const v of repeated.slice(0, 3)) {
-      leaks.push({
-        kind: "repeat",
-        label: `Mined many times: ${v.label}`,
-        tokens: v.tokens,
-        cost: Number(v.cost.toFixed(4)),
-        detail: `${v.calls} mining calls on the same video.`,
-      });
+    // Many calls to one video are normal (one checkpoint per part). A repeat
+    // warning requires distinct mining job IDs, not a high checkpoint count.
+    const videoJobs=new Map<string,Set<string>>();
+    for(const row of rows) if(row.role==="mine"&&row.subjectKind==="video"&&row.jobId){const source=row.subjectId||row.subjectLabel;const jobs=videoJobs.get(source)??new Set<string>();jobs.add(row.jobId);videoJobs.set(source,jobs);}
+    for(const v of byVideo.filter(v=>(videoJobs.get(v.key)?.size??0)>1).slice(0,3)){
+      leaks.push({kind:"repeat",label:`Multiple mining jobs: ${v.label}`,tokens:v.tokens,cost:v.cost,detail:`${videoJobs.get(v.key)!.size} distinct job IDs recorded; review whether re-mining was intended.`});
     }
     const paid = rows.filter((r) => !r.free && r.cost > 0);
     if (paid.length) {
@@ -179,7 +176,7 @@ export const getUsageHistory = createServerFn({ method: "GET" })
         label: "Work that ran on a paid key",
         tokens: paid.reduce((n, r) => n + r.inputTokens + r.outputTokens, 0),
         cost: Number(paid.reduce((n, r) => n + r.cost, 0).toFixed(4)),
-        detail: `${paid.length} calls were billed. A free key assigned to that job would cost nothing.`,
+        detail: `${paid.length} calls have estimated nonzero cost. Check your provider invoice for actual charges.`,
       });
     }
     const biggest = [...rows].sort((a, b) => b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens))[0];

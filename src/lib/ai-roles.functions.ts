@@ -6,6 +6,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { AI_ROLES, ROLE_PROVIDERS, type AiRole, type RoleChoice } from "@/lib/ai-roles";
+import { isBackgroundFreeRole, freeExecutionAllowed, providerFor } from "./api-provider-catalog";
 
 const ROLE = z.enum(AI_ROLES as [AiRole, ...AiRole[]]);
 
@@ -50,24 +51,25 @@ export const setAiRole = createServerFn({ method: "POST" })
       if (error) throw new Error(error.message);
       return { ok: true as const };
     }
-    if (!ROLE_PROVIDERS[data.role].includes(provider)) {
+    if (!ROLE_PROVIDERS[data.role].includes(provider) || providerFor(provider)?.retired) {
       throw new Error("That engine cannot do this job.");
     }
     const { data: ownedKey } = await context.supabase
       .from("user_ai_keys")
-      .select("id, provider, api_key")
+      .select("id, provider, cost_kind, model")
       .eq("user_id", context.userId)
       .eq("id", data.keyId ?? "00000000-0000-0000-0000-000000000000")
       .maybeSingle();
     if (data.keyId && (!ownedKey || ownedKey.provider !== provider)) throw new Error("That key does not belong to this account.");
+    if(ownedKey && isBackgroundFreeRole(data.role) && !freeExecutionAllowed(ownedKey.provider,ownedKey.cost_kind,ownedKey.model)) throw new Error("This background job requires an eligible free key and model.");
     const team = [...new Set(data.teamKeyIds ?? (data.keyId ? [data.keyId] : []))];
     if (team.length) {
       const { data: owned } = await context.supabase
         .from("user_ai_keys")
-        .select("id, provider")
+        .select("id, provider, cost_kind, model")
         .eq("user_id", context.userId)
         .in("id", team);
-      const ok = (owned ?? []).filter((k) => ROLE_PROVIDERS[data.role].includes(k.provider));
+      const ok = (owned ?? []).filter((k) => ROLE_PROVIDERS[data.role].includes(k.provider) && !providerFor(k.provider)?.retired && (!isBackgroundFreeRole(data.role)||freeExecutionAllowed(k.provider,k.cost_kind,k.model)));
       if (ok.length !== team.length) throw new Error("A key in this team cannot do this job or does not belong to this account.");
     }
     const { error } = await context.supabase.from("user_ai_roles").upsert(
@@ -131,3 +133,21 @@ export const testAllAiRoles = createServerFn({ method: "POST" })
           },
     );
   });
+
+/** Apply an explicitly accepted free-team plan as one owner-scoped write. */
+export const setAiRoleTeams = createServerFn({method:"POST"})
+ .middleware([requireSupabaseAuth])
+ .inputValidator(input=>z.object({teams:z.array(z.object({role:ROLE,keyIds:z.array(z.string().uuid()).min(1).max(50)})).min(1).max(AI_ROLES.length)}).parse(input))
+ .handler(async({data,context})=>{
+   if(new Set(data.teams.map(t=>t.role)).size!==data.teams.length)throw new Error("Duplicate role.");
+   const ids=[...new Set(data.teams.flatMap(t=>t.keyIds))];
+   const {data:rows,error}=await context.supabase.from("user_ai_keys").select("id,provider,model,cost_kind,enabled").eq("user_id",context.userId).in("id",ids);
+   if(error||rows?.length!==ids.length)throw new Error("One or more keys are inaccessible.");
+   const entries=data.teams.map(team=>{
+     const selected=[...new Set(team.keyIds)].map(id=>rows.find(r=>r.id===id)!);
+     if(selected.some(k=>!k.enabled||!ROLE_PROVIDERS[team.role].includes(k.provider)||!freeExecutionAllowed(k.provider,k.cost_kind,k.model)))throw new Error("Team contains a paid, unavailable, or incompatible key.");
+     return {user_id:context.userId,role:team.role,provider:selected[0]!.provider,key_id:selected[0]!.id,key_tail:null,team_key_ids:selected.map(k=>k.id),exclusive:false,auto_fallback:true,updated_at:new Date().toISOString()};
+   });
+   const {error:writeError}=await context.supabase.from("user_ai_roles").upsert(entries,{onConflict:"user_id,role"});
+   if(writeError)throw new Error("Unable to save the team plan.");return {ok:true as const};
+ });

@@ -169,6 +169,7 @@ function miningCostDatabase(includeFree: boolean) {
     fetch: async (input) => {
       const url = new URL(String(input));
       const q = url.searchParams;
+      if(url.pathname.endsWith("rpc/api_monthly_key_usage"))return Response.json([{key_id:"paid-key",estimated_cost:0,calls:0}]);
       if (url.pathname.endsWith("user_ai_roles")) {
         const assigned = { role: q.get("role")?.slice(3) ?? "mine", provider: "gemini", key_id: paid.id, auto_fallback: true, team_key_ids: [paid.id, free.id], exclusive: false };
         return Response.json(q.has("role") ? assigned : [assigned]);
@@ -191,4 +192,11 @@ test("background mining and its write-up/Core Brain cannot use a paid key even w
   }
   const db = miningCostDatabase(true);
   assert.equal((await resolveUserAiKey(owner, "assistant", [], { supabaseAdmin: db, providerId: "paid-key" })).id, "paid-key");
+});
+
+test("a free-only OpenRouter text job cannot be overridden to paid or fall back to a paid model",async()=>{
+ let calls=0;const key={...resolved,provider:"openrouter",endpoint:null,model:"openrouter/free",freeOnly:true,costKind:"free-model"};
+ await assert.rejects(generateRoleTextOnce({...args,resolved:key,modelOverride:"openai/gpt-4o",fetchImpl:async()=>{calls++;return Response.json({});}}),{code:"no_credential"});
+ assert.equal(calls,0);
+ const r=await generateRoleTextOnce({...args,resolved:key,fetchImpl:async(_url,init)=>{calls++;assert.equal(JSON.parse(String(init?.body)).model,"openrouter/free");return Response.json({choices:[{message:{content:"safe"}}]});}});assert.equal(r.text,"safe");assert.equal(calls,1);
 });

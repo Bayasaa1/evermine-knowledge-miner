@@ -9,17 +9,17 @@ import { pickCopy, type Lang } from "@/lib/i18n";
 const copy = {
   en: {
     title: "History",
-    sub: "Every AI call your account made — what it was for, what it used, what it cost.",
+    sub: "Up to 2,000 recent recorded events in the selected range; cost is estimated, not an invoice.",
     today: "Today",
     month: "This month",
-    all: "All time",
+    all: "Sample total",
     tokens: "tokens",
     calls: "calls",
-    spent: "Money the AIs charged",
+    spent: "Estimated API cost",
     free: "on free keys",
     byJob: "Where it went",
     byVideo: "Per video",
-    everyCall: "Every call",
+    everyCall: "Recent calls",
     leaks: "Where you are losing tokens",
     noLeaks: "Nothing wasteful found. ",
     empty: "No AI calls recorded yet. Translate something or mine a video and this fills up.",
@@ -45,13 +45,13 @@ const copy = {
   },
   mn: {
     title: "Түүх",
-    sub: "Таны бүртгэлийн хийсэн бүх AI дуудлага — юунд, хэдэн токен, хэдэн төгрөг.",
+    sub: "Сонгосон хугацааны сүүлийн 2,000 хүртэлх бүртгэл; зардал нь тооцоо бөгөөд нэхэмжлэх биш.",
     today: "Өнөөдөр",
     month: "Энэ сар",
     all: "Нийт",
     tokens: "токен",
     calls: "дуудлага",
-    spent: "AI-д төлсөн мөнгө",
+    spent: "API зардлын тооцоо",
     free: "үнэгүй түлхүүр дээр",
     byJob: "Хаана зарцуулсан",
     byVideo: "Видео тус бүрээр",
@@ -253,7 +253,7 @@ export function TokenHistory({ lang }: { lang: Lang }) {
               {
                 label: t.spent,
                 value: money(data.all.cost),
-                note: `${data.all.calls - data.rows.filter((r) => !r.free).length} ${t.free}`,
+                note: `${data.total} ${t.calls}`,
               },
             ].map((card) => (
               <div key={card.label} className="rounded-xl border border-border bg-background/40 p-3">

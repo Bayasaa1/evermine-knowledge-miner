@@ -16,7 +16,7 @@ import {
 } from "@/lib/engines";
 import { useAuth } from "@/hooks/use-auth";
 import { pickCopy, type Lang } from "@/lib/i18n";
-import { AiKeysCard } from "@/components/ai-keys-card";
+import { ApiConnectionsPanel } from "@/components/api-connections-panel";
 
 const copy = {
   en: {
@@ -146,7 +146,7 @@ export function EngineHub({ lang }: { lang: Lang }) {
       <p className="mb-5 text-sm leading-relaxed text-muted-foreground">{t.hint}</p>
 
       <div className="mb-5">
-        <AiKeysCard />
+        <ApiConnectionsPanel compact />
       </div>
 
 
